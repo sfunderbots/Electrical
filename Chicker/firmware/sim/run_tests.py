@@ -55,8 +55,8 @@ def discover(filters):
 
 def coverage_report():
     from sim.harness import ALL_COVERAGE
-    import charge_sm
-    import mode_sm
+    from state_machines import charge_sm
+    from state_machines import mode_sm
     lines, missing = [], 0
     for name, mod in (("ChargeSM", charge_sm), ("ModeSM", mode_sm)):
         rows = mod.TRANSITIONS

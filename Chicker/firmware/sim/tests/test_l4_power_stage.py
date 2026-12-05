@@ -3,7 +3,7 @@
 import random
 from sim.harness import Sim
 from sim import world as W
-from power_stage import PowerStageError
+from hardware.power_stage import PowerStageError
 
 
 def test_random_requests_never_break_the_interlock():

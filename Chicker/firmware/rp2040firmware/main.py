@@ -16,7 +16,7 @@ Pin(config.PIN_KICK, Pin.OUT, value=0)
 Pin(config.PIN_CHIP, Pin.OUT, value=0)
 
 import sys
-from board import Board
+from hardware.board import Board
 from app import App
 
 

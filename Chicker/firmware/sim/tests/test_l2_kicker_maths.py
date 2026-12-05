@@ -4,7 +4,7 @@ import random
 from sim.harness import make_cfg
 
 cfg = make_cfg()
-import kicker as K    # noqa: E402
+from hardware import kicker as K    # noqa: E402
 
 CYC = 125              # 125 MHz
 

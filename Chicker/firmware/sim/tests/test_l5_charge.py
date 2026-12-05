@@ -6,7 +6,7 @@ Commands go in as real CAN frames; the charge machine is only ever driven throug
 
 from sim.harness import Sim
 from sim import world as W
-import protocol as P
+from comms import protocol as P
 
 
 def _ready_and_charging(**kw):

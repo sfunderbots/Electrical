@@ -32,7 +32,7 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
 1. **Back up the board.** Copy every file currently on it into a backup folder on the PC first.
 2. **Identity.** MicroPython version, whether `rp2.DMA` exists (needed for the HV ball-hit captures), CPU clock
    (`machine.freq()`), free RAM after boot, reset cause.
-3. **Deploy for testing.** Every `.py` file in `Chicker/firmware/` plus `canbus/`, with the watchdog off for this
+3. **Deploy for testing.** Everything in `Chicker/firmware/rp2040firmware/` (files and folders, see README Deploy), with the watchdog off for this
    session (`WATCHDOG_MS = 0`): the watchdog arms 1 s after a 3 s boot window and would reset the board whenever the PC
    interrupts it. The watchdog itself gets its own deliberate test (step 8).
 4. **Does it run on MicroPython?** Import every module, boot the firmware, check for errors that the simulator can't

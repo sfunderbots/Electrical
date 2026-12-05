@@ -6,7 +6,7 @@ One test per agreed behaviour in docs/MODE-STATE-MACHINE-REVIEW.md ("element N" 
 import random
 from sim.harness import Sim
 from sim import world as W
-import protocol as P
+from comms import protocol as P
 
 
 def _charged(**kw):

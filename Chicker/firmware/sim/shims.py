@@ -425,13 +425,15 @@ def install(firmware_dir):
             mod = maker()
             mod.__sim__ = True
             sys.modules[name] = mod
+    # board.py imports the driver from its folder, legacy code from the top
+    sys.modules["comms.canbus"] = sys.modules["canbus"]
     if not hasattr(sys, "print_exception"):          # MicroPython-only; main.py uses it
         import traceback
         sys.print_exception = lambda e, f=None: traceback.print_exception(e)
     if firmware_dir not in sys.path:
         sys.path.insert(0, firmware_dir)
     # USB serial: the firmware's console.read_char / console.write go to the simulated world instead
-    import console as con
+    from comms import console as con
     if not getattr(con, "__sim__", False):
         fake = _make_usb_io()
         con.read_char = fake.read_char

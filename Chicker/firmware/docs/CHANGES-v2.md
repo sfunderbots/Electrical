@@ -45,21 +45,21 @@ Known problems in those versions that v2 fixes:
 
 ## Folder layout
 
-Everything that goes on the board sits directly in `Chicker/firmware/`, everything else is in a subfolder (see
-`README.MD`). Copy every `.py` file in the folder plus `canbus/` to the board.
+Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grouped into `state_machines/`,
+`hardware/` and `comms/` (see `README.MD`). Copy its contents, folders included, to the top level of the board.
 
 | File | Job |
 |---|---|
 | `main.py` | drives the power pins safe before anything else, runs the loop, lands safe on any exception |
 | `config.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
-| `charge_sm.py` | the charge state machine (Henry's charge chart) |
-| `mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
-| `sm_base.py` | the small engine both machines use: each chart arrow is one row of a table |
+| `state_machines/charge_sm.py` | the charge state machine (Henry's charge chart) |
+| `state_machines/mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
+| `state_machines/sm_base.py` | shared parts both machines use: `_go` and the TRANSITIONS check (each machine is a switch (state) per chart state) |
 | `app.py` | one loop pass: sensors, CAN, break-beam, mode machine, kicker, charge machine, power pins, STATUS |
-| `power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
-| `kicker.py` | the PIO program that owns the KICK pin from boot to shutdown |
-| `protocol.py` | the CAN protocol (shared with the simulator and the bench tools) |
-| `board.py`, `sensors.py`, `console.py` | pins / ADC / MCP2515 setup, ADC conversions, USB serial console |
+| `hardware/power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
+| `hardware/kicker.py` | the PIO program that owns the KICK pin from boot to shutdown |
+| `comms/protocol.py` | the CAN protocol (shared with the simulator and the bench tools) |
+| `hardware/board.py`, `hardware/sensors.py`, `comms/console.py` | pins / ADC / MCP2515 setup, ADC conversions, USB serial console |
 
 ## How the two state machines work together
 

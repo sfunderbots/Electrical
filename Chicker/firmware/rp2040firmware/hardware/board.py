@@ -4,7 +4,7 @@
 import machine
 import utime
 from machine import Pin, ADC
-from kicker import Kicker
+from hardware.kicker import Kicker
 
 
 class CanPort:
@@ -17,7 +17,7 @@ class CanPort:
         self.tx_errors = 0
         self._can = None
         try:
-            from canbus import Can, CanError, CanMsg
+            from comms.canbus import Can, CanError, CanMsg
             self._CanMsg = CanMsg
             can = Can()
             if can.begin() != CanError.ERROR_OK:

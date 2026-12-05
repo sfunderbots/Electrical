@@ -11,8 +11,8 @@ import re
 from sim.harness import make_cfg
 
 make_cfg()
-import charge_sm   # noqa: E402
-import mode_sm     # noqa: E402
+from state_machines import charge_sm   # noqa: E402
+from state_machines import mode_sm     # noqa: E402
 
 FLOW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "flowcharts")
 

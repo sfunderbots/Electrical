@@ -17,7 +17,7 @@
 #                                 the bank dumped below DRY_FIRE_MAX_V (no energy behind it)
 
 import sys
-import protocol as P
+from comms import protocol as P
 
 # ---- non-blocking USB serial I/O (the simulator replaces read_char / write) ----------------------
 _poll = None

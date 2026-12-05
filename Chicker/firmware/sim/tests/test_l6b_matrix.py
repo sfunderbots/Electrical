@@ -11,7 +11,7 @@ for no time at all (it follows the next arrow in the same loop pass), so there i
 
 from sim.harness import Sim
 from sim.run_tests import slow
-import protocol as P
+from comms import protocol as P
 
 
 # ------------------------------------------------------------------------------------------- helpers

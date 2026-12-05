@@ -17,13 +17,14 @@ from . import world as W
 from . import shims
 
 FW_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BOARD_DIR = os.path.join(FW_DIR, "rp2040firmware")    # the files that go on the board
 
 # transition coverage collected across every Sim created in this process (see run_tests.py)
 ALL_COVERAGE = {}
 
 
 def make_cfg(**overrides):
-    shims.install(FW_DIR)
+    shims.install(BOARD_DIR)
     import config
     ns = types.SimpleNamespace(**{k: getattr(config, k) for k in dir(config) if not k.startswith("_")})
     for k, v in overrides.items():
@@ -35,7 +36,7 @@ def make_cfg(**overrides):
 
 class Sim:
     def __init__(self, physics=None, seed=0, start_ticks_ms=0, boot=True, **cfg_overrides):
-        shims.install(FW_DIR)
+        shims.install(BOARD_DIR)
         self.cfg = make_cfg(**cfg_overrides)
         c = self.cfg
         self.w = W.World(seed=seed, start_ticks_ms=start_ticks_ms, physics=physics,
@@ -56,7 +57,7 @@ class Sim:
     # ------------------------------------------------------------------ lifecycle
     def boot(self):
         W.activate(self.w)
-        import board as B
+        from hardware import board as B
         import app as A
         self.board = B.Board(self.cfg)
         self.app = A.App(self.board, self.cfg)
@@ -131,30 +132,30 @@ class Sim:
         return self.w.can.deliver(can_id, bytes(data))
 
     def mode_idle(self):
-        import protocol as P
+        from comms import protocol as P
         return self.send(self.cfg.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
 
     def charge(self):
-        import protocol as P
+        from comms import protocol as P
         return self.send(self.cfg.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
 
     def kick(self, width_us, now=False, arm_ms=0):
         """MODE_AUTOKICK with this pulse width (now=True sends the old "kick now" trigger, which is rejected)."""
-        import protocol as P
+        from comms import protocol as P
         return self.send(self.cfg.CAN_ID_KICK,
                          P.encode_kick(width_us, P.TRIGGER_NOW if now else P.TRIGGER_BEAM, arm_ms))
 
     def damp(self, freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
-        import protocol as P
+        from comms import protocol as P
         return self.send(self.cfg.CAN_ID_DAMP, P.encode_damp(freq_hz, duty_pct, hold_ms, init_kick_us))
 
     def heartbeat(self):
-        import protocol as P
+        from comms import protocol as P
         self._hb_seq = (self._hb_seq + 1) & 0xFF
         return self.send(self.cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._hb_seq))
 
     def legacy(self, mode, value, duty):
-        import protocol as P
+        from comms import protocol as P
         return self.send(self.cfg.CAN_ID_LEGACY, P.encode_legacy(mode, value, duty))
 
     def usb(self, line):
@@ -198,14 +199,14 @@ class Sim:
         return [(t / 1e6, cid, d) for t, cid, d in self.w.can.tx if can_id is None or cid == can_id]
 
     def events(self):
-        import protocol as P
+        from comms import protocol as P
         return [(t, P.decode_event(d)) for t, _, d in self.tx_frames(self.cfg.CAN_ID_EVENT)]
 
     def event_codes(self):
         return [e["code"] for _, e in self.events()]
 
     def statuses(self):
-        import protocol as P
+        from comms import protocol as P
         return [(t, P.decode_status(d)) for t, _, d in self.tx_frames(self.cfg.CAN_ID_STATUS)]
 
     def usb_lines(self, prefix=""):

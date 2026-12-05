@@ -3,7 +3,7 @@
 import random
 from sim.harness import Sim
 from sim.run_tests import slow
-import protocol as P
+from comms import protocol as P
 
 
 def _soak(seed, seconds):

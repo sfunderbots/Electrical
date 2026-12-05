@@ -7,7 +7,7 @@ relaxed for this file; every other invariant stays on.
 import random
 from sim.harness import Sim
 from sim import world as W
-import kicker as K    # noqa: E402
+from hardware import kicker as K    # noqa: E402
 
 CYC_NS = 8
 

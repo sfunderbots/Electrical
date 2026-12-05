@@ -4,9 +4,10 @@
 # docs/CHARGE-STATE-MACHINE-REVIEW.md ("element N" below points there). State names are the chart's names.
 #
 # How to read this file
-#   ARROWS is the chart as a table: one row per arrow, checked top to bottom, first match wins.
-#   Each row names a small "condition" method further down that answers "should this arrow be taken now?".
-#   The ANY STATE rows sit at the top, so they win over a state's own arrows (charge review, ANY STATE rules).
+#   step() is the lab-style switch (state): _any_state_rules() first, then _state_arrows(), one branch per
+#   chart state. Inside a branch the arrows are checked top to bottom, first true arrow wins.
+#   The ANY STATE rules are checked first, so they win over a state's own arrows (charge review, ANY STATE rules).
+#   TRANSITIONS lists every arrow; _go() refuses a move that is not in it.
 #
 # Inputs (ChargeInputs, filled by app.py every loop pass, chart names):
 #   chg_ok               1 = battery present (battery monitor: 14.7-17.0 V, debounced)
@@ -29,8 +30,8 @@
 
 from micropython import const
 import utime
-import protocol as P
-from sm_base import StateMachine, AnyState, expand
+from comms import protocol as P
+from state_machines.sm_base import StateMachine, ANY
 
 # ---------------------------------------------------------------------------------------- states
 WAIT_FOR_BAT = const(0)                  # "Wait for Bat"
@@ -73,54 +74,45 @@ PINS = {
 }
 
 # ---------------------------------------------------------------------------------------- arrows
-# (from states, condition, to, why, chart label). First true row wins. Disabled has no arrows out.
-ARROWS = (
+# Every arrow on the chart: (from, to, why, chart label). Disabled has no arrows out.
+# The code that takes them is in _any_state_rules() and _state_arrows() below.
+TRANSITIONS = (
     # ---- ANY STATE rules, in priority order --------------------------------------------------------
-    # X-1 overvoltage first: safety beats everything (3 readings in a row, see _count_overvolt_readings)
-    (AnyState(DISABLED), "hv_too_high", DISABLED, "overvoltage", "HV >= 220V (3 readings)"),
-    # element 1: battery gone -> Wait for Bat. Beats the two mode-machine rules below.
-    (AnyState(DISABLED, WAIT_FOR_BAT), "chg_ok_0", WAIT_FOR_BAT, "battery_lost", "chg_ok == 0"),
-    # element 4: stop charging and dump. Not from Wait for Bat (battery rule wins there).
-    (AnyState(DISABLED, WAIT_FOR_BAT, INHIBITED), "chg_stop_1", INHIBITED, "stop", "chg_stop_mode_ctrl == 1"),
-    # element 5a: stop charging, keep the charge
-    (AnyState(DISABLED, NOT_CHARGING), "hold_requested", NOT_CHARGING, "hold",
-     "chg_ok == 1 && chg_stop_mode_ctrl == 0 && chg_hold_mode_ctrl == 1"),
+    (ANY, DISABLED, "overvoltage", "HV >= 220V (3 readings)"),
+    (ANY, WAIT_FOR_BAT, "battery_lost", "chg_ok == 0"),
+    (ANY, INHIBITED, "stop", "chg_stop_mode_ctrl == 1"),
+    (ANY, NOT_CHARGING, "hold", "chg_ok == 1 && chg_stop_mode_ctrl == 0 && chg_hold_mode_ctrl == 1"),
 
     # ---- battery start-up path (elements 2, 3) -------------------------------------------------------
-    ((WAIT_FOR_BAT,), "chg_ok_1_and_chg_stop_0", STARTUP, "battery_ok", "chg_ok == 1 && chg_stop_mode_ctrl == 0"),
-    ((STARTUP,), "always", NEW_CHARGE_FROM_BAT, "vars_reset", ""),
-    ((NEW_CHARGE_FROM_BAT,), "waited_2s", CHARGE_TOGGLE_RESET_FROM_BAT, "battery_settled", "Wait for 2s"),
+    (WAIT_FOR_BAT, STARTUP, "battery_ok", "chg_ok == 1 && chg_stop_mode_ctrl == 0"),
+    (STARTUP, NEW_CHARGE_FROM_BAT, "vars_reset", ""),
+    (NEW_CHARGE_FROM_BAT, CHARGE_TOGGLE_RESET_FROM_BAT, "battery_settled", "Wait for 2s"),
 
     # ---- mode-machine path (elements 5, 5a, 6) -------------------------------------------------------
-    ((INHIBITED,), "chg_ok_1_and_chg_stop_0", NOT_CHARGING, "stop_released", "chg_ok == 1 && chg_stop_mode_ctrl == 0"),
-    ((NOT_CHARGING,), "chg_hold_0", NEW_CHARGE, "hold_released", "chg_hold_mode_ctrl == 0"),
-    ((NEW_CHARGE,), "waited_50ms_charge_low", CHARGE_TOGGLE_RESET, "charge_low_done", "Wait for 50ms"),
+    (INHIBITED, NOT_CHARGING, "stop_released", "chg_ok == 1 && chg_stop_mode_ctrl == 0"),
+    (NOT_CHARGING, NEW_CHARGE, "hold_released", "chg_hold_mode_ctrl == 0"),
+    (NEW_CHARGE, CHARGE_TOGGLE_RESET, "charge_low_done", "Wait for 50ms"),
 
     # ---- GUARD before every new cycle (element 7) -----------------------------------------------------
-    ((CHARGE_TOGGLE_RESET, CHARGE_TOGGLE_RESET_FROM_BAT), "cycle_spacing_ok", CHARGE_TOGGLE_WAIT, "toggle",
-     "GUARD: time since last chg >= 500ms"),
+    (CHARGE_TOGGLE_RESET, CHARGE_TOGGLE_WAIT, "toggle", "GUARD: time since last chg >= 500ms"),
+    (CHARGE_TOGGLE_RESET_FROM_BAT, CHARGE_TOGGLE_WAIT, "toggle", "GUARD: time since last chg >= 500ms"),
 
     # ---- did the charger start? (element 8) -----------------------------------------------------------
-    ((CHARGE_TOGGLE_WAIT,), "waited_50ms_done_rose", CHARGE_STARTED, "started", "wait for 50ms, done == 1, latched"),
-    ((CHARGE_TOGGLE_WAIT,), "waited_50ms_no_edge", DISABLED, "uvlo_thermal", "wait for 50ms, done == 0, latched"),
+    (CHARGE_TOGGLE_WAIT, CHARGE_STARTED, "started", "wait for 50ms, done == 1, latched"),
+    (CHARGE_TOGGLE_WAIT, DISABLED, "uvlo_thermal", "wait for 50ms, done == 0, latched"),
 
     # ---- safe_chg bench test (element 9, off unless SAFE_CHARGE = 1) ---------------------------------
-    ((CHARGE_STARTED,), "safe_charge_time_reached", CHARGED_TO_50V, "safe_charge_done",
-     "safe_chg == 1, GUARD: time since last chg >= 236ms"),
-    ((CHARGED_TO_50V,), "waited_5s", DISABLED, "safe_charge_test", "wait 5s"),
+    (CHARGE_STARTED, CHARGED_TO_50V, "safe_charge_done", "safe_chg == 1, GUARD: time since last chg >= 236ms"),
+    (CHARGED_TO_50V, DISABLED, "safe_charge_test", "wait 5s"),
 
     # ---- has it charged? (element 10) ----------------------------------------------------------------
-    ((CHARGE_STARTED,), "checked_4500ms_done_0", ASSUMING_CHARGED, "charged",
-     "safe_chg == 0, GUARD: time since last chg >= 4500ms, done == 0"),
-    ((CHARGE_STARTED,), "checked_4500ms_done_1", DISABLED, "too_slow",
-     "safe_chg == 0, GUARD: time since last chg >= 4500ms, done == 1"),
+    (CHARGE_STARTED, ASSUMING_CHARGED, "charged", "safe_chg == 0, GUARD: time since last chg >= 4500ms, done == 0"),
+    (CHARGE_STARTED, DISABLED, "too_slow", "safe_chg == 0, GUARD: time since last chg >= 4500ms, done == 1"),
 
     # ---- 5 s top-off (element 11) --------------------------------------------------------------------
-    ((ASSUMING_CHARGED,), "topoff_time_reached", CHARGE_TOGGLE, "topoff", "GUARD: time since last chg >= 5000ms"),
-    ((CHARGE_TOGGLE,), "waited_50ms_charge_low", CHARGE_TOGGLE_WAIT, "retoggle", "CHARGE low 50ms"),
+    (ASSUMING_CHARGED, CHARGE_TOGGLE, "topoff", "GUARD: time since last chg >= 5000ms"),
+    (CHARGE_TOGGLE, CHARGE_TOGGLE_WAIT, "retoggle", "CHARGE low 50ms"),
 )
-
-TRANSITIONS = expand(ARROWS)          # used by the simulator's coverage report
 
 # Arrows into Disabled and the reason sent to the Pi ("Charging Disabled" bubbles on the chart).
 FAULT_FOR_ARROW = {
@@ -148,7 +140,7 @@ class ChargeInputs:
 class ChargeSM(StateMachine):
     def __init__(self, cfg, now_ms):
         self.cfg = cfg
-        StateMachine.__init__(self, NAMES, ARROWS, WAIT_FOR_BAT, now_ms)
+        StateMachine.__init__(self, NAMES, TRANSITIONS, WAIT_FOR_BAT, now_ms)
         self.want_charge = False
         self.want_dump = True
         self.chg_disable_chip_level = 0
@@ -159,13 +151,17 @@ class ChargeSM(StateMachine):
         self._t_last_chg = None            # when CHARGE last went high ("time since last chg"); None = never
         self._waiting_for_rise = False     # in Charge Toggle Wait until the power stage has really raised CHARGE
         self._overvolt_readings = 0        # X-1: readings in a row at or above OVERVOLT_V
-        self._during = {CHARGE_TOGGLE_WAIT: self._note_charge_rise}
 
     # ==================================================================== called by app.py
-    def step(self, now_ms, inp):
+    def step(self, now, i):
         """One loop pass. Follows up to 3 arrows (so pass-through boxes like Startup cost no extra pass)."""
-        self._count_overvolt_readings(inp.hv)
-        self.run(now_ms, inp, max_moves=3)
+        self._count_overvolt_readings(i.hv)
+        for _ in range(3):
+            if self.state == CHARGE_TOGGLE_WAIT:
+                self._note_charge_rise(now, i)
+            moved = self._any_state_rules(now, i) or self._state_arrows(now, i)
+            if not moved:
+                break
         self.want_charge, self.want_dump = PINS[self.state]
 
     def charging(self):
@@ -174,74 +170,108 @@ class ChargeSM(StateMachine):
     def disabled(self):
         return self.state == DISABLED
 
-    # ==================================================================== conditions (one per arrow)
-    # Each answers "should this arrow be taken now?" and changes nothing.
+    # ==================================================================== ANY STATE rules
+    def _any_state_rules(self, now, i):
+        """ANY STATE boxes, checked first so they beat every state's own arrows."""
+        s = self.state
+        c = self.cfg
+        if s == DISABLED:
+            return False                                            # one-way, no arrows out
 
-    # ANY STATE
-    def hv_too_high(self, now, i):
-        return self._overvolt_readings >= self.cfg.OVERVOLT_SAMPLES
+        # X-1 overvoltage first, safety beats everything
+        if self._overvolt_readings >= c.OVERVOLT_SAMPLES:
+            return self._disable("overvoltage", now, i)
 
-    def chg_ok_0(self, now, i):
-        return i.chg_ok == 0
+        # element 1: battery gone. Beats the two mode-machine rules below
+        if i.chg_ok == 0 and s != WAIT_FOR_BAT:
+            return self._go(WAIT_FOR_BAT, "battery_lost", now, i)
 
-    def chg_stop_1(self, now, i):
-        return i.chg_stop_mode_ctrl == 1
+        # element 4: stop and dump. Not from Wait for Bat (battery rule wins there)
+        if i.chg_stop_mode_ctrl == 1 and s != WAIT_FOR_BAT and s != INHIBITED:
+            return self._go(INHIBITED, "stop", now, i)
 
-    def hold_requested(self, now, i):
-        return i.chg_ok == 1 and i.chg_stop_mode_ctrl == 0 and i.chg_hold_mode_ctrl == 1
+        # element 5a: stop charging, keep the charge
+        hold_requested = i.chg_ok == 1 and i.chg_stop_mode_ctrl == 0 and i.chg_hold_mode_ctrl == 1
+        if hold_requested and s != NOT_CHARGING:
+            return self._go(NOT_CHARGING, "hold", now, i)
 
-    # start-up and mode paths
-    def chg_ok_1_and_chg_stop_0(self, now, i):
-        return i.chg_ok == 1 and i.chg_stop_mode_ctrl == 0
+        return False
 
-    def always(self, now, i):
-        return True
+    # ==================================================================== each state's own arrows
+    def _state_arrows(self, now, i):
+        """switch (state): one branch per chart state. Returns True if an arrow was taken."""
+        s = self.state
+        c = self.cfg
 
-    def waited_2s(self, now, i):
-        return self.in_state_ms(now) >= self.cfg.BATT_SETTLE_MS
+        if s == WAIT_FOR_BAT:
+            if i.chg_ok == 1 and i.chg_stop_mode_ctrl == 0:
+                return self._go(STARTUP, "battery_ok", now, i)
 
-    def chg_hold_0(self, now, i):
-        return i.chg_hold_mode_ctrl == 0
+        elif s == STARTUP:
+            # pass-through box, vars reset in _on_enter
+            return self._go(NEW_CHARGE_FROM_BAT, "vars_reset", now, i)
 
-    def waited_50ms_charge_low(self, now, i):
-        # New Charge and Charge Toggle both hold CHARGE low for 50 ms (NEW_CHARGE_WAIT_MS = CHARGE_TOGGLE_LOW_MS)
-        limit = self.cfg.NEW_CHARGE_WAIT_MS if self.state == NEW_CHARGE else self.cfg.CHARGE_TOGGLE_LOW_MS
-        return self.in_state_ms(now) >= limit
+        elif s == NEW_CHARGE_FROM_BAT:
+            # "Wait for 2s" lets the battery settle
+            if self.in_state_ms(now) >= c.BATT_SETTLE_MS:
+                return self._go(CHARGE_TOGGLE_RESET_FROM_BAT, "battery_settled", now, i)
 
-    # GUARD (element 7)
-    def cycle_spacing_ok(self, now, i):
-        return self._t_last_chg is None or self._ms_since_last_chg(now) >= self.cfg.CHARGE_SPACING_MS
+        elif s == INHIBITED:
+            if i.chg_ok == 1 and i.chg_stop_mode_ctrl == 0:
+                return self._go(NOT_CHARGING, "stop_released", now, i)
 
-    # Charge Toggle Wait (element 8): the DONE rising edge is LATCHED by a pin interrupt, so a short top-off
-    # pulse that is already over by the 50 ms check still counts as "the charger started".
-    def _waited_50ms_since_rise(self, now):
-        return not self._waiting_for_rise and self._ms_since_last_chg(now) >= self.cfg.CHARGE_START_CHECK_MS
+        elif s == NOT_CHARGING:
+            if i.chg_hold_mode_ctrl == 0:
+                return self._go(NEW_CHARGE, "hold_released", now, i)
 
-    def waited_50ms_done_rose(self, now, i):
-        return self._waited_50ms_since_rise(now) and i.done_rose == 1
+        elif s == NEW_CHARGE:
+            # CHARGE low 50 ms
+            if self.in_state_ms(now) >= c.NEW_CHARGE_WAIT_MS:
+                return self._go(CHARGE_TOGGLE_RESET, "charge_low_done", now, i)
 
-    def waited_50ms_no_edge(self, now, i):
-        # No edge = the LT3750 never started: UVLO, thermal shutdown, no power, or a broken CHARGE / DONE line
-        return self._waited_50ms_since_rise(now) and i.done_rose == 0
+        elif s == CHARGE_TOGGLE_RESET or s == CHARGE_TOGGLE_RESET_FROM_BAT:
+            # GUARD (element 7): 500 ms between cycles, first cycle goes straight away
+            first_cycle = self._t_last_chg is None
+            if first_cycle or self._ms_since_last_chg(now) >= c.CHARGE_SPACING_MS:
+                return self._go(CHARGE_TOGGLE_WAIT, "toggle", now, i)
 
-    # Charge Started (elements 9, 10)
-    def safe_charge_time_reached(self, now, i):
-        return self.cfg.SAFE_CHARGE and self._ms_since_last_chg(now) >= self.cfg.SAFE_CHARGE_MS
+        elif s == CHARGE_TOGGLE_WAIT:
+            # element 8: DONE edge is latched, so a short top-off pulse still counts
+            checked = not self._waiting_for_rise and self._ms_since_last_chg(now) >= c.CHARGE_START_CHECK_MS
+            if checked:
+                if i.done_rose == 1:
+                    return self._go(CHARGE_STARTED, "started", now, i)
+                # no edge: UVLO, thermal shutdown, no power, or a broken CHARGE / DONE line
+                return self._disable("uvlo_thermal", now, i)
 
-    def waited_5s(self, now, i):
-        return self.in_state_ms(now) >= self.cfg.SAFE_CHARGE_WAIT_MS
+        elif s == CHARGE_STARTED:
+            ms_since_last_chg = self._ms_since_last_chg(now)
+            if c.SAFE_CHARGE:
+                # element 9: safe_chg bench test only
+                if ms_since_last_chg >= c.SAFE_CHARGE_MS:
+                    return self._go(CHARGED_TO_50V, "safe_charge_done", now, i)
+            elif ms_since_last_chg >= c.CHARGE_TIMEOUT_MS:
+                # element 10: done == 0 by 4500 ms means it charged
+                if i.done == 0:
+                    return self._go(ASSUMING_CHARGED, "charged", now, i)
+                return self._disable("too_slow", now, i)
 
-    def checked_4500ms_done_0(self, now, i):
-        return (not self.cfg.SAFE_CHARGE and self._ms_since_last_chg(now) >= self.cfg.CHARGE_TIMEOUT_MS
-                and i.done == 0)
+        elif s == CHARGED_TO_50V:
+            if self.in_state_ms(now) >= c.SAFE_CHARGE_WAIT_MS:
+                return self._disable("safe_charge_test", now, i)
 
-    def checked_4500ms_done_1(self, now, i):
-        return (not self.cfg.SAFE_CHARGE and self._ms_since_last_chg(now) >= self.cfg.CHARGE_TIMEOUT_MS
-                and i.done == 1)
+        elif s == ASSUMING_CHARGED:
+            # element 11: 5 s top-off
+            if self._ms_since_last_chg(now) >= c.TOPOFF_PERIOD_MS:
+                return self._go(CHARGE_TOGGLE, "topoff", now, i)
 
-    # Assuming Charged (element 11)
-    def topoff_time_reached(self, now, i):
-        return self._ms_since_last_chg(now) >= self.cfg.TOPOFF_PERIOD_MS
+        elif s == CHARGE_TOGGLE:
+            # CHARGE low 50 ms, then a new cycle
+            if self.in_state_ms(now) >= c.CHARGE_TOGGLE_LOW_MS:
+                return self._go(CHARGE_TOGGLE_WAIT, "retoggle", now, i)
+
+        # DISABLED has no arrows out
+        return False
 
     # ==================================================================== helpers
     def _ms_since_last_chg(self, now):
@@ -261,14 +291,12 @@ class ChargeSM(StateMachine):
             self._overvolt_readings = 0
 
     # ==================================================================== arrow and entry actions
-    def _take(self, row, now, i):
-        to, why = row[2], row[3]
-        if to == DISABLED:
-            # Element 12: set chg_disable_chip_level (never cleared) and tell the Pi why.
-            self.fault = FAULT_FOR_ARROW[why]
-            self.chg_disable_chip_level = 1
-            self.events.append((P.EV_FAULT, self.fault, int(i.hv * 10), self.state))
-        self._go(to, why, now, i)
+    def _disable(self, why, now, i):
+        """Element 12: set chg_disable_chip_level (never cleared) and tell the Pi why."""
+        self.fault = FAULT_FOR_ARROW[why]
+        self.chg_disable_chip_level = 1
+        self.events.append((P.EV_FAULT, self.fault, int(i.hv * 10), self.state))
+        return self._go(DISABLED, why, now, i)
 
     def _on_enter(self, state, now, i):
         if state == CHARGE_TOGGLE_WAIT:

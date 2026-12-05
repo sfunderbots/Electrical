@@ -10,7 +10,7 @@ import os
 import types
 from . import world as W
 from . import shims
-from .harness import FW_DIR
+from .harness import FW_DIR, BOARD_DIR
 
 LEGACY_MAIN = os.path.join(FW_DIR, "legacy", "main_robocup2026.py")
 
@@ -21,7 +21,7 @@ class _Stop(BaseException):
 
 def run_legacy(schedule, seconds, physics=None, seed=0):
     """schedule: [(t_ms, can_id, bytes)] -> World after `seconds` of old-firmware runtime."""
-    shims.install(FW_DIR)
+    shims.install(BOARD_DIR)
     w = W.World(seed=seed, physics=physics)
     W.activate(w)
     import sys as real_sys

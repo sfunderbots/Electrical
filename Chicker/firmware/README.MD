@@ -6,25 +6,25 @@ is a rewrite in MicroPython with a simulator that runs the real firmware before 
 
 ## Folder layout
 
-Everything that goes on the board sits directly in this folder (plus `canbus/`). Everything else is in a subfolder.
+Everything that goes on the board is in `rp2040firmware/`. Everything else is a PC-side folder next to it.
 
-**On the board:**
+**On the board (`rp2040firmware/`):**
 
 | File | What |
 |---|---|
-| `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error |
+| `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error (must sit at the board's top level) |
 | `config.py` | every constant (pins, timings, thresholds, limits) - nothing else |
 | `app.py` | wires everything together once per loop: sensors -> commands -> mode -> kicker -> charge -> power pins -> report |
-| `charge_sm.py` | charge state machine, Henry's charge chart (`docs/CHARGE-STATE-MACHINE-REVIEW.md`) |
-| `mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
-| `sm_base.py` | the shared state-machine engine (each chart arrow is one row of a table) |
-| `power_stage.py` | the only code that writes CHARGE and ~DISCHARGE (50 ms dead time both ways, readback) |
-| `kicker.py` | the RP2040 PIO program (`@rp2.asm_pio`) that owns the KICK pin, plus its pure maths |
-| `protocol.py` | CAN protocol (shared with the simulator and bench tools) |
-| `board.py` | pins, ADCs, PIO, MCP2515 setup and self-tests |
-| `sensors.py` | ADC conversions, battery window |
-| `console.py` | USB serial commands (same decoder as CAN) |
-| `canbus/` | MCP2515 driver (unchanged) |
+| `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/CHARGE-STATE-MACHINE-REVIEW.md`) |
+| `state_machines/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
+| `state_machines/sm_base.py` | shared state-machine parts (`_go`, the TRANSITIONS check); each machine is a switch (state) per chart state |
+| `hardware/board.py` | pins, ADCs, PIO, MCP2515 setup and self-tests |
+| `hardware/power_stage.py` | the only code that writes CHARGE and ~DISCHARGE (50 ms dead time both ways, readback) |
+| `hardware/kicker.py` | the RP2040 PIO program (`@rp2.asm_pio`) that owns the KICK pin, plus its pure maths |
+| `hardware/sensors.py` | ADC conversions, battery window |
+| `comms/protocol.py` | CAN protocol (shared with the simulator and bench tools) |
+| `comms/console.py` | USB serial commands (same decoder as CAN) |
+| `comms/canbus/` | MCP2515 driver (unchanged) |
 
 **Not on the board:**
 
@@ -58,8 +58,15 @@ Close Thonny first (it holds the serial port). See the docstring in `bench/bring
 
 ## Deploy
 
-Copy every `.py` file in this folder and the `canbus/` folder to the board (Thonny, or
-`mpremote cp *.py :` and `mpremote cp -r canbus :`). The board boots into Wait for Bat with the bank dumped, waits for
+Copy the CONTENTS of `rp2040firmware/` to the top level of the board, keeping the folders (`main.py` must be at the
+top, that is the file MicroPython runs on boot). With Thonny, upload the three files and three folders; with mpremote,
+from inside `rp2040firmware/`:
+
+```
+mpremote cp -r main.py app.py config.py state_machines hardware comms :
+```
+
+Skip any `__pycache__` folders (the simulator makes them; the board doesn't need them). The board boots into Wait for Bat with the bank dumped, waits for
 the battery and the first heartbeat from the Pi, then idles until a command arrives over CAN or the USB console.
 
 ## License

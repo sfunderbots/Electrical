@@ -3,7 +3,7 @@ hardware self-tests."""
 
 from sim.harness import Sim
 from sim import world as W
-import protocol as P
+from comms import protocol as P
 
 
 def _charged(s):
@@ -125,7 +125,7 @@ def test_tick_wraparound_during_charge_damp_and_kick():
 def test_exception_in_main_loop_lands_safe_via_main_py():
     s = Sim(boot=False)                                  # world first: main.py drives pins at import
     import main
-    import charge_sm
+    from state_machines import charge_sm
     real = charge_sm.ChargeSM.step
 
     def boom(self, now_ms, *a):
@@ -202,7 +202,7 @@ def test_hardware_filter_and_loopback_selftest():
 
 def test_kicker_selftest_failure_is_reported_and_no_pulse_ever_fires():
     # Not on the charts: a kicker that fails its boot self-test refuses every pulse; the Pi is told.
-    import kicker
+    from hardware import kicker
     orig = kicker.Kicker._selftest
     kicker.Kicker._selftest = lambda self: (False, "injected")
     try:

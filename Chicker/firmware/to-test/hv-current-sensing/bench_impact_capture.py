@@ -20,7 +20,7 @@
 import gc
 import utime
 import config as cfg
-import sensors
+from hardware import sensors
 from hv_dma_capture import HvCapture
 
 MAX_TARGET_V = 205.0          # never charge past this here (full bank is 206-212 V)
@@ -36,8 +36,8 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
         raise ValueError("target_v is limited to %.0f V on this bench script" % MAX_TARGET_V)
     gc.collect()
     cap = HvCapture(cfg.PIN_ADC_HV, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
-    from board import Board                        # firmware modules (importing Board sets up every pin safely)
-    from power_stage import PowerStage
+    from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
+    from hardware.power_stage import PowerStage
     board = Board(cfg)
     power = PowerStage(cfg, board.charge, board.not_discharge, utime.ticks_ms())
     kicker = board.kicker

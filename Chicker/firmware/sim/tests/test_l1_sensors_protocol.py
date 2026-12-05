@@ -4,8 +4,8 @@ import random
 from sim.harness import make_cfg, Sim
 
 cfg = make_cfg()
-import sensors          # noqa: E402  (firmware modules import after the shims are installed)
-import protocol as P    # noqa: E402
+from hardware import sensors          # noqa: E402  (firmware modules import after the shims are installed)
+from comms import protocol as P    # noqa: E402
 
 
 def test_hv_conversion_matches_divider_within_one_lsb():

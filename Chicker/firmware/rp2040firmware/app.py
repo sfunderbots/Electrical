@@ -15,12 +15,12 @@
 import machine
 import utime
 from machine import Pin
-import protocol as P
-import sensors
-import console
-from power_stage import PowerStage
-from charge_sm import ChargeSM, ChargeInputs
-from mode_sm import (ModeSM, ModeInputs, ACT_ABORT, ACT_STOP_PWM, ACT_FIRE, ACT_FIRE_REPLACING_PWM,
+from comms import protocol as P
+from hardware import sensors
+from comms import console
+from hardware.power_stage import PowerStage
+from state_machines.charge_sm import ChargeSM, ChargeInputs
+from state_machines.mode_sm import (ModeSM, ModeInputs, ACT_ABORT, ACT_STOP_PWM, ACT_FIRE, ACT_FIRE_REPLACING_PWM,
                              ACT_PWM_START, ACT_PWM_RENEW, ACT_PWM_DUTY)
 
 COMMAND_QUEUE_MAX = 8      # good commands waiting for the mode machine (one is handled per loop pass)
