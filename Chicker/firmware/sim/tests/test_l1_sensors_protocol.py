@@ -62,6 +62,14 @@ def test_protocol_roundtrip_all_commands():
     assert r == 0 and c[0].kind == P.CMD_HEARTBEAT and c[0].seq == 77
 
 
+def test_protocol_shell_check():
+    for enabled in (False, True):
+        c, r = P.decode(constants.CAN_ID_SHELL_CHECK, P.encode_shell_check(enabled), constants)
+        assert r == 0 and c[0].kind == P.CMD_SHELL_CHECK and c[0].shell_check_enabled is enabled
+    assert P.decode(constants.CAN_ID_SHELL_CHECK, b"", constants)[1] == P.REJ_BAD_LENGTH
+    assert P.decode(constants.CAN_ID_SHELL_CHECK, b"\x02", constants)[1] == P.REJ_BAD_VALUE
+
+
 def test_protocol_rejects_bad_frames():
     assert P.decode(constants.CAN_ID_MODE, b"", constants)[1] == P.REJ_BAD_LENGTH
     assert P.decode(constants.CAN_ID_MODE, b"\x07", constants)[1] == P.REJ_BAD_VALUE

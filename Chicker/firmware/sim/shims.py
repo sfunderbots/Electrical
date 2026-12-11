@@ -111,6 +111,8 @@ class ADC:
             v = p.adc_batt_volts()
         elif kind == "v5":
             v = p.adc_5v_volts()
+        elif kind == "shell":
+            v = w.shell_volts
         else:
             v = 0.0
         q = int(round(v / 3.3 * 4095 + w.rng.gauss(0, p.p["adc_noise_lsb"])))

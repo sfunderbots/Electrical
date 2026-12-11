@@ -83,6 +83,7 @@ code did these boxes on the arrows. Most of these states do their job once, then
 | State | Box on the chart | Comes from | Goes to |
 |---|---|---|---|
 | Heartbeat Lost | Disable Charging, discharge → De-arm kick and stop PWM | ANY STATE, heartbeat stops | Start BKBM interrupt |
+| Shell Off | Shell Off (to add) | ANY STATE, shell comes off or reed disconnected | Start BKBM interrupt, once the shell is back on or ignored |
 | Set Idle Mode | Set Idle Mode | MODE_IDLE, or the first heartbeat | Wait for Message |
 | Set Charge Mode | de-arm kick / stop PWM | MODE_CHG | Enable Charging |
 | Enable Charging | Enable Charging | Set Charge Mode, or a kick or damp that ended | Wait for Message |
@@ -110,7 +111,7 @@ Boxes that share a state:
 | Arm Kick → set mode back to MODE_DAMP | Arm Kick in Damp (the mode never left DAMP) |
 | Second Charge Hold, for a low-bank kick during a damp | wait for kick → Charge Hold, the same states as AUTOKICK |
 
-**To add to the chart:** Set Charge Mode, Set Autokick Mode, Set Damp Mode as their own boxes.
+**To add to the chart:** Shell Off, Set Charge Mode, Set Autokick Mode, Set Damp Mode as their own boxes.
 
 ### Definitions used above
 

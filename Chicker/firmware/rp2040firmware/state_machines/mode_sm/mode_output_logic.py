@@ -5,7 +5,7 @@ import utime
 from comms import protocol as P
 from hardware.kicker import damp_duty
 from state_machines.mode_sm.mode_states import (
-    WAIT_FOR_BAT, START_BKBM, HEARTBEAT_LOST, SET_IDLE_MODE, WAIT_FOR_MESSAGE, LOCKED, SET_CHARGE_MODE,
+    WAIT_FOR_BAT, START_BKBM, HEARTBEAT_LOST, SHELL_OFF, SET_IDLE_MODE, WAIT_FOR_MESSAGE, LOCKED, SET_CHARGE_MODE,
     ENABLE_CHARGING, SET_AUTOKICK_MODE, AUTOKICK_ENABLE_CHARGING, ARM_KICK, WAIT_FOR_KICK, RENEW_KICK, KICK_TIMED_OUT,
     CHARGE_HOLD, KICK_WITH_PW_ASSIGNED, SET_DAMP_MODE, DAMP_ENABLE_CHARGING, DAMP_CHARGE_HOLD, INITIAL_KICK,
     START_DAMPING_PWM, DAMP_WAIT, HV_ADJUSTMENT, SET_DUTY, RENEW_DAMP, ARM_KICK_IN_DAMP, DAMP_DONE, DAMP_STOP_PWM,
@@ -49,6 +49,12 @@ class ModeOutputLogic:
             self._de_arm_kick()
             self._stop_damp_pwm()
             self.events.append((P.EV_COMMS_LOST, 0, 0, 0))
+
+        elif self.state == SHELL_OFF:
+            # abort even cuts a kick already in flight
+            self.actions.append((ACT_ABORT,))
+            self._de_arm_kick()
+            self._disable_charging_and_discharge()
 
         elif self.state == SET_IDLE_MODE:
             # "Set Idle Mode (chg inhibited, discharging)", nothing charges until the Pi asks

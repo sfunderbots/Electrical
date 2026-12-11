@@ -389,3 +389,148 @@ def test_random_commands_and_balls_never_break_an_invariant():
             s.remove_ball()
         s.run(rng.randrange(5, 400))
     s.assert_safe()
+
+
+# reed switch voltages with the 100k / 100k divider
+SHELL_ON_V, SHELL_OFF_V, SHELL_DISCONNECTED_V = 0.0, 1.65, 3.3
+
+
+def _run_until_shell_settles(s):
+    # long enough for the average to reach any level
+    s.run(3 * s.constants.SHELL_FILTER_MS)
+
+
+def _run_until_shell_is_on(s):
+    s.run(3 * s.constants.SHELL_FILTER_MS + s.constants.SHELL_ON_WAIT_MS)
+
+
+def _last_shell_event(s):
+    return [e for _, e in s.events() if e["code"] == P.EV_SHELL][-1]
+
+
+def test_shell_off_dumps_and_recovers():
+    # the shell comes off with a kick armed: stop, dump, de-arm, and nothing fires when a ball comes
+    s = _charged()
+    s.kick(1500)
+    s.run(50)
+    s.w.shell_volts = SHELL_OFF_V
+    _run_until_shell_settles(s)
+    assert s.mode == "ShellOff" and not s.app.mode.armed and s.app.power.discharging
+    assert s.statuses()[-1][1]["flags"] & P.FL_SHELL and _last_shell_event(s)["a"] == 1
+    s.place_ball(0.0)
+    s.run(300)
+    assert not _kicks(s)
+    s.charge()                                            # commands do nothing while the shell is off
+    s.run(50)
+    assert s.mode == "ShellOff" and not s.app.power.charge_on
+    s.w.shell_volts = SHELL_ON_V
+    s.run(s.constants.SHELL_ON_WAIT_MS - 100)
+    assert s.mode == "ShellOff"                           # zero, but not for long enough yet
+    _run_until_shell_is_on(s)
+    assert s.mode == "WaitForMessage" and s.app.mode.mode == P.MODE_IDLE
+    s.assert_safe()
+
+
+def test_shell_disconnected_dumps_and_says_so():
+    s = _charged()
+    s.w.shell_volts = SHELL_DISCONNECTED_V
+    _run_until_shell_settles(s)
+    assert s.mode == "ShellOff" and s.app.power.discharging and _last_shell_event(s)["a"] == 2
+    s.assert_safe()
+
+
+def _rattle_shell(s, on_ms, off_ms, total_ms):
+    for _ in range(total_ms // (on_ms + off_ms)):
+        s.w.shell_volts = SHELL_OFF_V
+        s.run(off_ms)
+        s.w.shell_volts = SHELL_ON_V
+        s.run(on_ms)
+
+
+def test_shell_bouncing_but_mostly_on_is_on():
+    # open a quarter of the time, for 3 s
+    s = _charged()
+    _rattle_shell(s, on_ms=60, off_ms=20, total_ms=3000)
+    assert s.mode == "WaitForMessage" and s.app.power.charge_on
+    s.assert_safe()
+
+
+def test_shell_bouncing_but_mostly_off_is_off():
+    # touches every 100 ms: the old debounce would have called this on
+    s = _charged()
+    _rattle_shell(s, on_ms=20, off_ms=80, total_ms=1500)
+    assert s.mode == "ShellOff" and s.app.power.discharging
+    s.assert_safe()
+
+
+def test_loose_shell_wire_never_counts_as_on():
+    # off, then jumping between all three levels: never properly zero
+    s = _charged()
+    s.w.shell_volts = SHELL_OFF_V
+    _run_until_shell_settles(s)
+    for _ in range(35):
+        for volts in (SHELL_DISCONNECTED_V, SHELL_ON_V, SHELL_OFF_V):
+            s.w.shell_volts = volts
+            s.run(40)
+            assert s.mode == "ShellOff"
+    s.assert_safe()
+
+
+def test_shell_check_can_be_turned_off():
+    s = _charged(SHELL_CHECK_ENABLED=False)
+    s.w.shell_volts = SHELL_OFF_V
+    _run_until_shell_settles(s)
+    assert s.mode == "WaitForMessage" and s.app.power.charge_on
+    assert s.statuses()[-1][1]["flags"] & P.FL_SHELL      # the Pi is still told
+    s.assert_safe()
+
+
+def test_pi_can_ignore_the_shell_until_its_heartbeat_stops():
+    s = _charged()
+    s.w.shell_volts = SHELL_DISCONNECTED_V
+    _run_until_shell_settles(s)
+    assert s.mode == "ShellOff"
+    s.shell_check(False)                                  # the AI decides the reading is wrong
+    s.run(50)
+    assert s.mode == "WaitForMessage" and _last_shell_event(s)["c"] == 0
+    s.charge()
+    s.run(700)
+    assert s.app.power.charge_on
+    s.heartbeat_ms = 0                                    # Pi gone: back to checking
+    s.run(s.constants.HEARTBEAT_TIMEOUT_MS + 100)
+    assert s.mode == "ShellOff" and s.app.shell_check_enabled and s.app.power.discharging
+    s.assert_safe()
+
+
+def test_shell_off_cuts_a_damp():
+    s = _charged()
+    s.damp(30000, 12.0, 3000)
+    s.run_until(lambda: _pwm_on(s), 500, "damping")
+    s.w.shell_volts = SHELL_OFF_V
+    _run_until_shell_settles(s)
+    assert s.mode == "ShellOff" and not _pwm_on(s) and s.w.level(W.PIN_KICK) == 0
+    s.assert_safe()
+
+
+def test_shell_flips_are_counted():
+    s = _charged()
+    assert s.app.shell.flips == 0
+    for _ in range(2):
+        s.w.shell_volts = SHELL_OFF_V
+        s.run(40)
+        s.w.shell_volts = SHELL_ON_V
+        s.run(40)
+    s.usb("status")
+    s.run(5)
+    assert "shflip=4" in s.usb_lines("T ")[-1] and s.mode == "WaitForMessage"
+    s.assert_safe()
+
+
+def test_shell_filter_sensitivity():
+    # the same 200 ms gap: averaged out at 500 ms, believed at 100 ms
+    for filter_ms, expected_mode in ((500, "WaitForMessage"), (100, "ShellOff")):
+        s = _charged(SHELL_FILTER_MS=filter_ms)
+        s.w.shell_volts = SHELL_OFF_V
+        s.run(200)
+        assert s.mode == expected_mode
+        s.assert_safe()

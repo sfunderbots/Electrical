@@ -66,7 +66,7 @@ def test_kick_event_reports_width_and_hv():
 def test_usb_console_drives_the_same_decoder():
     s = Sim()
     s.heartbeat_ms = 0
-    s.run(1500)
+    s.run(1500 + s.constants.SHELL_ON_WAIT_MS)
     s.usb("hb")                                          # the bench sends heartbeats over USB too
     s.run(50)
     s.usb("charge")
@@ -182,7 +182,7 @@ def test_can_init_failure_still_usable_over_usb():
     assert not s.board.can.ok
     assert any("CAN" in l for l in s.usb_lines("L"))
     s.heartbeat_ms = 0
-    s.run(1500)
+    s.run(1500 + s.constants.SHELL_ON_WAIT_MS)
     s.usb("hb"); s.run(50)
     s.usb("charge")
     for _ in range(4):

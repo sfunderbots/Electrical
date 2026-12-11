@@ -67,6 +67,8 @@ MODE_ARROWS = (
     # ---- ANY STATE rules, in priority order ------------------------------------------------------------
     (ANY, mode_states.LOCKED, "chg_disable_chip_level == 1"),
     (ANY, mode_states.WAIT_FOR_BAT, "chg_ok == 0"),
+    (ANY, mode_states.SHELL_OFF, "shell == off"),
+    (mode_states.SHELL_OFF, mode_states.START_BKBM, "shell == on"),
     (ANY, mode_states.HEARTBEAT_LOST, "heartbeat == stops"),
     (mode_states.HEARTBEAT_LOST, mode_states.START_BKBM, ""),
 

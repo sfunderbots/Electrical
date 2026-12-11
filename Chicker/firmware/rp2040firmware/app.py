@@ -41,6 +41,10 @@ class App:
         self.charge = ChargeSM(constants, now_ms)
         self.mode = ModeSM(constants, now_ms)
         self.battery = sensors.BatteryMonitor(constants)
+        self.shell = sensors.ShellMonitor(constants, now_ms)
+        # the Pi can change this while running
+        self.shell_check_enabled = constants.SHELL_CHECK_ENABLED
+        self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
         self.mode_inputs = ModeInputs()
         self.charge_inputs = ChargeInputs()
 
@@ -49,6 +53,7 @@ class App:
         self.voltage_5V = 0.0
         self._prev_time_HV = now_ms
         self._prev_time_batt = utime.ticks_add(now_ms, -constants.BATT_SAMPLE_MS)
+        self._prev_time_shell = utime.ticks_add(now_ms, -constants.SHELL_SAMPLE_MS)
 
         # ---- heartbeat (note HB-1): any valid frame from the Pi counts
         self._can_rx_time = None          # None until the first valid frame
@@ -135,6 +140,11 @@ class App:
         mode_inputs.chg_ok = 1 if self.battery.ok else 0
         mode_inputs.chg_disable_chip_level = self.charge.chg_disable_chip_level
         mode_inputs.heartbeat_ok = self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_TIMEOUT_MS
+        if not mode_inputs.heartbeat_ok:
+            # the Pi is gone, so it can't vouch for the shell any more
+            self.shell_check_enabled = constants.SHELL_CHECK_ENABLED
+        shell_on = self.shell.reading == sensors.SHELL_IS_ON
+        mode_inputs.shell_off = 1 if self.shell_check_enabled and not shell_on else 0
         mode_inputs.HV_voltage = self.HV_voltage
         mode_inputs.done_state = board.done.value()
         mode_inputs.charge_pin_low = not self.power.charge_on
@@ -181,11 +191,15 @@ class App:
 
     # ==================================================================== sensors
     def _read_sensors(self, now_ms):
-        """HV every pass, battery and 5 V every BATT_SAMPLE_MS."""
+        """HV every pass, the shell every SHELL_SAMPLE_MS, battery and 5 V every BATT_SAMPLE_MS."""
         constants = self.constants
         HV_raw = self.board.hv_raw()
         self.HV_voltage = sensors.hv_volts(constants, HV_raw)
         self._prev_time_HV = now_ms
+        if utime.ticks_diff(now_ms, self._prev_time_shell) >= constants.SHELL_SAMPLE_MS:
+            self._prev_time_shell = now_ms
+            shell_raw = self.board.adc_shell.read_u16()
+            self.shell.update(sensors.shell_volts(constants, shell_raw), now_ms)
         if utime.ticks_diff(now_ms, self._prev_time_batt) >= constants.BATT_SAMPLE_MS:
             self._prev_time_batt = now_ms
             battery_raw = self.board.adc_batt.read_u16()
@@ -225,6 +239,10 @@ class App:
                 if command.kind == P.CMD_HEARTBEAT:
                     # heartbeats never reach the state machine
                     self._note_heartbeat_seq(command.seq)
+                elif command.kind == P.CMD_SHELL_CHECK:
+                    # works in every state, or the Pi couldn't leave Shell Off
+                    self.shell_check_enabled = command.shell_check_enabled
+                    self._shell_event()
                 elif not self.mode.accepts_commands():
                     # not acted on, not saved for later
                     self._reject(command, self._not_accepted_reason())
@@ -305,6 +323,12 @@ class App:
         self.board.can.send(self.constants.CAN_ID_EVENT, event_frame)
         console.write("E code=%d a=%d b=%d c=%d t=%d" % (event_code, value_a, value_b, value_c, utime.ticks_ms()))
 
+    def _shell_event(self):
+        """Tell the Pi what the reed switch says, and whether the board acts on it."""
+        shell_millivolts = int(self.shell.average_voltage * 1000)
+        check_enabled = 1 if self.shell_check_enabled else 0
+        self._event(P.EV_SHELL, self.shell.reading, shell_millivolts, check_enabled)
+
     def _forward_events(self):
         """Send what the two state machines want to tell the Pi."""
         for event_code, value_a, value_b, value_c in self.mode.events:
@@ -313,6 +337,9 @@ class App:
         for event_code, value_a, value_b, value_c in self.charge.events:
             self._event(event_code, value_a, value_b, value_c)
         del self.charge.events[:]
+        if self.shell.reading != self._prev_shell_reading:
+            self._prev_shell_reading = self.shell.reading
+            self._shell_event()
 
     def status_flags(self, now_ms):
         """The flags byte of the STATUS frame."""
@@ -332,7 +359,8 @@ class App:
             flags |= P.FL_DISCHARGING
         if self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_LATE_MS:
             flags |= P.FL_HEARTBEAT_OK
-        if self.board.shell.value():
+        # still reported when the check is off, so the Pi always knows
+        if self.shell.reading != sensors.SHELL_IS_ON:
             flags |= P.FL_SHELL
         return flags
 
@@ -366,7 +394,7 @@ class App:
         mode_sm = self.mode
         console.write("T t=%d mode=%s/%d chg=%s hv=%.1f vb=%.2f v5=%.2f done=%d beam=%d ch=%d nd=%d kp=%d "
                       "armed=%d assigned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d rx=%d rej=%d txe=%d "
-                      "hbgap=%d lp=%d" % (
+                      "hbgap=%d lp=%d vs=%.2f shell=%d shchk=%d shflip=%d" % (
                           now_ms, mode_sm.state_name(), mode_sm.mode, self.charge.state_name(),
                           self.HV_voltage, self.battery.voltage, self.voltage_5V, self.board.done.value(),
                           1 if self.beam_on else 0, 1 if self.power.charge_on else 0,
@@ -374,7 +402,8 @@ class App:
                           mode_sm.armed, mode_sm.kick_assigned, mode_sm.adjusted_duty, self.charge.fault,
                           kicker.pulses, kicker.aborts, kicker.underruns,
                           self.frames_accepted, self.frames_rejected, self.board.can.tx_errors,
-                          self.hb_gaps, self.slowest_loop_us))
+                          self.hb_gaps, self.slowest_loop_us, self.shell.average_voltage, self.shell.reading,
+                          1 if self.shell_check_enabled else 0, self.shell.flips))
 
     def print_info(self):
         """Firmware version and boot self-test results on USB."""

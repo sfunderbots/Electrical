@@ -161,6 +161,10 @@ class Sim:
         from comms import protocol as P
         return self.send(self.constants.CAN_ID_DAMP, P.encode_damp(freq_hz, duty_pct, hold_ms, init_kick_us))
 
+    def shell_check(self, enabled):
+        from comms import protocol as P
+        return self.send(self.constants.CAN_ID_SHELL_CHECK, P.encode_shell_check(enabled))
+
     def heartbeat(self):
         from comms import protocol as P
         self._hb_seq = (self._hb_seq + 1) & 0xFF

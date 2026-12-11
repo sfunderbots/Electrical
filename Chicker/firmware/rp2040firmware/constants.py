@@ -18,11 +18,12 @@ PIN_DONE = 4            # LT3750 DONE (open collector: high = charging)
 PIN_CHARGE = 5          # LT3750 CHARGE (rising edge starts a cycle)
 PIN_CAN_LED = 6
 PIN_NOT_DISCHARGE = 8   # ~DISCHARGE: low = dump bank into the 1k resistors
-PIN_SHELL_OFF = 9       # reed switch (digital for now, analog version in to-test/)
+PIN_SHELL_OFF = 9       # [SCH] shell reed switch, not read: digital can't tell the three levels apart
 PIN_CAN_INT = 20
 PIN_BREAKBEAM = 23
 PIN_ADC_BATT = 26
 PIN_ADC_5V = 27
+PIN_ADC_SHELL = 28      # shell reed switch, flywire from the SHELL_OFF net
 PIN_ADC_HV = 29
 
 # Pin the kick PIO program drives. Set to PIN_CAN_LED for an LED dry run:
@@ -127,6 +128,7 @@ DAMP_MAX_HOLD_POWER_W = 500.0    # [BENCH] placeholder - set from the bench hold
 CAN_ID_MODE = 0x2A0              # robot -> board  [mode]
 CAN_ID_KICK = 0x2A1              # robot -> board  [trigger, width u16, arm_ms u16]
 CAN_ID_DAMP = 0x2A2              # robot -> board  [freq u16, duty_0.01% u16, hold_ms u16, init_kick_us u16]
+CAN_ID_SHELL_CHECK = 0x2A3       # robot -> board  [0 = ignore the shell, 1 = check it]
 CAN_ID_HEARTBEAT = 0x2A4         # robot -> board  [seq]
 CAN_ID_STATUS = 0x2A8            # board -> robot  periodic status
 CAN_ID_EVENT = 0x2A9             # board -> robot  events
@@ -148,6 +150,18 @@ CAN_SEND_REJECT_EVENTS = True    # [T-2, pending team] send a CMD_REJECTED event
 # HEARTBEAT_TIMEOUT_MS without one (~25 missed frames).
 HEARTBEAT_TIMEOUT_MS = 5000      # [Henry]
 HEARTBEAT_LATE_MS = 1000         # [NEW] early warning only: STATUS "heartbeat OK" flag clears after this
+
+# ---------------------------------------------------------------------------
+# Shell reed switch: 100k pull-up on the board (R50), 100k across the reed
+#   shell on (reed closed) 0 V, shell off (reed open) 1.65 V, reed disconnected 3.3 V
+# ---------------------------------------------------------------------------
+SHELL_CHECK_ENABLED = True       # False = ignore the shell. The Pi can change it while running (0x2A3)
+SHELL_ZERO_MAX_V = 0.3           # [BENCH] the average must get below this to count as properly zero
+SHELL_ON_MAX_V = 1.2             # [BENCH] average above this = shell off (reed open ~73% of the time)
+SHELL_DISCONNECTED_MIN_V = 2.5   # [BENCH] above this the reed is not plugged in
+SHELL_SAMPLE_MS = 10             # the shell moves slowly, so don't read it every pass
+SHELL_FILTER_MS = 500            # [BENCH] filter sensitivity: higher ignores more bouncing, lower reacts faster
+SHELL_ON_WAIT_MS = 3000          # properly zero this long before the board may charge
 
 # ---------------------------------------------------------------------------
 # Watchdog

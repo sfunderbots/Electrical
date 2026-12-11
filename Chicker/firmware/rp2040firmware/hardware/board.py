@@ -123,10 +123,12 @@ class Board:
             self.led = Pin(constants.PIN_CAN_LED, Pin.OUT, value=0)
         self.done = Pin(constants.PIN_DONE, Pin.IN)
         self.beam = Pin(constants.PIN_BREAKBEAM, Pin.IN)
-        self.shell = Pin(constants.PIN_SHELL_OFF, Pin.IN)
+        # no pull, it would shift the reed voltage on the same net
+        self.shell = Pin(constants.PIN_SHELL_OFF, Pin.IN, None)
         self.adc_hv = ADC(Pin(constants.PIN_ADC_HV))
         self.adc_batt = ADC(Pin(constants.PIN_ADC_BATT))
         self.adc_5v = ADC(Pin(constants.PIN_ADC_5V))
+        self.adc_shell = ADC(Pin(constants.PIN_ADC_SHELL))
         self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)
         self.can = CanPort(constants)
         self.reset_cause = machine.reset_cause()

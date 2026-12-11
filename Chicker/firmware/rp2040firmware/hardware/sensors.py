@@ -1,4 +1,12 @@
-# ADC conversions and the battery verdict. Pure apart from the raw reads done in app.py.
+# ADC conversions, the battery verdict and the shell switch. Pure apart from the raw reads done in app.py.
+
+import utime
+
+# What the shell reed switch says (EVENT SHELL, field a). Only SHELL_IS_ON is safe to charge with.
+SHELL_IS_ON = 0
+SHELL_IS_OFF = 1
+SHELL_IS_DISCONNECTED = 2
+SHELL_NOT_READ_YET = 3
 
 
 def raw_to_volts(constants, raw_u16, divider, gain=1.0, offset=0.0):
@@ -19,6 +27,11 @@ def batt_volts(constants, raw_u16):
 def v5_volts(constants, raw_u16):
     """5 V rail, telemetry only."""
     return raw_to_volts(constants, raw_u16, constants.V5_DIVIDER)
+
+
+def shell_volts(constants, raw_u16):
+    """Shell reed switch voltage, at the pin."""
+    return raw_to_volts(constants, raw_u16, 1.0)
 
 
 class BatteryMonitor:
@@ -49,3 +62,59 @@ class BatteryMonitor:
         else:
             self._samples_disagreeing = 0
         return self.ok
+
+
+class ShellMonitor:
+    """Is the shell on, off, or the reed disconnected? Averaged, because a kick shakes the reed."""
+    def __init__(self, constants, now_ms):
+        self.constants = constants
+        # not on until proven on, so the board starts safe
+        self.reading = SHELL_NOT_READ_YET
+        self.average_voltage = 0.0
+        self._first_sample = True
+        self._last_not_zero_time = now_ms
+        self.flips = 0
+        self._prev_shell_voltage = 0.0
+
+    def update(self, shell_voltage, now_ms):
+        """One voltage reading. Returns on, off or disconnected."""
+        self._count_flips(shell_voltage)
+        self._filter_voltage(shell_voltage, now_ms)
+        self._update_reading(now_ms)
+        self._first_sample = False
+        return self.reading
+
+    def _count_flips(self, shell_voltage):
+        """Shows a bouncing reed. Only reported, never acted on."""
+        was_on = self._prev_shell_voltage < self.constants.SHELL_ON_MAX_V
+        is_on = shell_voltage < self.constants.SHELL_ON_MAX_V
+        if was_on != is_on and not self._first_sample:
+            self.flips += 1
+        self._prev_shell_voltage = shell_voltage
+
+    def _filter_voltage(self, shell_voltage, now_ms):
+        """Average out the bouncing. SHELL_FILTER_MS sets the sensitivity."""
+        constants = self.constants
+        if self._first_sample:
+            # nothing to average with yet
+            self.average_voltage = shell_voltage
+        else:
+            filter_step = constants.SHELL_SAMPLE_MS / constants.SHELL_FILTER_MS
+            self.average_voltage += (shell_voltage - self.average_voltage) * filter_step
+
+        if self.average_voltage >= constants.SHELL_ZERO_MAX_V:
+            self._last_not_zero_time = now_ms
+
+    def _update_reading(self, now_ms):
+        """Turn the average into on, off or disconnected."""
+        constants = self.constants
+        time_at_zero = utime.ticks_diff(now_ms, self._last_not_zero_time)
+        if self.average_voltage > constants.SHELL_DISCONNECTED_MIN_V:
+            self.reading = SHELL_IS_DISCONNECTED
+        elif self.average_voltage > constants.SHELL_ON_MAX_V:
+            self.reading = SHELL_IS_OFF
+        elif time_at_zero >= constants.SHELL_ON_WAIT_MS:
+            self.reading = SHELL_IS_ON
+        else:
+            # not sure yet, keep the last answer
+            pass

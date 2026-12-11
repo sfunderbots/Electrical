@@ -4,7 +4,7 @@
 import utime
 from comms import protocol as P
 from state_machines.mode_sm.mode_states import (
-    WAIT_FOR_BAT, START_BKBM, HEARTBEAT_LOST, SET_IDLE_MODE, WAIT_FOR_MESSAGE, LOCKED, SET_CHARGE_MODE,
+    WAIT_FOR_BAT, START_BKBM, HEARTBEAT_LOST, SHELL_OFF, SET_IDLE_MODE, WAIT_FOR_MESSAGE, LOCKED, SET_CHARGE_MODE,
     ENABLE_CHARGING, SET_AUTOKICK_MODE, AUTOKICK_ENABLE_CHARGING, ARM_KICK, WAIT_FOR_KICK, RENEW_KICK, KICK_TIMED_OUT,
     CHARGE_HOLD, KICK_WITH_PW_ASSIGNED, SET_DAMP_MODE, DAMP_ENABLE_CHARGING, DAMP_CHARGE_HOLD, INITIAL_KICK,
     START_DAMPING_PWM, DAMP_WAIT, HV_ADJUSTMENT, SET_DUTY, RENEW_DAMP, ARM_KICK_IN_DAMP, DAMP_DONE, DAMP_STOP_PWM,
@@ -33,7 +33,7 @@ class ModeNextStateLogic:
     # ==================================================================== next state: ANY STATE boxes
     def _next_state_from_any_state(self, inputs):
         """ANY STATE boxes, checked first because safety beats everything else."""
-        not_started = self.state == WAIT_FOR_BAT or self.state == START_BKBM or self.state == HEARTBEAT_LOST
+        not_started = self.state in (WAIT_FOR_BAT, START_BKBM, HEARTBEAT_LOST, SHELL_OFF)
         next_state = None
 
         if self.state == LOCKED:
@@ -47,6 +47,12 @@ class ModeNextStateLogic:
         elif inputs.chg_ok == 0 and self.state != WAIT_FOR_BAT:
             # element 1: battery gone
             next_state = WAIT_FOR_BAT
+
+        # /* NEW */
+        elif inputs.shell_off == 1 and self.state != WAIT_FOR_BAT and self.state != SHELL_OFF:
+            # someone could touch the caps
+            next_state = SHELL_OFF
+        # /* END */
 
         elif not inputs.heartbeat_ok and not not_started:
             # element 4: no frame from the Pi for 5 s
@@ -132,6 +138,11 @@ class ModeNextStateLogic:
         # /* NEW */
         elif self.state == HEARTBEAT_LOST:
             next_state = START_BKBM
+
+        elif self.state == SHELL_OFF:
+            # back on, wait for the Pi like after a boot
+            if inputs.shell_off == 0:
+                next_state = START_BKBM
 
         elif self.state == SET_IDLE_MODE:
             next_state = WAIT_FOR_MESSAGE

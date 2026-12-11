@@ -12,6 +12,9 @@
 #   DAMP       [freq_hz u16, duty u16, hold_ms u16, init_kick_us u16]
 #                                                      MODE_DAMP. duty in 0.01 % units; hold_ms = the damp
 #                                                      timeout; freq / hold_ms / init_kick_us 0 = default
+#   SHELL      [enabled]                               0 = ignore the shell switch, 1 = check it. Back to
+#                                                      SHELL_CHECK_ENABLED on a reboot or a lost heartbeat.
+#                                                      The board answers with EVENT SHELL
 #   HEARTBEAT  [seq]                                   5 Hz keep-alive from the Pi
 #   LEGACY     [mode, value u16, duty]                 old frame, mapped onto the commands above
 #
@@ -39,6 +42,7 @@ LEGACY_MODE_CHARGE = 3
 
 # Shortest valid frames (bytes)
 MODE_FRAME_LENGTH = 1
+SHELL_CHECK_FRAME_LENGTH = 1
 KICK_FRAME_LENGTH = 5
 DAMP_FRAME_LENGTH = 8
 LEGACY_FRAME_LENGTH = 4
@@ -55,6 +59,7 @@ CMD_MODE = 1
 CMD_KICK = 2
 CMD_DAMP = 3
 CMD_HEARTBEAT = 4
+CMD_SHELL_CHECK = 5
 
 # Rejection reasons (EVENT CMD_REJECTED, field b)
 REJ_BAD_LENGTH = 1
@@ -90,6 +95,7 @@ EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = reason
 EV_COMMS_LOST = 7
 EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
+EV_SHELL = 9              # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = 1 if checked
 
 # STATUS flags
 FL_BEAM = 0x01            # ball present / beam broken
@@ -99,13 +105,13 @@ FL_ARMED = 0x08
 FL_CHARGING = 0x10        # CHARGE pin high
 FL_DISCHARGING = 0x20     # ~DISCHARGE low (bank dumping)
 FL_HEARTBEAT_OK = 0x40    # a frame from the Pi within HEARTBEAT_LATE_MS (early warning, note HB-1)
-FL_SHELL = 0x80           # reed switch raw level (analog version in to-test/)
+FL_SHELL = 0x80           # shell not on: off or reed disconnected (averaged), EVENT SHELL says which
 
 
 class Command:
     """One good command from the Pi, already checked and decoded."""
     __slots__ = ("kind", "mode", "trigger", "width_us", "arm_ms", "freq_hz",
-                 "duty", "hold_ms", "init_kick_us", "seq", "can_id")
+                 "duty", "hold_ms", "init_kick_us", "seq", "shell_check_enabled", "can_id")
 
     def __init__(self, kind, can_id):
         self.kind = kind
@@ -119,6 +125,7 @@ class Command:
         self.hold_ms = 0
         self.init_kick_us = 0
         self.seq = 0
+        self.shell_check_enabled = True
 
 
 def _u16(data, start):
@@ -185,6 +192,17 @@ def decode(can_id, data, constants):
                 reject_reason = 0
             else:
                 reject_reason = REJ_OUT_OF_RANGE
+
+    elif can_id == constants.CAN_ID_SHELL_CHECK:
+        if data_length < SHELL_CHECK_FRAME_LENGTH:
+            reject_reason = REJ_BAD_LENGTH
+        elif data[0] not in (0, 1):
+            reject_reason = REJ_BAD_VALUE
+        else:
+            command = Command(CMD_SHELL_CHECK, can_id)
+            command.shell_check_enabled = data[0] == 1
+            commands = [command]
+            reject_reason = 0
 
     elif can_id == constants.CAN_ID_HEARTBEAT:
         command = Command(CMD_HEARTBEAT, can_id)
@@ -255,6 +273,11 @@ def encode_damp(freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
     """DAMP frame. A 0 means use the default."""
     duty_steps = int(duty_pct * DUTY_STEPS_PER_PERCENT + 0.5)
     return bytes(_le16(freq_hz) + _le16(duty_steps) + _le16(hold_ms) + _le16(init_kick_us))
+
+
+def encode_shell_check(enabled):
+    """SHELL frame: check the shell switch, or ignore it."""
+    return bytes((1 if enabled else 0,))
 
 
 def encode_heartbeat(seq):

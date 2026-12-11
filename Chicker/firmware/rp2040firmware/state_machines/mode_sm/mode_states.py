@@ -8,6 +8,7 @@
 #
 #    State                  Box on the chart               Comes from                         Goes to
 #    Heartbeat Lost         Disable Charging, discharge    ANY STATE, heartbeat stops         Start BKBM interrupt
+#    Shell Off              Shell Off                      ANY STATE, shell comes off         Start BKBM interrupt
 #    Set Idle Mode          Set Idle Mode                  MODE_IDLE, or first heartbeat      Wait for Message
 #    Set Charge Mode        de-arm kick / stop PWM         MODE_CHG                           Enable Charging
 #    Enable Charging        Enable Charging                Set Charge Mode, kick or damp end  Wait for Message
@@ -62,6 +63,7 @@ DAMP_DONE = const(25)
 HEARTBEAT_LOST = const(26)
 HV_ADJUSTMENT = const(27)
 SET_DUTY = const(28)
+SHELL_OFF = const(29)
 # /* END */
 
 NAMES = ("WaitForBat", "StartBKBM", "WaitForMessage", "Locked", "AutokickEnableCharging", "WaitForKick",
@@ -70,7 +72,7 @@ NAMES = ("WaitForBat", "StartBKBM", "WaitForMessage", "Locked", "AutokickEnableC
          "SetIdleMode", "SetChargeMode", "SetAutokickMode", "SetDampMode", "EnableCharging",
          "ArmKick", "RenewKick", "KickTimedOut", "KickWithPWAssigned", "RechargeForKick",
          "StartDampingPWM", "RenewDamp", "ArmKickInDamp", "DampDone", "HeartbeatLost",
-         "HVAdjustment", "SetDuty")
+         "HVAdjustment", "SetDuty", "ShellOff")
          # /* END */
 
 # /* NEW: an AUTOKICK in one of these renews the kick if it is armed (element 23) */
@@ -78,7 +80,7 @@ ON_KICK_PATH = (ARM_KICK, WAIT_FOR_KICK, RENEW_KICK, RECHARGE_FOR_KICK, CHARGE_H
 # /* END */
 
 # States where commands are not acted on (mode element 7: before the board is ready, and Locked)
-NOT_ACCEPTING_COMMANDS = (WAIT_FOR_BAT, START_BKBM, LOCKED, HEARTBEAT_LOST)
+NOT_ACCEPTING_COMMANDS = (WAIT_FOR_BAT, START_BKBM, LOCKED, HEARTBEAT_LOST, SHELL_OFF)
 
 # Kicker actions handed to app.py (run right after update_state())
 ACT_ABORT = const(1)              # (ACT_ABORT,)                 pin low now, even mid-pulse (battery lost)
@@ -92,13 +94,14 @@ ACT_PWM_DUTY = const(7)           # (ACT_PWM_DUTY, duty_pct)
 
 class ModeInputs:
     """Everything the mode machine reads, filled by app.py every loop pass."""
-    __slots__ = ("chg_ok", "chg_disable_chip_level", "heartbeat_ok", "command", "HV_voltage", "done_state",
-                 "charge_pin_low", "pwm_running", "kicker_idle", "now_us")
+    __slots__ = ("chg_ok", "chg_disable_chip_level", "heartbeat_ok", "shell_off", "command", "HV_voltage",
+                 "done_state", "charge_pin_low", "pwm_running", "kicker_idle", "now_us")
 
     def __init__(self):
         self.chg_ok = 0                  # 1 = battery present
         self.chg_disable_chip_level = 0  # 1 = the charge machine is Disabled
         self.heartbeat_ok = False        # a frame from the Pi within HEARTBEAT_TIMEOUT_MS
+        self.shell_off = 0               # 1 = the shell is off (always 0 while the check is off)
         self.command = None              # the next good command (protocol.Command), or None
         self.HV_voltage = 0.0            # bank voltage (V)
         self.done_state = 0              # LT3750 DONE pin, 0 = the charger is not running

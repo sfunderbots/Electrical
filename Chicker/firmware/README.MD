@@ -38,7 +38,7 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 | `flowcharts/` | Henry's original charts and his updated `*-v2` charts |
 | `docs/` | `CHANGES-v2.md` (start here: what changed and why), the three state-machine reviews (the spec the code is written from), `REVIEW-PLAN.md` (status), `NEXT-STEPS-2026-10-26.md` (plan for the next sessions) |
 | `legacy/` | the RoboCup 2026 firmware, kept for reference |
-| `to-test/` | ideas not in the firmware yet (reed switch, HV current sensing) |
+| `to-test/` | ideas not in the firmware yet (HV current sensing) |
 
 ## Run the simulator tests
 

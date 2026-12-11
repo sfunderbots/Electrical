@@ -21,7 +21,7 @@ COST = dict(pin_write=2_000, pin_read=1_500, adc=6_000, ticks=500, mem32=800, sm
 # board nets that matter for safety
 PIN_CHIP, PIN_KICK, PIN_DONE, PIN_CHARGE, PIN_LED, PIN_NDIS = 2, 3, 4, 5, 6, 8
 PIN_SHELL, PIN_BEAM = 9, 23
-ADC_PINS = {26: "batt", 27: "v5", 29: "hv"}
+ADC_PINS = {26: "batt", 27: "v5", 28: "shell", 29: "hv"}
 
 _current = None
 
@@ -91,6 +91,7 @@ class World:
         self.pin_events = []          # (t, pin, level) for CHARGE / NDIS / KICK / CHIP
         self.func_changes = []        # (t, pin, func)
         self.kicker_owned_from = None
+        self.shell_volts = 0.0        # reed closed, the shell is on
         self.mode_probe = None        # callable -> mode state name (set by the harness)
         # monitor
         self.violations = []
@@ -240,7 +241,7 @@ class World:
         if n == PIN_BEAM:
             return 0 if p.beam_broken() else 1
         if n == PIN_SHELL:
-            return 1
+            return 1 if self.shell_volts > 1.65 else 0
         g = self.pin(n)
         return 1 if g.pull == "up" else 0
 

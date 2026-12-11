@@ -89,6 +89,7 @@ MODE_CHART = {
     "Wait for Bat": ["WaitForBat"],
     "Start BKBM interrupt": ["StartBKBM"],
     "Locked. stops PWM / de-arm kick and Message pi4 to substitute": ["Locked"],
+    "Shell Off": ["ShellOff"],
     "Set Idle Mode (chg inhibited, discharging)": ["SetIdleMode"],
     "Wait for Message": ["WaitForMessage"],
     "Enable Charging": ["EnableCharging", "AutokickEnableCharging", "DampEnableCharging", "RechargeForKick"],

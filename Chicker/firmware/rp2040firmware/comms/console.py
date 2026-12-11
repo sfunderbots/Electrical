@@ -7,6 +7,7 @@
 #   idle | charge                 MODE frames (MODE_IDLE / MODE_CHG)
 #   kick <us>                     KICK frame = MODE_AUTOKICK: kick with this pulse width when the ball breaks the beam
 #   damp <hz> <duty%> [timeout_ms] [init_kick_us]     MODE_DAMP
+#   shell <0|1>                   0 = ignore the shell switch, 1 = check it
 #   hb                            one heartbeat (the board needs one at least every 5 s, like the Pi sends)
 #   legacy <mode> <value> <duty>  old 0x2AA frame
 #   tlm <ms>                      telemetry period, 0 = off
@@ -105,6 +106,8 @@ class Console:
             damp_duty_percent = float(words[2])
             data = P.encode_damp(damp_freq, damp_duty_percent, damp_timeout_ms, initial_kick_us)
             self._frame(constants.CAN_ID_DAMP, data)
+        elif command_word == "shell":
+            self._frame(constants.CAN_ID_SHELL_CHECK, P.encode_shell_check(int(words[1])))
         elif command_word == "hb":
             self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
             self._frame(constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
@@ -119,6 +122,6 @@ class Console:
         elif command_word == "dry":
             self.app.dry_fire(words[1], words[2:])
         elif command_word == "help":
-            self._out("can idle charge kick damp hb legacy tlm status info dry help")
+            self._out("can idle charge kick damp shell hb legacy tlm status info dry help")
         else:
             self._out("unknown command: " + command_word)

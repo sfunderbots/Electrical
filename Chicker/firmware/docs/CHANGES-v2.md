@@ -78,9 +78,9 @@ two flags, and the charge machine tells the mode machine about a fault through e
 No combination of the two mode flags can ask for charging while dumping. Only the charge machine decides the pins,
 and the power stage below it enforces the dead time on its own.
 
-**One state per chart box (2026-12-11).** The mode machine went from 12 to 29 states: each action box on the chart is
+**One state per chart box (2026-12-11).** The mode machine went from 12 to 30 states: each action box on the chart is
 now done by a state, and the state alone decides the outputs. The list is in `docs/MODE-STATE-MACHINE-REVIEW.md`, "States in the
-code". In STATUS, `mode_state` 0-11 mean the same as before, 12-28 are new.
+code". In STATUS, `mode_state` 0-11 mean the same as before, 12-29 are new.
 The charge machine got one state per fault (overvoltage, UVLO / thermal, too slow, `safe_chg` test done), each goes
 straight to Disabled. `charge_state` 0-13 mean the same as before, 14-17 are new. The FAULT event no longer says which
 state the fault came from (`c` is 0), the fault code already does.
@@ -108,6 +108,15 @@ state the fault came from (`c` is 0), the fault code already does.
 * **Heartbeat:** any valid frame from the Pi counts; **5 s** without one → stop charging and dump, de-arm, stop the PWM,
   back to Start BKBM interrupt until the Pi is back. STATUS shows an early "heartbeat late" warning after 1 s.
 * **Battery lost** (from any state except Locked) → abort everything, including a pulse in flight.
+* **Shell off** (average reed voltage above 1.2 V, from any state except Locked and Wait for Bat) → abort
+  everything, stop charging and dump, until the shell is back on. Then Start BKBM interrupt, so nothing charges until
+  the Pi asks. A full dump still takes ~7 s. The reed is read on GPIO28 (flywire from the SHELL_OFF net): 0 V = on,
+  1.65 V = off, 3.3 V = disconnected. Shorted reed wires also read 0 V, so they look like "on".
+* **Ignoring the shell:** `SHELL_CHECK_ENABLED = False` in `constants.py`, or the Pi sends `0x2A3 [0]`. The Pi's choice
+  is forgotten on a reboot or a lost heartbeat. The reading is still reported while it is ignored.
+* **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
+  `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
+  the average properly at zero (< 0.3 V) for 3 s (`SHELL_ON_WAIT_MS`), also after a reboot. `shflip` in the USB `status` line counts how often the reading changed since boot, reported only.
 * **Locked** (charge machine disabled itself) → stop everything on the kicker side and tell the Pi (fault in every
   STATUS frame). Nothing leaves Locked.
 * **AUTOKICK:** enable charging → arm once the last kick was ≥ `KICK_MIN_INTERVAL_MS` (500 ms) ago → when the ball
@@ -160,9 +169,10 @@ Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1
 | `0x2A0` MODE | Pi → board | `[mode]` 0 = idle, 1 = charge | MODE_IDLE, MODE_CHG |
 | `0x2A1` KICK | Pi → board | `[0, width_us u16, unused u16]` (100–5000 µs) | MODE_AUTOKICK |
 | `0x2A2` DAMP | Pi → board | `[freq_hz u16, duty u16 (0.01 %), timeout_ms u16, initial_kick_us u16]` (0 = default) | MODE_DAMP |
+| `0x2A3` SHELL | Pi → board | `[enabled]` 0 = ignore the shell switch, 1 = check it. Answered with a shell EVENT | — |
 | `0x2A4` HEARTBEAT | Pi → board | `[seq]` at **5 Hz** | — |
 | `0x2A8` STATUS | board → Pi | `[mode_state, charge_state, flags, hv u16 (0.1 V), batt (0.1 V), fault, seq]` at 20 Hz | — |
-| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16, seq]`: kick fired, damp done, fault (+ reason, HV), command rejected, comms lost | — |
+| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16, seq]`: kick fired, damp done, fault (+ reason, HV), command rejected, comms lost, shell (code 9: a = 0 on, 1 off, 2 disconnected, 3 not read yet; b = mV; c = 1 if checked) | — |
 | `0x2AA` LEGACY | Pi → board | the old `[mode, value, duty]` frame, still accepted | mapped onto the above |
 
 Changes for the Pi (mode review T-4): send a heartbeat at 5 Hz (R-1); the KICK frame is AUTOKICK only (kick when the ball breaks the beam,
