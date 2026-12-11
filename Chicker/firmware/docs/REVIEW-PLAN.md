@@ -44,7 +44,7 @@ HV adjustment kept as RoboCup (validate duty / power on the bench, DMP-3). Item 
 ## Code rebuild (2026-10-26): done
 
 * Henry's updated charts are in `flowcharts/*-v2.drawio` (+ PNGs).
-* Board files now sit directly in this folder (`main.py`, `config.py`, `app.py`, `charge_sm.py`, `mode_sm.py`,
+* Board files now sit directly in this folder (`main.py`, `constants.py`, `app.py`, `charge_sm.py`, `mode_sm.py`,
   `sm_base.py`, `power_stage.py`, `kicker.py`, `protocol.py`, `board.py`, `sensors.py`, `console.py`) plus `canbus/`;
   everything not on the board is in a subfolder.
 * `charge_sm.py` and `mode_sm.py` rewritten from the three reviews: each chart arrow is one table row, state names are

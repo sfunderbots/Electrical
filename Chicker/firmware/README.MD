@@ -13,7 +13,7 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 | File | What |
 |---|---|
 | `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error (must sit at the board's top level) |
-| `config.py` | every constant (pins, timings, thresholds, limits) - nothing else |
+| `constants.py` | every constant (pins, timings, thresholds, limits) - nothing else |
 | `app.py` | wires everything together once per loop: sensors -> commands -> mode -> kicker -> charge -> power pins -> report |
 | `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/CHARGE-STATE-MACHINE-REVIEW.md`) |
 | `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
@@ -66,7 +66,7 @@ top, that is the file MicroPython runs on boot). With Thonny, upload the three f
 from inside `rp2040firmware/`:
 
 ```
-mpremote cp -r main.py app.py config.py state_machines hardware comms :
+mpremote cp -r main.py app.py constants.py state_machines hardware comms :
 ```
 
 Skip any `__pycache__` folders (the simulator makes them; the board doesn't need them). The board boots into Wait for Bat with the bank dumped, waits for

@@ -1,7 +1,7 @@
 # Chicker CAN protocol v2 (+ legacy 0x2AA). Pure functions, no hardware access.
 # Imported by the firmware, the simulator and the bench tools so both ends always agree.
 #
-# All multi-byte fields are little-endian. IDs live in config.py.
+# All multi-byte fields are little-endian. IDs live in constants.py.
 #
 # robot -> board (each frame is one of the four modes on Henry's mode chart)
 #   MODE       [mode]                                  0 = MODE_IDLE (dump), 1 = MODE_CHG (charge and hold)
@@ -133,14 +133,14 @@ def _mode(can_id, mode):
     return command
 
 
-def decode(can_id, data, cfg):
+def decode(can_id, data, constants):
     """Return (commands, reject_reason). commands is a list (empty on reject)."""
     data_length = len(data)
     commands = []
     # stays this if no ID below matches
     reject_reason = REJ_UNKNOWN_ID
 
-    if can_id == cfg.CAN_ID_MODE:
+    if can_id == constants.CAN_ID_MODE:
         if data_length < MODE_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
         elif data[0] not in (MODE_IDLE, MODE_CHG):
@@ -149,7 +149,7 @@ def decode(can_id, data, cfg):
             commands = [_mode(can_id, data[0])]
             reject_reason = 0
 
-    elif can_id == cfg.CAN_ID_KICK:
+    elif can_id == constants.CAN_ID_KICK:
         if data_length < KICK_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
         elif data[0] != TRIGGER_BEAM:
@@ -161,44 +161,44 @@ def decode(can_id, data, cfg):
             command.trigger = data[0]
             command.width_us = _u16(data, 1)
             command.arm_ms = _u16(data, 3)
-            if cfg.KICK_MIN_US <= command.width_us <= cfg.KICK_MAX_US:
+            if constants.KICK_MIN_US <= command.width_us <= constants.KICK_MAX_US:
                 commands = [command]
                 reject_reason = 0
             else:
                 reject_reason = REJ_OUT_OF_RANGE
 
-    elif can_id == cfg.CAN_ID_DAMP:
+    elif can_id == constants.CAN_ID_DAMP:
         if data_length < DAMP_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
         else:
             command = Command(CMD_DAMP, can_id)
             command.mode = MODE_DAMP
-            command.freq_hz = _u16(data, 0) or cfg.DAMP_FREQ_DEFAULT
+            command.freq_hz = _u16(data, 0) or constants.DAMP_FREQ_DEFAULT
             command.duty = _u16(data, 2) / DUTY_STEPS_PER_PERCENT
-            command.hold_ms = _u16(data, 4) or cfg.DAMP_HOLD_MS_DEFAULT
-            command.init_kick_us = _u16(data, 6) or cfg.DAMP_INITIAL_KICK_US
-            if (cfg.DAMP_FREQ_MIN <= command.freq_hz <= cfg.DAMP_FREQ_MAX
-                    and cfg.DAMP_DUTY_MIN <= command.duty <= cfg.DAMP_DUTY_MAX
-                    and command.hold_ms <= cfg.DAMP_HOLD_MS_MAX
-                    and cfg.KICK_MIN_US <= command.init_kick_us <= cfg.KICK_MAX_US):
+            command.hold_ms = _u16(data, 4) or constants.DAMP_HOLD_MS_DEFAULT
+            command.init_kick_us = _u16(data, 6) or constants.DAMP_INITIAL_KICK_US
+            if (constants.DAMP_FREQ_MIN <= command.freq_hz <= constants.DAMP_FREQ_MAX
+                    and constants.DAMP_DUTY_MIN <= command.duty <= constants.DAMP_DUTY_MAX
+                    and command.hold_ms <= constants.DAMP_HOLD_MS_MAX
+                    and constants.KICK_MIN_US <= command.init_kick_us <= constants.KICK_MAX_US):
                 commands = [command]
                 reject_reason = 0
             else:
                 reject_reason = REJ_OUT_OF_RANGE
 
-    elif can_id == cfg.CAN_ID_HEARTBEAT:
+    elif can_id == constants.CAN_ID_HEARTBEAT:
         command = Command(CMD_HEARTBEAT, can_id)
         command.seq = data[0] if data_length else 0
         commands = [command]
         reject_reason = 0
 
-    elif can_id == cfg.CAN_ID_LEGACY and cfg.LEGACY_PROTOCOL_ENABLED:
-        commands, reject_reason = _decode_legacy(can_id, data, cfg)
+    elif can_id == constants.CAN_ID_LEGACY and constants.LEGACY_PROTOCOL_ENABLED:
+        commands, reject_reason = _decode_legacy(can_id, data, constants)
 
     return commands, reject_reason
 
 
-def _decode_legacy(can_id, data, cfg):
+def _decode_legacy(can_id, data, constants):
     """Turn an old 0x2AA frame into one of the commands above. Clamps instead of rejecting, as it used to."""
     # Old frame: [mode, value u16, duty]. The value is a width (us) for a kick and a frequency (Hz) for a damp.
     commands = []
@@ -217,15 +217,15 @@ def _decode_legacy(can_id, data, cfg):
             command = Command(CMD_KICK, can_id)
             command.mode = MODE_AUTOKICK
             command.trigger = TRIGGER_BEAM
-            command.width_us = min(max(value, cfg.KICK_MIN_US), cfg.KICK_MAX_US)
+            command.width_us = min(max(value, constants.KICK_MIN_US), constants.KICK_MAX_US)
             commands = [command]
         elif mode == LEGACY_MODE_DAMP:
             command = Command(CMD_DAMP, can_id)
             command.mode = MODE_DAMP
-            command.freq_hz = min(max(value, cfg.DAMP_FREQ_MIN), cfg.DAMP_FREQ_MAX)
-            command.duty = min(max(float(data[3]), cfg.DAMP_DUTY_MIN), cfg.DAMP_DUTY_MAX)
-            command.hold_ms = cfg.DAMP_HOLD_MS_DEFAULT
-            command.init_kick_us = cfg.DAMP_INITIAL_KICK_US
+            command.freq_hz = min(max(value, constants.DAMP_FREQ_MIN), constants.DAMP_FREQ_MAX)
+            command.duty = min(max(float(data[3]), constants.DAMP_DUTY_MIN), constants.DAMP_DUTY_MAX)
+            command.hold_ms = constants.DAMP_HOLD_MS_DEFAULT
+            command.init_kick_us = constants.DAMP_INITIAL_KICK_US
             commands = [command]
         else:
             reject_reason = REJ_BAD_VALUE

@@ -23,22 +23,22 @@ BOARD_DIR = os.path.join(FW_DIR, "rp2040firmware")    # the files that go on the
 ALL_COVERAGE = {}
 
 
-def make_cfg(**overrides):
+def make_constants(**overrides):
     shims.install(BOARD_DIR)
-    import config
-    ns = types.SimpleNamespace(**{k: getattr(config, k) for k in dir(config) if not k.startswith("_")})
+    import constants
+    ns = types.SimpleNamespace(**{k: getattr(constants, k) for k in dir(constants) if not k.startswith("_")})
     for k, v in overrides.items():
         if not hasattr(ns, k):
-            raise KeyError("unknown config constant %s" % k)
+            raise KeyError("unknown constant %s" % k)
         setattr(ns, k, v)
     return ns
 
 
 class Sim:
-    def __init__(self, physics=None, seed=0, start_ticks_ms=0, boot=True, **cfg_overrides):
+    def __init__(self, physics=None, seed=0, start_ticks_ms=0, boot=True, **constants_overrides):
         shims.install(BOARD_DIR)
-        self.cfg = make_cfg(**cfg_overrides)
-        c = self.cfg
+        self.constants = make_constants(**constants_overrides)
+        c = self.constants
         self.w = W.World(seed=seed, start_ticks_ms=start_ticks_ms, physics=physics,
                          deadtime_ms=c.CHG_DISCHARGE_DEADTIME_MS, kick_max_us=c.KICK_MAX_US,
                          charge_timeout_ms=c.TOPOFF_PERIOD_MS, overvolt_v=c.OVERVOLT_V + 10)  # I9: the bank must never pass the 220 V trip by more than 10 V (caps: 250 V)  # CHARGE is held high for a whole cycle
@@ -59,8 +59,8 @@ class Sim:
         W.activate(self.w)
         from hardware import board as B
         import app as A
-        self.board = B.Board(self.cfg)
-        self.app = A.App(self.board, self.cfg)
+        self.board = B.Board(self.constants)
+        self.app = A.App(self.board, self.constants)
         self._record_arrows(self.app.charge)
         self._record_arrows(self.app.mode)
         self._t_mode = self.w.now
@@ -114,7 +114,7 @@ class Sim:
             self.app.run_one_loop()
         except Exception as e:     # noqa - mirror main.run()
             self.crashed = e
-            self.board.safe_shutdown(self.cfg.CHG_DISCHARGE_DEADTIME_MS)
+            self.board.safe_shutdown(self.constants.CHG_DISCHARGE_DEADTIME_MS)
         self.w.cost("loop_overhead")
 
     def run(self, ms):
@@ -145,30 +145,30 @@ class Sim:
 
     def mode_idle(self):
         from comms import protocol as P
-        return self.send(self.cfg.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
+        return self.send(self.constants.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
 
     def charge(self):
         from comms import protocol as P
-        return self.send(self.cfg.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
+        return self.send(self.constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
 
     def kick(self, width_us, now=False, arm_ms=0):
         """MODE_AUTOKICK with this pulse width (now=True sends the old "kick now" trigger, which is rejected)."""
         from comms import protocol as P
-        return self.send(self.cfg.CAN_ID_KICK,
+        return self.send(self.constants.CAN_ID_KICK,
                          P.encode_kick(width_us, P.TRIGGER_NOW if now else P.TRIGGER_BEAM, arm_ms))
 
     def damp(self, freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
         from comms import protocol as P
-        return self.send(self.cfg.CAN_ID_DAMP, P.encode_damp(freq_hz, duty_pct, hold_ms, init_kick_us))
+        return self.send(self.constants.CAN_ID_DAMP, P.encode_damp(freq_hz, duty_pct, hold_ms, init_kick_us))
 
     def heartbeat(self):
         from comms import protocol as P
         self._hb_seq = (self._hb_seq + 1) & 0xFF
-        return self.send(self.cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._hb_seq))
+        return self.send(self.constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._hb_seq))
 
     def legacy(self, mode, value, duty):
         from comms import protocol as P
-        return self.send(self.cfg.CAN_ID_LEGACY, P.encode_legacy(mode, value, duty))
+        return self.send(self.constants.CAN_ID_LEGACY, P.encode_legacy(mode, value, duty))
 
     def usb(self, line):
         self.w.usb_in.extend(line + "\n")
@@ -212,14 +212,14 @@ class Sim:
 
     def events(self):
         from comms import protocol as P
-        return [(t, P.decode_event(d)) for t, _, d in self.tx_frames(self.cfg.CAN_ID_EVENT)]
+        return [(t, P.decode_event(d)) for t, _, d in self.tx_frames(self.constants.CAN_ID_EVENT)]
 
     def event_codes(self):
         return [e["code"] for _, e in self.events()]
 
     def statuses(self):
         from comms import protocol as P
-        return [(t, P.decode_status(d)) for t, _, d in self.tx_frames(self.cfg.CAN_ID_STATUS)]
+        return [(t, P.decode_status(d)) for t, _, d in self.tx_frames(self.constants.CAN_ID_STATUS)]
 
     def usb_lines(self, prefix=""):
         return [l for _, l in self.w.usb_out if l.startswith(prefix)]

@@ -1,24 +1,24 @@
 # ADC conversions and the battery verdict. Pure apart from the raw reads done in app.py.
 
 
-def raw_to_volts(cfg, raw_u16, divider, gain=1.0, offset=0.0):
+def raw_to_volts(constants, raw_u16, divider, gain=1.0, offset=0.0):
     """ADC reading to the voltage before its divider."""
-    return raw_u16 * cfg.ADC_VREF / cfg.ADC_FULL_SCALE * divider * gain + offset
+    return raw_u16 * constants.ADC_VREF / constants.ADC_FULL_SCALE * divider * gain + offset
 
 
-def hv_volts(cfg, raw_u16):
+def hv_volts(constants, raw_u16):
     """Capacitor bank voltage."""
-    return raw_to_volts(cfg, raw_u16, cfg.HV_DIVIDER, cfg.HV_GAIN_TRIM, cfg.HV_OFFSET_TRIM_V)
+    return raw_to_volts(constants, raw_u16, constants.HV_DIVIDER, constants.HV_GAIN_TRIM, constants.HV_OFFSET_TRIM_V)
 
 
-def batt_volts(cfg, raw_u16):
+def batt_volts(constants, raw_u16):
     """Battery voltage."""
-    return raw_to_volts(cfg, raw_u16, cfg.BATT_DIVIDER, cfg.BATT_GAIN_TRIM)
+    return raw_to_volts(constants, raw_u16, constants.BATT_DIVIDER, constants.BATT_GAIN_TRIM)
 
 
-def v5_volts(cfg, raw_u16):
+def v5_volts(constants, raw_u16):
     """5 V rail, telemetry only."""
-    return raw_to_volts(cfg, raw_u16, cfg.V5_DIVIDER)
+    return raw_to_volts(constants, raw_u16, constants.V5_DIVIDER)
 
 
 class BatteryMonitor:
@@ -29,21 +29,21 @@ class BatteryMonitor:
     BATT_OFF_MIN_V, and needs BATT_DEBOUNCE_SAMPLES agreeing samples to change its mind.
     """
 
-    def __init__(self, cfg):
-        self.cfg = cfg
+    def __init__(self, constants):
+        self.constants = constants
         self.ok = False
         self.voltage = 0.0
         self._samples_disagreeing = 0
 
     def update(self, battery_voltage):
         """One battery reading. Returns True while charging is allowed."""
-        cfg = self.cfg
+        constants = self.constants
         self.voltage = battery_voltage
-        min_voltage = cfg.BATT_OFF_MIN_V if self.ok else cfg.BATT_ON_MIN_V
-        battery_ok = min_voltage < battery_voltage <= cfg.BATT_MAX_V
+        min_voltage = constants.BATT_OFF_MIN_V if self.ok else constants.BATT_ON_MIN_V
+        battery_ok = min_voltage < battery_voltage <= constants.BATT_MAX_V
         if battery_ok != self.ok:
             self._samples_disagreeing += 1
-            if self._samples_disagreeing >= cfg.BATT_DEBOUNCE_SAMPLES:
+            if self._samples_disagreeing >= constants.BATT_DEBOUNCE_SAMPLES:
                 self.ok = battery_ok
                 self._samples_disagreeing = 0
         else:

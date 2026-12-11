@@ -33,10 +33,10 @@ def test_first_charge_waits_2s_for_the_battery_then_charges_to_full():
     t_cmd = s.w.now / 1e6
     s.run_until(lambda: s.charge_state == "ChargeStarted", 3000, "charge started")
     first_rise = _charge_rises(s)[0]
-    assert first_rise - t_cmd >= s.cfg.BATT_SETTLE_MS - 1             # the 2 s battery wait ran first (1 ms tick)
+    assert first_rise - t_cmd >= s.constants.BATT_SETTLE_MS - 1             # the 2 s battery wait ran first (1 ms tick)
     s.run_until(lambda: s.charge_state == "AssumingCharged", 5000, "assuming charged")
     assert 206.0 < s.hv < 213.0 and 206.0 < s.app.HV_voltage < 213.0
-    assert s.w.now / 1e6 - first_rise >= s.cfg.CHARGE_TIMEOUT_MS      # the verification is timer-based
+    assert s.w.now / 1e6 - first_rise >= s.constants.CHARGE_TIMEOUT_MS      # the verification is timer-based
     assert s.w.level(W.PIN_CHARGE) == 1 and s.w.level(W.PIN_NDIS) == 1   # CHARGE held high, dump off
     s.assert_safe()
 
@@ -49,7 +49,7 @@ def test_top_off_every_5s_and_a_short_done_pulse_still_counts_as_started():
     s.run(16000)
     rises = _charge_rises(s)
     gaps = [b - a for a, b in zip(rises, rises[1:])]
-    assert len(gaps) >= 3 and all(abs(g - (s.cfg.TOPOFF_PERIOD_MS + s.cfg.CHARGE_TOGGLE_LOW_MS)) < 5 for g in gaps), gaps
+    assert len(gaps) >= 3 and all(abs(g - (s.constants.TOPOFF_PERIOD_MS + s.constants.CHARGE_TOGGLE_LOW_MS)) < 5 for g in gaps), gaps
     assert s.app.charge.cycles >= 4 and s.charge_state != "Disabled"
     lows = [row[1] for row in s.w.trace if row[0] > rises[1]]
     assert min(lows) > 205.0                                          # bank stays topped up
@@ -66,7 +66,7 @@ def test_new_cycles_are_never_closer_than_500ms():
     s.run(1500)
     rises = _charge_rises(s)
     assert len(rises) >= 2
-    assert min(b - a for a, b in zip(rises, rises[1:])) >= s.cfg.CHARGE_SPACING_MS
+    assert min(b - a for a, b in zip(rises, rises[1:])) >= s.constants.CHARGE_SPACING_MS
     s.assert_safe()
 
 
@@ -110,7 +110,7 @@ def test_no_battery_then_plug_in():
     t0 = s.w.now / 1e6
     s.charge()
     s.run_until(lambda: s.charge_state == "ChargeStarted", 4000, "charging")
-    assert _charge_rises(s)[0] - t0 >= s.cfg.BATT_SETTLE_MS - 1
+    assert _charge_rises(s)[0] - t0 >= s.constants.BATT_SETTLE_MS - 1
     s.assert_safe()
 
 
@@ -119,7 +119,7 @@ def test_battery_lost_mid_charge_stops_charging():
     s = _ready_and_charging()
     s.run_until(lambda: s.charge_state == "ChargeStarted", 3000, "charging")
     s.set_battery(volts=12.0)                                         # pack sags below the window
-    s.run(3 * s.cfg.BATT_SAMPLE_MS * s.cfg.BATT_DEBOUNCE_SAMPLES)
+    s.run(3 * s.constants.BATT_SAMPLE_MS * s.constants.BATT_DEBOUNCE_SAMPLES)
     assert s.charge_state == "WaitForBat" and s.w.level(W.PIN_CHARGE) == 0
     assert s.mode == "WaitForBat"
     s.assert_safe()
@@ -166,7 +166,7 @@ def test_done_never_falling_is_too_slow():
     s.run_until(lambda: s.charge_state == "Disabled", 9000, "disabled")
     assert _fault(s) == P.F_CHG_TOO_SLOW
     rise = _charge_rises(s)[0]
-    assert s.w.now / 1e6 - rise >= s.cfg.CHARGE_TIMEOUT_MS
+    assert s.w.now / 1e6 - rise >= s.constants.CHARGE_TIMEOUT_MS
     s.assert_safe()
 
 
@@ -176,7 +176,7 @@ def test_overvoltage_disables_after_3_readings():
     s.run_until(lambda: s.charge_state == "Disabled", 9000, "disabled")
     assert _fault(s) == P.F_OVERVOLT
     ev = [e for _, e in s.events() if e["code"] == P.EV_FAULT][0]
-    assert ev["b"] >= 10 * s.cfg.OVERVOLT_V                           # the HV that tripped it, in dV
+    assert ev["b"] >= 10 * s.constants.OVERVOLT_V                           # the HV that tripped it, in dV
     s.run(3000)
     assert s.hv < 200 and s.mode == "Locked"
     s.assert_safe()                                                   # bank never went past the safety margin
@@ -185,7 +185,7 @@ def test_overvoltage_disables_after_3_readings():
 def test_one_noisy_reading_does_not_trip_overvoltage():
     s = _ready_and_charging()
     s.run_until(lambda: s.charge_state == "AssumingCharged", 9000, "charged")
-    s.app.charge._overvolt_readings = s.cfg.OVERVOLT_SAMPLES - 1        # spikes, one short of the trip
+    s.app.charge._overvolt_readings = s.constants.OVERVOLT_SAMPLES - 1        # spikes, one short of the trip
     s.run(200)
     assert s.charge_state != "Disabled"
 

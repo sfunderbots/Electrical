@@ -68,7 +68,7 @@ def test_heartbeat_loss_dumps_dearms_and_recovers():
     s.run(200)
     assert s.app.mode.armed
     s.heartbeat_ms = 0
-    s.run(s.cfg.HEARTBEAT_TIMEOUT_MS - 300)
+    s.run(s.constants.HEARTBEAT_TIMEOUT_MS - 300)
     assert s.app.mode.armed                              # carries on as normal before the timeout
     s.run(600)
     assert s.mode == "StartBKBM" and not s.app.mode.armed
@@ -88,7 +88,7 @@ def test_battery_loss_aborts_everything():
     s.damp(30000, 12.0, 3000)
     s.run_until(lambda: _pwm_on(s), 500, "damping")
     s.set_battery(volts=11.0)
-    s.run(3 * s.cfg.BATT_SAMPLE_MS * s.cfg.BATT_DEBOUNCE_SAMPLES)
+    s.run(3 * s.constants.BATT_SAMPLE_MS * s.constants.BATT_DEBOUNCE_SAMPLES)
     assert s.mode == "WaitForBat" and not _pwm_on(s) and s.w.level(W.PIN_KICK) == 0
     s.assert_safe()
 
@@ -129,7 +129,7 @@ def test_arm_expires_after_2s_without_a_ball():
     # element 21: no ball within KICK_ARM_TIMEOUT_MS of the AUTOKICK command -> de-arm, back to Wait for Message
     s = _charged()
     s.kick(1000)
-    s.run(s.cfg.KICK_ARM_TIMEOUT_MS - 200)
+    s.run(s.constants.KICK_ARM_TIMEOUT_MS - 200)
     assert s.mode == "WaitForKick" and s.app.mode.armed
     s.run(400)
     assert s.mode == "WaitForMessage" and not s.app.mode.armed
@@ -162,7 +162,7 @@ def test_repeated_autokick_renews_the_arm_without_re_arming():
     k = _kicks(s)
     assert len(k) == 1 and abs(k[0][1] - 1200) < 1            # the newest PW is used
     s.heartbeat_ms = 200
-    s.run(s.cfg.KICK_ARM_TIMEOUT_MS + 300)                    # and it still expires once the Pi stops asking
+    s.run(s.constants.KICK_ARM_TIMEOUT_MS + 300)                    # and it still expires once the Pi stops asking
     s.assert_safe()
 
 
@@ -192,7 +192,7 @@ def test_kick_waits_for_100V():
     s.kick(1000)                                         # bank empty: AUTOKICK enables charging itself
     s.run_until(lambda: _kicks(s), 6000, "kick")
     hv_at_kick = [row[1] for row in s.w.trace if row[0] <= _kicks(s)[0][0]][-1]
-    assert hv_at_kick >= s.cfg.KICK_MIN_HV - 2
+    assert hv_at_kick >= s.constants.KICK_MIN_HV - 2
     s.assert_safe()
 
 
@@ -207,7 +207,7 @@ def test_kicks_can_be_spammed_but_pulses_stay_500ms_apart():
     s.run(1500)
     t = [t for t, _ in _kicks(s)]
     assert len(t) >= 2
-    assert min(b - a for a, b in zip(t, t[1:])) >= s.cfg.KICK_MIN_INTERVAL_MS - 1
+    assert min(b - a for a, b in zip(t, t[1:])) >= s.constants.KICK_MIN_INTERVAL_MS - 1
     s.assert_safe()
 
 
@@ -216,8 +216,8 @@ def test_bad_frames_and_heartbeats_never_dearm():
     s = _charged()
     s.kick(1000)
     s.run(200)
-    s.send(s.cfg.CAN_ID_KICK, P.encode_kick(50))          # PW below 100 us: bad command
-    s.send(s.cfg.CAN_ID_MODE, b"\x07")                    # unknown mode
+    s.send(s.constants.CAN_ID_KICK, P.encode_kick(50))          # PW below 100 us: bad command
+    s.send(s.constants.CAN_ID_MODE, b"\x07")                    # unknown mode
     s.run(1500)                                           # 7 heartbeats meanwhile (and under the 2 s arm timeout)
     assert s.mode == "WaitForKick" and s.app.mode.armed
     reasons = [e["b"] for _, e in s.events() if e["code"] == P.EV_CMD_REJECTED]
@@ -247,9 +247,9 @@ def test_damp_sequence_initial_kick_4ms_then_pwm_until_the_timeout():
     s.damp(30000, 12.0, 1000)
     s.run(1500)
     kicks = [(t, w) for t, w in _kicks(s, 500) if t > t0]
-    assert len(kicks) == 1 and abs(kicks[0][1] - s.cfg.DAMP_INITIAL_KICK_US) < 1     # 800 us Initial Kick
+    assert len(kicks) == 1 and abs(kicks[0][1] - s.constants.DAMP_INITIAL_KICK_US) < 1     # 800 us Initial Kick
     pwm = [t for t, w in s.kick_pulses() if w < 50 and t > kicks[0][0]]
-    assert pwm and pwm[0] - kicks[0][0] >= s.cfg.DAMP_SETTLE_US / 1000.0 - 0.1      # "wait for 4ms"
+    assert pwm and pwm[0] - kicks[0][0] >= s.constants.DAMP_SETTLE_US / 1000.0 - 0.1      # "wait for 4ms"
     assert 950 < pwm[-1] - pwm[0] < 1100                                            # ~1 s hold
     assert s.mode == "WaitForMessage" and not _pwm_on(s)
     assert P.EV_DAMP_DONE in s.event_codes()
@@ -281,7 +281,7 @@ def test_renewing_forever_stops_at_the_max_hold():
         s.damp(30000, 12.0, 1000)
         s.run(300)
     assert not _pwm_on(s)
-    assert s.w.now / 1e6 - t_start <= s.cfg.DAMP_MAX_TOTAL_MS + 400
+    assert s.w.now / 1e6 - t_start <= s.constants.DAMP_MAX_TOTAL_MS + 400
     s.assert_safe()
 
 
@@ -323,7 +323,7 @@ def test_kick_armed_during_a_damp_does_not_time_out():
     s.damp(30000, 12.0, 3000)
     s.run_until(lambda: _pwm_on(s), 500, "damping")
     s.kick(1500)
-    s.run(s.cfg.KICK_ARM_TIMEOUT_MS + 300)
+    s.run(s.constants.KICK_ARM_TIMEOUT_MS + 300)
     assert s.app.mode.armed and _pwm_on(s) and s.mode in DAMP_LOOP
     assert P.EV_ARM_EXPIRED not in s.event_codes()
     s.assert_safe()
@@ -380,7 +380,7 @@ def test_random_commands_and_balls_never_break_an_invariant():
     s = _charged()
     sends = (s.mode_idle, s.charge, lambda: s.kick(rng.randrange(100, 5001)),
              lambda: s.damp(rng.choice((10000, 30000)), rng.uniform(5, 20), rng.randrange(200, 3000)),
-             lambda: s.send(s.cfg.CAN_ID_KICK, bytes(rng.randrange(256) for _ in range(rng.randrange(6)))))
+             lambda: s.send(s.constants.CAN_ID_KICK, bytes(rng.randrange(256) for _ in range(rng.randrange(6)))))
     for _ in range(150):
         rng.choice(sends)()
         if rng.random() < 0.3:

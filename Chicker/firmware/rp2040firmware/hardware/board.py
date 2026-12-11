@@ -19,8 +19,8 @@ SELFTEST_BLOCKED_ID = 0x123
 class CanPort:
     """MCP2515 at 250 kbps with optional hardware ID filtering and a boot loopback self-test."""
 
-    def __init__(self, cfg):
-        self.cfg = cfg
+    def __init__(self, constants):
+        self.constants = constants
         self.ok = False
         self.selftest_msg = "not run"
         self.tx_errors = 0
@@ -32,13 +32,13 @@ class CanPort:
             if can.begin() != CanError.ERROR_OK:
                 self.selftest_msg = "MCP2515 begin() failed"
             else:
-                mask = cfg.CAN_FILTER_MASK if cfg.CAN_HW_FILTER else 0
+                mask = constants.CAN_FILTER_MASK if constants.CAN_HW_FILTER else 0
                 can.init_mask(0, 0, mask)
                 can.init_mask(1, 0, mask)
                 for filter_number in range(CAN_FILTER_COUNT):
-                    can.init_filter(filter_number, 0, cfg.CAN_FILTER_ID)
+                    can.init_filter(filter_number, 0, constants.CAN_FILTER_ID)
                 self._can = can
-                if cfg.CAN_LOOPBACK_SELFTEST:
+                if constants.CAN_LOOPBACK_SELFTEST:
                     self.ok, self.selftest_msg = self._loopback_test(can)
                     can.can.setNormalMode()
                 else:
@@ -58,13 +58,13 @@ class CanPort:
             while can.checkReceive():
                 can.recv()
             test_data = b"CHKR"
-            can.send(self._CanMsg(self.cfg.CAN_ID_SELFTEST, test_data))
+            can.send(self._CanMsg(self.constants.CAN_ID_SELFTEST, test_data))
             received_frame = self._wait_frame(can, SELFTEST_REPLY_MS)
             frame_came_back = (received_frame is not None
-                               and received_frame.can_id == self.cfg.CAN_ID_SELFTEST
+                               and received_frame.can_id == self.constants.CAN_ID_SELFTEST
                                and bytes(received_frame.data) == test_data)
             unwanted_frame = None
-            if frame_came_back and self.cfg.CAN_HW_FILTER:
+            if frame_came_back and self.constants.CAN_HW_FILTER:
                 can.send(self._CanMsg(SELFTEST_BLOCKED_ID, b"X"))
                 unwanted_frame = self._wait_frame(can, SELFTEST_BLOCKED_MS)
 
@@ -99,7 +99,7 @@ class CanPort:
     def send(self, can_id, data):
         """Send one frame. Returns False if it failed."""
         sent = False
-        if self._can is not None and self.cfg.CAN_TX_ENABLED:
+        if self._can is not None and self.constants.CAN_TX_ENABLED:
             try:
                 sent = self._can.send(self._CanMsg(can_id, data)) == 0
             except Exception:  # noqa - a TX error must never stop the loop
@@ -111,26 +111,26 @@ class CanPort:
 
 class Board:
     """Sets up every pin and peripheral, safe levels first."""
-    def __init__(self, cfg):
+    def __init__(self, constants):
         # Power-stage pins first, in the same state as the reset pull-downs (main.py did this too).
-        self.charge = Pin(cfg.PIN_CHARGE, Pin.OUT, value=0)
-        self.not_discharge = Pin(cfg.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-        self.chip = Pin(cfg.PIN_CHIP, Pin.OUT, value=0)
+        self.charge = Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
+        self.not_discharge = Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
+        self.chip = Pin(constants.PIN_CHIP, Pin.OUT, value=0)
         # the real KICK pin is held low as a GPIO until the PIO takes it
-        self.kick_gpio = Pin(cfg.PIN_KICK, Pin.OUT, value=0)
+        self.kick_gpio = Pin(constants.PIN_KICK, Pin.OUT, value=0)
         self.led = None
-        if cfg.KICK_OUTPUT_PIN != cfg.PIN_CAN_LED:
-            self.led = Pin(cfg.PIN_CAN_LED, Pin.OUT, value=0)
-        self.done = Pin(cfg.PIN_DONE, Pin.IN)
-        self.beam = Pin(cfg.PIN_BREAKBEAM, Pin.IN)
-        self.shell = Pin(cfg.PIN_SHELL_OFF, Pin.IN)
-        self.adc_hv = ADC(Pin(cfg.PIN_ADC_HV))
-        self.adc_batt = ADC(Pin(cfg.PIN_ADC_BATT))
-        self.adc_5v = ADC(Pin(cfg.PIN_ADC_5V))
-        self.kicker = Kicker(cfg, cfg.KICK_OUTPUT_PIN, cfg.KICK_PIO_SM)
-        self.can = CanPort(cfg)
+        if constants.KICK_OUTPUT_PIN != constants.PIN_CAN_LED:
+            self.led = Pin(constants.PIN_CAN_LED, Pin.OUT, value=0)
+        self.done = Pin(constants.PIN_DONE, Pin.IN)
+        self.beam = Pin(constants.PIN_BREAKBEAM, Pin.IN)
+        self.shell = Pin(constants.PIN_SHELL_OFF, Pin.IN)
+        self.adc_hv = ADC(Pin(constants.PIN_ADC_HV))
+        self.adc_batt = ADC(Pin(constants.PIN_ADC_BATT))
+        self.adc_5v = ADC(Pin(constants.PIN_ADC_5V))
+        self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)
+        self.can = CanPort(constants)
         self.reset_cause = machine.reset_cause()
-        self._hv_n = cfg.HV_OVERSAMPLE
+        self._hv_n = constants.HV_OVERSAMPLE
 
     def hv_raw(self):
         """Average a few ADC readings, the HV signal is noisy."""

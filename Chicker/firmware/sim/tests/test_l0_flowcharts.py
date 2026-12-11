@@ -8,9 +8,9 @@ review documents by the other test levels.
 import html
 import os
 import re
-from sim.harness import make_cfg
+from sim.harness import make_constants
 
-make_cfg()
+make_constants()
 from state_machines import charge_sm   # noqa: E402
 from state_machines.mode_sm import mode_states     # noqa: E402
 

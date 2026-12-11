@@ -167,7 +167,7 @@ class ModeOutputLogic:
             self._prev_adjust_time = now_ms
             self._damp_start_HV_voltage = inputs.HV_voltage
             held_time_ms = 0
-            self.adjusted_duty, _ = damp_duty(self.cfg, self._damp_duty_percent, self._damp_start_HV_voltage,
+            self.adjusted_duty, _ = damp_duty(self.constants, self._damp_duty_percent, self._damp_start_HV_voltage,
                                               inputs.HV_voltage, held_time_ms)
             damp_duration_us = self._damp_duration_us()
             self.actions.append((ACT_PWM_START, self._damp_freq, self.adjusted_duty, damp_duration_us))
@@ -182,7 +182,7 @@ class ModeOutputLogic:
             # the caps drain while damping, so the duty must rise
             self._prev_adjust_time = now_ms
             held_time_ms = utime.ticks_diff(now_ms, self._initial_kick_time_ms)
-            self.adjusted_duty, _ = damp_duty(self.cfg, self._damp_duty_percent, self._damp_start_HV_voltage,
+            self.adjusted_duty, _ = damp_duty(self.constants, self._damp_duty_percent, self._damp_start_HV_voltage,
                                               inputs.HV_voltage, held_time_ms)
 
         elif self.state == SET_DUTY:
@@ -252,7 +252,7 @@ class ModeOutputLogic:
         """How long the kicker may run the PWM on its own (us)."""
         # A bit longer than the timeout, so this machine ends a normal damp and not the driver.
         # The driver still caps it at DAMP_MAX_TOTAL_MS.
-        extra_time_ms = PWM_EXTRA_SEGMENTS * self.cfg.DAMP_SEGMENT_MS
+        extra_time_ms = PWM_EXTRA_SEGMENTS * self.constants.DAMP_SEGMENT_MS
         damp_duration_us = (self._damp_timeout_ms + extra_time_ms) * 1000
         return damp_duration_us
 

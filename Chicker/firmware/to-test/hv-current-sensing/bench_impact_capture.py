@@ -19,7 +19,7 @@
 
 import gc
 import utime
-import config as cfg
+import constants
 from hardware import sensors
 from hv_dma_capture import HvCapture
 
@@ -35,20 +35,21 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
     if target_v > MAX_TARGET_V:
         raise ValueError("target_v is limited to %.0f V on this bench script" % MAX_TARGET_V)
     gc.collect()
-    cap = HvCapture(cfg.PIN_ADC_HV, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
+    cap = HvCapture(constants.PIN_ADC_HV, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
     from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
     from hardware.power_stage import PowerStage
-    board = Board(cfg)
-    power = PowerStage(cfg, board.charge, board.not_discharge, utime.ticks_ms())
+    board = Board(constants)
+    power = PowerStage(constants, board.charge, board.not_discharge, utime.ticks_ms())
     kicker = board.kicker
     meta = {"mode": mode, "target_v": target_v, "freq_hz": freq_hz, "duty_pct": duty_pct, "hold_ms": hold_ms,
-            "initial_kick_us": cfg.DAMP_INITIAL_KICK_US if initial_kick else 0}
+            "initial_kick_us": constants.DAMP_INITIAL_KICK_US if initial_kick else 0}
     try:
         _say("kicker self-test: %s (%s)" % (kicker.ok, kicker.selftest_msg))
         if mode != "dumped":
-            vb = sensors.batt_volts(cfg, board.adc_batt.read_u16())
-            if not (cfg.BATT_ON_MIN_V < vb <= cfg.BATT_MAX_V):
-                raise RuntimeError("battery %.2f V is outside %.1f-%.1f V" % (vb, cfg.BATT_ON_MIN_V, cfg.BATT_MAX_V))
+            vb = sensors.batt_volts(constants, board.adc_batt.read_u16())
+            if not (constants.BATT_ON_MIN_V < vb <= constants.BATT_MAX_V):
+                raise RuntimeError("battery %.2f V is outside %.1f-%.1f V"
+                                   % (vb, constants.BATT_ON_MIN_V, constants.BATT_MAX_V))
             _charge_to(board, power, target_v)
         meta["hv_before"] = round(_hv(board), 2)
         _countdown(countdown_s, mode)
@@ -65,8 +66,8 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
         meta["hv_after"] = round(_hv(board), 2)
         meta["rate_hz"] = cap.rate_hz
         meta["n"] = cap.n
-        meta["adc_vref"] = cfg.ADC_VREF
-        meta["hv_divider"] = cfg.HV_DIVIDER
+        meta["adc_vref"] = constants.ADC_VREF
+        meta["hv_divider"] = constants.HV_DIVIDER
         _print_capture(cap, meta)
     finally:
         # Whatever went wrong above, the bank is always dumped: each step here is tried on its own.
@@ -80,7 +81,7 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
 
 # ---------------------------------------------------------------------------------------------- helpers
 def _hv(board):
-    return sensors.hv_volts(cfg, board.hv_raw())
+    return sensors.hv_volts(constants, board.hv_raw())
 
 
 def _say(msg):
@@ -119,9 +120,9 @@ def _capture_kick_and_hold(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initia
     cap.start()
     utime.sleep_ms(20)
     if initial_kick:
-        kicker.fire(cfg.DAMP_INITIAL_KICK_US)
+        kicker.fire(constants.DAMP_INITIAL_KICK_US)
         meta["kick_at_sample"] = _sample_at(t0, cap.rate_hz)
-        utime.sleep_us(cfg.DAMP_SETTLE_US)
+        utime.sleep_us(constants.DAMP_SETTLE_US)
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = _sample_at(t0, cap.rate_hz)
@@ -134,8 +135,8 @@ def _hold_then_poll(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick)
     kicker from inside the polling loop. The kick itself is not in the capture in this mode."""
     _say("no rp2.DMA: polling capture (slower, uneven); the hold starts before the capture")
     if initial_kick:
-        kicker.fire(cfg.DAMP_INITIAL_KICK_US)
-        utime.sleep_us(cfg.DAMP_SETTLE_US)
+        kicker.fire(constants.DAMP_INITIAL_KICK_US)
+        utime.sleep_us(constants.DAMP_SETTLE_US)
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = 0

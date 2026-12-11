@@ -263,7 +263,7 @@ class BringUp:
             hold_ms = 1000 * 0.5 * C_BANK * (206 ** 2 - 60 ** 2) / p_full
             self.say("  => R_eff ~ %.2f ohm. At %.1f %% duty and 206 V a hold draws ~%.0f W: the bank lasts ~%.0f ms."
                      % (r, self.damp_duty, p_full, hold_ms))
-            self.say("     Put DAMP_R_EFF_OHM = %.2f in config.py and pick DAMP_MAX_HOLD_POWER_W from this." % r)
+            self.say("     Put DAMP_R_EFF_OHM = %.2f in constants.py and pick DAMP_MAX_HOLD_POWER_W from this." % r)
             self.results.append(dict(stage="hold power", name="summary", ok=True, r_eff_ohm=r,
                                      predicted_full_power_w=p_full, predicted_hold_ms=hold_ms))
 

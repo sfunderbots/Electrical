@@ -16,8 +16,8 @@ class PowerStageError(Exception):
 
 class PowerStage:
     """Drives CHARGE and ~DISCHARGE so they are never on together."""
-    def __init__(self, cfg, charge_pin, not_discharge_pin, now_ms):
-        self.cfg = cfg
+    def __init__(self, constants, charge_pin, not_discharge_pin, now_ms):
+        self.constants = constants
         self._charge_pin = charge_pin
         self._not_discharge_pin = not_discharge_pin
         self._charge_pin.value(0)
@@ -34,11 +34,11 @@ class PowerStage:
     def charge_permitted(self, now_ms):
         """True once the dump has been off for the dead time."""
         return (not self.discharging and
-                utime.ticks_diff(now_ms, self._dump_off_time) > self.cfg.CHG_DISCHARGE_DEADTIME_MS)
+                utime.ticks_diff(now_ms, self._dump_off_time) > self.constants.CHG_DISCHARGE_DEADTIME_MS)
 
     def apply(self, want_charge, want_discharge, now_ms):
         """Drive CHARGE and ~DISCHARGE as wanted, waiting out the dead time between them."""
-        dead_time_ms = self.cfg.CHG_DISCHARGE_DEADTIME_MS
+        dead_time_ms = self.constants.CHG_DISCHARGE_DEADTIME_MS
         if want_discharge:
             want_charge = False
         # The dead-time clocks are read at the moment each pin is written, not taken from now_ms (the start of the

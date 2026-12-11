@@ -51,7 +51,7 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 | File | Job |
 |---|---|
 | `main.py` | drives the power pins safe before anything else, runs the loop, lands safe on any exception |
-| `config.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
+| `constants.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
 | `state_machines/charge_sm.py` | the charge state machine (Henry's charge chart) |
 | `state_machines/mode_sm/mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
 | `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
@@ -149,7 +149,7 @@ state the fault came from (`c` is 0), the fault code already does.
 ### Break-beam
 
 * The pin interrupt assigns an armed kick itself, as at RoboCup (no debounce, so a flicker can fire an armed kick: check on the bench). "ON" = ball present; which pin
-  level that is lives in `config.py` (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
+  level that is lives in `constants.py` (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
 
 ## CAN protocol (what the Pi side must know)
 

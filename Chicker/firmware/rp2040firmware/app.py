@@ -32,15 +32,15 @@ NO_FRAME_YET_MS = 1 << 30
 
 class App:
     """Ties the board, the two state machines, CAN and the USB console together."""
-    def __init__(self, board, cfg):
+    def __init__(self, board, constants):
         self.board = board
-        self.cfg = cfg
+        self.constants = constants
         now_ms = utime.ticks_ms()
         self._boot_time = now_ms
-        self.power = PowerStage(cfg, board.charge, board.not_discharge, now_ms)
-        self.charge = ChargeSM(cfg, now_ms)
-        self.mode = ModeSM(cfg, now_ms)
-        self.battery = sensors.BatteryMonitor(cfg)
+        self.power = PowerStage(constants, board.charge, board.not_discharge, now_ms)
+        self.charge = ChargeSM(constants, now_ms)
+        self.mode = ModeSM(constants, now_ms)
+        self.battery = sensors.BatteryMonitor(constants)
         self.mode_inputs = ModeInputs()
         self.charge_inputs = ChargeInputs()
 
@@ -48,7 +48,7 @@ class App:
         self.HV_voltage = 0.0
         self.voltage_5V = 0.0
         self._prev_time_HV = now_ms
-        self._prev_time_batt = utime.ticks_add(now_ms, -cfg.BATT_SAMPLE_MS)
+        self._prev_time_batt = utime.ticks_add(now_ms, -constants.BATT_SAMPLE_MS)
 
         # ---- heartbeat (note HB-1): any valid frame from the Pi counts
         self._can_rx_time = None          # None until the first valid frame
@@ -65,7 +65,7 @@ class App:
         board.done.irq(trigger=Pin.IRQ_RISING, handler=self._done_latch_irq)
 
         # ---- break-beam (element 13): the interrupt assigns the kick itself, as at RoboCup
-        self._beam_on_level = 0 if cfg.BEAM_ACTIVE_LOW else 1
+        self._beam_on_level = 0 if constants.BEAM_ACTIVE_LOW else 1
         self.beam_on = False
         board.beam.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._breakbeam_handler)
 
@@ -74,7 +74,7 @@ class App:
         self._event_seq = 0
         self._prev_time_status = now_ms
         self._prev_status = None
-        self.telemetry_period_ms = cfg.USB_TELEMETRY_PERIOD_MS
+        self.telemetry_period_ms = constants.USB_TELEMETRY_PERIOD_MS
         self._prev_time_telemetry = now_ms
         self.frames_accepted = 0
         self.frames_rejected = 0
@@ -85,10 +85,10 @@ class App:
         # a bench dry fire pulses the kicker in Idle on purpose until this tick
         self.dry_fire_until = None
         self.console = None
-        if cfg.USB_CONSOLE_ENABLED:
-            self.console = console.Console(cfg, self)
+        if constants.USB_CONSOLE_ENABLED:
+            self.console = console.Console(constants, self)
 
-        self._event(P.EV_BOOT, board.reset_cause, cfg.FW_VERSION_CODE, 0)
+        self._event(P.EV_BOOT, board.reset_cause, constants.FW_VERSION_CODE, 0)
         if not board.kicker.ok:
             # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
             self._event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
@@ -115,7 +115,7 @@ class App:
         loop_start_us = utime.ticks_us()
         now_ms = utime.ticks_ms()
         board = self.board
-        cfg = self.cfg
+        constants = self.constants
         kicker = board.kicker
 
         # 1. sensors
@@ -134,7 +134,7 @@ class App:
         mode_inputs = self.mode_inputs
         mode_inputs.chg_ok = 1 if self.battery.ok else 0
         mode_inputs.chg_disable_chip_level = self.charge.chg_disable_chip_level
-        mode_inputs.heartbeat_ok = self._heartbeat_age_ms(now_ms) < cfg.HEARTBEAT_TIMEOUT_MS
+        mode_inputs.heartbeat_ok = self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_TIMEOUT_MS
         mode_inputs.HV_voltage = self.HV_voltage
         mode_inputs.done_state = board.done.value()
         mode_inputs.charge_pin_low = not self.power.charge_on
@@ -182,17 +182,17 @@ class App:
     # ==================================================================== sensors
     def _read_sensors(self, now_ms):
         """HV every pass, battery and 5 V every BATT_SAMPLE_MS."""
-        cfg = self.cfg
+        constants = self.constants
         HV_raw = self.board.hv_raw()
-        self.HV_voltage = sensors.hv_volts(cfg, HV_raw)
+        self.HV_voltage = sensors.hv_volts(constants, HV_raw)
         self._prev_time_HV = now_ms
-        if utime.ticks_diff(now_ms, self._prev_time_batt) >= cfg.BATT_SAMPLE_MS:
+        if utime.ticks_diff(now_ms, self._prev_time_batt) >= constants.BATT_SAMPLE_MS:
             self._prev_time_batt = now_ms
             battery_raw = self.board.adc_batt.read_u16()
-            battery_voltage = sensors.batt_volts(cfg, battery_raw)
+            battery_voltage = sensors.batt_volts(constants, battery_raw)
             self.battery.update(battery_voltage)
             raw_5V = self.board.adc_5v.read_u16()
-            self.voltage_5V = sensors.v5_volts(cfg, raw_5V)
+            self.voltage_5V = sensors.v5_volts(constants, raw_5V)
 
     # ==================================================================== incoming frames
     def _poll_can(self):
@@ -202,7 +202,7 @@ class App:
         while can_data is not None:
             self.inject_frame(can_data[0], can_data[1])
             frames_read += 1
-            if frames_read < self.cfg.CAN_RX_MAX_PER_LOOP:
+            if frames_read < self.constants.CAN_RX_MAX_PER_LOOP:
                 can_data = self.board.can.recv()
             else:
                 # the rest waits for the next pass
@@ -211,11 +211,11 @@ class App:
     def inject_frame(self, can_id, data):
         """Every frame, from CAN or the USB console, enters here (mode element 7, message handling)."""
         now_ms = utime.ticks_ms()
-        commands, reject_reason = P.decode(can_id, data, self.cfg)
+        commands, reject_reason = P.decode(can_id, data, self.constants)
         if reject_reason:
             # Bad command: count it, maybe report it, and change nothing (nothing is de-armed)
             self.frames_rejected += 1
-            if reject_reason != P.REJ_UNKNOWN_ID and self.cfg.CAN_SEND_REJECT_EVENTS:
+            if reject_reason != P.REJ_UNKNOWN_ID and self.constants.CAN_SEND_REJECT_EVENTS:
                 self._event(P.EV_CMD_REJECTED, can_id, reject_reason, 0)
         else:
             # any valid frame refreshes the heartbeat
@@ -258,7 +258,7 @@ class App:
     def _reject(self, command, reject_reason):
         """Count a command that was not acted on, and tell the Pi."""
         self.frames_rejected += 1
-        if self.cfg.CAN_SEND_REJECT_EVENTS:
+        if self.constants.CAN_SEND_REJECT_EVENTS:
             self._event(P.EV_CMD_REJECTED, command.can_id, reject_reason, command.kind)
 
     # ==================================================================== kicker requests from the mode machine
@@ -302,7 +302,7 @@ class App:
         """Send one EVENT frame to the Pi and the USB console."""
         self._event_seq = (self._event_seq + 1) & P.BYTE_MAX
         event_frame = P.encode_event(event_code, value_a, value_b, value_c, self._event_seq)
-        self.board.can.send(self.cfg.CAN_ID_EVENT, event_frame)
+        self.board.can.send(self.constants.CAN_ID_EVENT, event_frame)
         console.write("E code=%d a=%d b=%d c=%d t=%d" % (event_code, value_a, value_b, value_c, utime.ticks_ms()))
 
     def _forward_events(self):
@@ -316,13 +316,13 @@ class App:
 
     def status_flags(self, now_ms):
         """The flags byte of the STATUS frame."""
-        cfg = self.cfg
+        constants = self.constants
         flags = 0
         if self.beam_on:
             flags |= P.FL_BEAM
-        if self.HV_voltage >= cfg.KICK_MIN_HV:
+        if self.HV_voltage >= constants.KICK_MIN_HV:
             flags |= P.FL_KICK_READY
-        if self.HV_voltage >= cfg.DAMP_START_V:
+        if self.HV_voltage >= constants.DAMP_START_V:
             flags |= P.FL_DAMP_READY
         if self.mode.armed:
             flags |= P.FL_ARMED
@@ -330,7 +330,7 @@ class App:
             flags |= P.FL_CHARGING
         if self.power.discharging:
             flags |= P.FL_DISCHARGING
-        if self._heartbeat_age_ms(now_ms) < cfg.HEARTBEAT_LATE_MS:
+        if self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_LATE_MS:
             flags |= P.FL_HEARTBEAT_OK
         if self.board.shell.value():
             flags |= P.FL_SHELL
@@ -338,12 +338,12 @@ class App:
 
     def _report(self, now_ms):
         """STATUS to the Pi every STATUS_PERIOD_MS or on a change, telemetry to USB."""
-        cfg = self.cfg
+        constants = self.constants
         flags = self.status_flags(now_ms)
         current_status = (self.mode.state, self.charge.state, flags, self.charge.fault)
         time_since_status = utime.ticks_diff(now_ms, self._prev_time_status)
-        status_due = time_since_status >= cfg.STATUS_PERIOD_MS
-        status_changed = current_status != self._prev_status and time_since_status >= cfg.STATUS_MIN_GAP_MS
+        status_due = time_since_status >= constants.STATUS_PERIOD_MS
+        status_changed = current_status != self._prev_status and time_since_status >= constants.STATUS_MIN_GAP_MS
         if status_due or status_changed:
             self._prev_time_status = now_ms
             self._prev_status = current_status
@@ -351,7 +351,7 @@ class App:
             # the fault byte is how Locked (mode element 5) tells the Pi to substitute
             status_frame = P.encode_status(self.mode.state, self.charge.state, flags, self.HV_voltage,
                                            self.battery.voltage, self.charge.fault, self._status_seq)
-            self.board.can.send(cfg.CAN_ID_STATUS, status_frame)
+            self.board.can.send(constants.CAN_ID_STATUS, status_frame)
         time_since_telemetry = utime.ticks_diff(now_ms, self._prev_time_telemetry)
         if self.telemetry_period_ms and time_since_telemetry >= self.telemetry_period_ms:
             self._prev_time_telemetry = now_ms
@@ -380,7 +380,7 @@ class App:
         """Firmware version and boot self-test results on USB."""
         board = self.board
         self._log("fw=%s reset_cause=%d kicker=%s (%s) can=%s (%s) sys_hz=%d wdt=%s" % (
-            self.cfg.FW_VERSION, board.reset_cause, board.kicker.ok, board.kicker.selftest_msg,
+            self.constants.FW_VERSION, board.reset_cause, board.kicker.ok, board.kicker.selftest_msg,
             board.can.ok, board.can.selftest_msg, board.kicker.sys_hz, self.wdt is not None))
 
     def _log(self, message):
@@ -390,16 +390,17 @@ class App:
     # ==================================================================== watchdog
     def _watchdog(self, now_ms):
         """Feed the watchdog only while the loop is healthy, or the board resets."""
-        cfg = self.cfg
-        if not cfg.WATCHDOG_MS:
-            # switched off in config
+        constants = self.constants
+        if not constants.WATCHDOG_MS:
+            # switched off in constants.py
             pass
         elif self.wdt is None:
-            if utime.ticks_diff(now_ms, self._boot_time) >= cfg.WATCHDOG_START_DELAY_MS:
-                self.wdt = self.board.watchdog(cfg.WATCHDOG_MS)
-                self._log("watchdog started (%d ms)" % cfg.WATCHDOG_MS)
+            if utime.ticks_diff(now_ms, self._boot_time) >= constants.WATCHDOG_START_DELAY_MS:
+                self.wdt = self.board.watchdog(constants.WATCHDOG_MS)
+                self._log("watchdog started (%d ms)" % constants.WATCHDOG_MS)
         else:
-            loop_healthy = (utime.ticks_diff(now_ms, self._prev_time_HV) <= cfg.HV_STALE_MS and self.power.readback_ok)
+            time_since_HV = utime.ticks_diff(now_ms, self._prev_time_HV)
+            loop_healthy = time_since_HV <= constants.HV_STALE_MS and self.power.readback_ok
             if loop_healthy:
                 self.wdt.feed()
 
@@ -407,20 +408,21 @@ class App:
     def dry_fire(self, dry_fire_type, dry_fire_args):
         """Fire the kicker with no energy behind it: board idle, bank dumped below DRY_FIRE_MAX_V."""
         kicker = self.board.kicker
-        board_safe = self.mode.idle_like() and self.power.discharging and self.HV_voltage <= self.cfg.DRY_FIRE_MAX_V
+        bank_empty = self.HV_voltage <= self.constants.DRY_FIRE_MAX_V
+        board_safe = self.mode.idle_like() and self.power.discharging and bank_empty
         if dry_fire_type == "abort":
             self._log("dry abort -> pin %d" % (0 if kicker.abort() else 1))
         elif not board_safe:
-            self._log("dry fire refused: needs the board idle and HV <= %.1f V" % self.cfg.DRY_FIRE_MAX_V)
+            self._log("dry fire refused: needs the board idle and HV <= %.1f V" % self.constants.DRY_FIRE_MAX_V)
         elif dry_fire_type == "kick":
             now_ms = utime.ticks_ms()
             pulse_width_us = int(dry_fire_args[0])
-            self.dry_fire_until = utime.ticks_add(now_ms, self.cfg.DRY_FIRE_MARGIN_MS)
+            self.dry_fire_until = utime.ticks_add(now_ms, self.constants.DRY_FIRE_MARGIN_MS)
             self._log("dry kick %s" % kicker.fire(pulse_width_us))
         elif dry_fire_type == "pwm":
             now_ms = utime.ticks_ms()
             pwm_freq = int(dry_fire_args[0])
             duty_percent = float(dry_fire_args[1])
             duration_ms = int(dry_fire_args[2])
-            self.dry_fire_until = utime.ticks_add(now_ms, duration_ms + self.cfg.DRY_FIRE_MARGIN_MS)
+            self.dry_fire_until = utime.ticks_add(now_ms, duration_ms + self.constants.DRY_FIRE_MARGIN_MS)
             self._log("dry pwm %s" % kicker.start_pwm(pwm_freq, duty_percent, duration_ms * 1000))

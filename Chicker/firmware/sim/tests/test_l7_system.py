@@ -47,7 +47,7 @@ def test_heartbeat_gaps_are_counted_not_acted_on():
     s = Sim().ready()
     s.heartbeat_ms = 0
     for seq in (10, 11, 15, 15, 16):
-        s.send(s.cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(seq))
+        s.send(s.constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(seq))
         s.run(100)
     assert s.app.hb_gaps >= 3 and s.app.hb_repeats >= 1 and s.mode == "WaitForMessage"
 
@@ -142,15 +142,15 @@ def test_exception_in_main_loop_lands_safe_via_main_py():
         def ticks_ms():
             calls["n"] += 1
             if calls["n"] % 400 == 0:                    # the Pi: heartbeats, and MODE_CHG once the board is up
-                s.w.can.deliver(s.cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(calls["n"] & 0xFF))
-                s.w.can.deliver(s.cfg.CAN_ID_MODE, P.encode_mode(P.MODE_CHG))
+                s.w.can.deliver(s.constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(calls["n"] & 0xFF))
+                s.w.can.deliver(s.constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHG))
             if s.w.now > 20_000 * W.NS_PER_MS:
                 raise Stop()
             return orig_ticks()
         utime.ticks_ms = ticks_ms
         print("(expected) this test crashes the firmware on purpose mid-charge; the traceback below is main.py "
               "catching it and leaving the board safe", flush=True)
-        main.run(s.cfg)
+        main.run(s.constants)
     finally:
         charge_sm.ChargeSM.update_state = real
         utime.ticks_ms = orig_ticks
@@ -195,7 +195,7 @@ def test_hardware_filter_and_loopback_selftest():
     s = Sim()
     assert s.board.can.ok and s.board.can.selftest_msg == "ok"
     assert not s.w.can.deliver(0x123, b"\x01")           # motor-controller traffic never reaches the CPU
-    assert s.w.can.deliver(s.cfg.CAN_ID_MODE, b"\x01")
+    assert s.w.can.deliver(s.constants.CAN_ID_MODE, b"\x01")
 
 
 def test_kicker_selftest_failure_is_reported_and_no_pulse_ever_fires():

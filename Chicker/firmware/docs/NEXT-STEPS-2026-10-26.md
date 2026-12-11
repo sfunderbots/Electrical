@@ -69,7 +69,7 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
   faked the DONE signal. Options:
   - **(a) No bypass needed for most of Suite 1.** Step 7 runs the state machines on the chip with fake inputs, so the
     whole logic (every state, every failure) is covered without pretending a battery exists. **Recommended first.**
-  - **(b) A bench-only fake battery for the whole firmware:** a config flag, off by default, plus a USB console command
+  - **(b) A bench-only fake battery for the whole firmware:** a `constants.py` flag, off by default, plus a USB console command
     that injects a battery reading. It must refuse to act whenever a real battery is measured, so it can never be left
     on by mistake on a robot. With it, the firmware leaves Wait for Bat and the charge machine toggles CHARGE into an
     unpowered LT3750 (harmless with no battery, but it does drive the pin).

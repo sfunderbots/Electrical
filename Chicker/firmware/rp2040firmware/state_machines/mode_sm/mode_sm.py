@@ -37,8 +37,8 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
       3. accepts_commands: is the board ready for a command from the Pi?
       4. idle_like: is it certain that nothing will fire?
     """
-    def __init__(self, cfg, now_ms):
-        self.cfg = cfg
+    def __init__(self, constants, now_ms):
+        self.constants = constants
         StateMachine.__init__(self, NAMES, WAIT_FOR_BAT, now_ms)
 
         # Outputs read by app.py. Boots with no charging and the caps dumped.
@@ -59,10 +59,10 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         self._autokick_time = now_ms     # "kick_timeout" counts from the last AUTOKICK
 
         # Damp settings, from the DAMP command
-        self._damp_freq = cfg.DAMP_FREQ_DEFAULT
-        self._damp_duty_percent = cfg.DAMP_DUTY_DEFAULT
-        self._damp_timeout_ms = cfg.DAMP_HOLD_MS_DEFAULT
-        self._damp_initial_kick_us = cfg.DAMP_INITIAL_KICK_US
+        self._damp_freq = constants.DAMP_FREQ_DEFAULT
+        self._damp_duty_percent = constants.DAMP_DUTY_DEFAULT
+        self._damp_timeout_ms = constants.DAMP_HOLD_MS_DEFAULT
+        self._damp_initial_kick_us = constants.DAMP_INITIAL_KICK_US
 
         # Damp timers and readings
         self._initial_kick_time_ms = now_ms     # for "max hold"

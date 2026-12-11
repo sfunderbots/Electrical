@@ -6,10 +6,10 @@ ANY = from any state the "ANY STATE" box applies to. This lives here and not on 
 tests need it.
 """
 
-from sim.harness import make_cfg
+from sim.harness import make_constants
 
 # puts the firmware folder on the import path
-make_cfg()
+make_constants()
 from state_machines import charge_sm     # noqa: E402
 from state_machines.mode_sm import mode_states       # noqa: E402
 

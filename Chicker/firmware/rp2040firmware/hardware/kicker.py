@@ -32,7 +32,7 @@ WORDS_PER_SEGMENT = 3
 
 HZ_PER_MHZ = 1000000
 
-# DAMP_COMP_MODE in config.py
+# DAMP_COMP_MODE in constants.py
 COMP_HOLD_FORCE = 1
 COMP_ROBOCUP = 2
 
@@ -44,24 +44,24 @@ def cycles_per_us(sys_hz):
     return sys_hz // HZ_PER_MHZ
 
 
-def pulse_words(cfg, cyc_per_us, width_us):
+def pulse_words(constants, cyc_per_us, width_us):
     """Single kick pulse of exactly width_us. Raises ValueError outside the hard limits."""
-    if not (cfg.KICK_MIN_US <= width_us <= cfg.KICK_MAX_US):
+    if not (constants.KICK_MIN_US <= width_us <= constants.KICK_MAX_US):
         raise ValueError("kick width out of range")
     high = int(width_us) * cyc_per_us
-    low = max(cfg.KICK_TAIL_LOW_US * cyc_per_us, LOW_OVERHEAD)
+    low = max(constants.KICK_TAIL_LOW_US * cyc_per_us, LOW_OVERHEAD)
     return (0, high - HIGH_OVERHEAD, low - LOW_OVERHEAD)
 
 
-def pwm_cycles(cfg, cyc_per_us, freq_hz, duty_pct):
+def pwm_cycles(constants, cyc_per_us, freq_hz, duty_pct):
     """(high, low) cycles for one PWM period. Duty and on-time are clamped to the hard limits."""
-    if not (cfg.DAMP_FREQ_MIN <= freq_hz <= cfg.DAMP_FREQ_MAX):
+    if not (constants.DAMP_FREQ_MIN <= freq_hz <= constants.DAMP_FREQ_MAX):
         raise ValueError("damp frequency out of range")
     period = (cyc_per_us * HZ_PER_MHZ + freq_hz // 2) // freq_hz
     # only ever clamps down, the power cap may go below DAMP_DUTY_MIN
-    duty = min(max(duty_pct, 0.0), cfg.DAMP_DUTY_MAX)
+    duty = min(max(duty_pct, 0.0), constants.DAMP_DUTY_MAX)
     high = int(period * duty / 100.0 + 0.5)
-    high = min(high, cfg.DAMP_MAX_ON_US * cyc_per_us, period - LOW_OVERHEAD)
+    high = min(high, constants.DAMP_MAX_ON_US * cyc_per_us, period - LOW_OVERHEAD)
     high = max(high, HIGH_OVERHEAD)
     return high, period - high
 
@@ -77,23 +77,23 @@ def segment_words(n_periods, high, low):
     return (n_periods - 1, high - HIGH_OVERHEAD, low - LOW_OVERHEAD)
 
 
-def hold_power_w(cfg, duty_pct, HV_voltage):
+def hold_power_w(constants, duty_pct, HV_voltage):
     """Predicted bank power during a PWM hold: coil current I = D*V/R, bank current D*I."""
     coil_voltage = duty_pct / 100.0 * HV_voltage
-    return coil_voltage * coil_voltage / cfg.DAMP_R_EFF_OHM
+    return coil_voltage * coil_voltage / constants.DAMP_R_EFF_OHM
 
 
-def max_duty_for_power(cfg, HV_voltage):
+def max_duty_for_power(constants, HV_voltage):
     """Largest duty that keeps a hold under DAMP_MAX_HOLD_POWER_W."""
     if HV_voltage <= 0:
         # empty bank, avoids dividing by 0
-        max_duty = cfg.DAMP_DUTY_MAX
+        max_duty = constants.DAMP_DUTY_MAX
     else:
-        max_duty = 100.0 * (cfg.DAMP_MAX_HOLD_POWER_W * cfg.DAMP_R_EFF_OHM) ** 0.5 / HV_voltage
+        max_duty = 100.0 * (constants.DAMP_MAX_HOLD_POWER_W * constants.DAMP_R_EFF_OHM) ** 0.5 / HV_voltage
     return max_duty
 
 
-def damp_duty(cfg, damp_duty_percent, start_HV_voltage, HV_voltage, held_time_ms):
+def damp_duty(constants, damp_duty_percent, start_HV_voltage, HV_voltage, held_time_ms):
     """Duty for the next PWM segment. Returns (duty_pct, limited).
 
     Mode 1 (hold force): D = D0 * V_start / V. Coil current ~ D*V/R and force ~ I^2, so D*V
@@ -101,29 +101,29 @@ def damp_duty(cfg, damp_duty_percent, start_HV_voltage, HV_voltage, held_time_ms
     Mode 2 reproduces the RoboCup 2026 formula (including its whole-% truncation).
     Mode 0 holds D0. limited = a cap (gain, duty or power) cut the result.
     """
-    comp_mode = cfg.DAMP_COMP_MODE
+    comp_mode = constants.DAMP_COMP_MODE
     limited = False
     if comp_mode == COMP_HOLD_FORCE:
         gain = start_HV_voltage / max(HV_voltage, 1.0)
-        if gain > cfg.DAMP_COMP_MAX_GAIN:
-            gain = cfg.DAMP_COMP_MAX_GAIN
+        if gain > constants.DAMP_COMP_MAX_GAIN:
+            gain = constants.DAMP_COMP_MAX_GAIN
             limited = True
         adjusted_duty = damp_duty_percent * gain
     elif comp_mode == COMP_ROBOCUP:
-        HV_ratio = cfg.DAMP_LEGACY_NOMINAL_V / max(HV_voltage, cfg.DAMP_MIN_V)
-        adjusted_duty = int(damp_duty_percent * HV_ratio ** cfg.DAMP_LEGACY_EXP)
+        HV_ratio = constants.DAMP_LEGACY_NOMINAL_V / max(HV_voltage, constants.DAMP_MIN_V)
+        adjusted_duty = int(damp_duty_percent * HV_ratio ** constants.DAMP_LEGACY_EXP)
         adjusted_duty = max(damp_duty_percent, adjusted_duty)
     else:
         adjusted_duty = damp_duty_percent
-    if cfg.DAMP_CATCH_MS and held_time_ms < cfg.DAMP_CATCH_MS:
-        adjusted_duty += cfg.DAMP_CATCH_BOOST
-    if adjusted_duty > cfg.DAMP_DUTY_MAX:
-        adjusted_duty = cfg.DAMP_DUTY_MAX
+    if constants.DAMP_CATCH_MS and held_time_ms < constants.DAMP_CATCH_MS:
+        adjusted_duty += constants.DAMP_CATCH_BOOST
+    if adjusted_duty > constants.DAMP_DUTY_MAX:
+        adjusted_duty = constants.DAMP_DUTY_MAX
         limited = True
-    if adjusted_duty < cfg.DAMP_DUTY_MIN:
-        adjusted_duty = cfg.DAMP_DUTY_MIN
+    if adjusted_duty < constants.DAMP_DUTY_MIN:
+        adjusted_duty = constants.DAMP_DUTY_MIN
     # applied last, the power limit always wins
-    max_power_duty = max_duty_for_power(cfg, HV_voltage)
+    max_power_duty = max_duty_for_power(constants, HV_voltage)
     if adjusted_duty > max_power_duty:
         adjusted_duty = max_power_duty
         limited = True
@@ -172,8 +172,8 @@ _SIDESET_BASE_MASK = 0x1F
 
 class Kicker:
     """Drives the kick pin from the PIO, so a pulse ends even if the code hangs."""
-    def __init__(self, cfg, pin_no, sm_id):
-        self.cfg = cfg
+    def __init__(self, constants, pin_no, sm_id):
+        self.constants = constants
         self._pin_no = pin_no
         self._sm_id = sm_id
         # driven LOW as a GPIO before the PIO takes over
@@ -243,7 +243,7 @@ class Kicker:
     # ------------------------------------------------------------------ single pulses
     def pulse_words(self, width_us):
         """The PIO words for one kick of width_us."""
-        return pulse_words(self.cfg, self.cyc_per_us, width_us)
+        return pulse_words(self.constants, self.cyc_per_us, width_us)
 
     def push(self, words):
         """Queue precomputed words. Safe in a hard IRQ: no allocation, never blocks when idle."""
@@ -270,13 +270,13 @@ class Kicker:
         can_start = self.ok and self.idle()
         if can_start:
             self._pwm_freq = freq_hz
-            self._pwm_high, self._pwm_low = pwm_cycles(self.cfg, self.cyc_per_us, freq_hz, duty_pct)
+            self._pwm_high, self._pwm_low = pwm_cycles(self.constants, self.cyc_per_us, freq_hz, duty_pct)
             self._pwm_periods_allowed = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low,
-                                                   self.cfg.DAMP_MAX_TOTAL_MS * 1000)
+                                                   self.constants.DAMP_MAX_TOTAL_MS * 1000)
             wanted_periods = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
             self._pwm_periods_left = min(self._pwm_periods_allowed, wanted_periods)
             self._seg_periods = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low,
-                                           self.cfg.DAMP_SEGMENT_MS * 1000)
+                                           self.constants.DAMP_SEGMENT_MS * 1000)
             self.pwm_running = True
             self._pwm_queued = False
             self.service()
@@ -293,7 +293,7 @@ class Kicker:
     def set_duty(self, duty_pct):
         """New duty for a running hold, used from the next segment on."""
         if self.pwm_running:
-            self._pwm_high, self._pwm_low = pwm_cycles(self.cfg, self.cyc_per_us,
+            self._pwm_high, self._pwm_low = pwm_cycles(self.constants, self.cyc_per_us,
                                                        self._pwm_freq, duty_pct)
 
     def service(self):

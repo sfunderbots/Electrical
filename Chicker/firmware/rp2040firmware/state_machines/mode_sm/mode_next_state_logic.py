@@ -113,7 +113,7 @@ class ModeNextStateLogic:
     # ==================================================================== next state: each state's own arrows
     def _next_state_from_current_state(self, now_ms, inputs):
         """switch (state): one branch per chart state. Only picks the next state."""
-        cfg = self.cfg
+        constants = self.constants
         next_state = None
 
         # In the chart's order. States with no condition did their job on entry
@@ -170,9 +170,9 @@ class ModeNextStateLogic:
 
         elif self.state == WAIT_FOR_KICK:
             time_since_autokick = utime.ticks_diff(now_ms, self._autokick_time)
-            kick_timed_out = time_since_autokick >= cfg.KICK_ARM_TIMEOUT_MS
+            kick_timed_out = time_since_autokick >= constants.KICK_ARM_TIMEOUT_MS
 
-            if inputs.HV_voltage >= cfg.KICK_MIN_HV and self.kick_assigned == 1:
+            if inputs.HV_voltage >= constants.KICK_MIN_HV and self.kick_assigned == 1:
                 next_state = CHARGE_HOLD
             elif self.armed == 1 and self.kick_assigned == 0 and kick_timed_out:
                 # element 21: no ball came and the Pi stopped asking
@@ -209,7 +209,7 @@ class ModeNextStateLogic:
 
         elif self.state == DAMP_ENABLE_CHARGING:
             # the hold needs a nearly full bank to last
-            if self._kick_spacing_ok(now_ms) and inputs.HV_voltage >= cfg.DAMP_START_V:
+            if self._kick_spacing_ok(now_ms) and inputs.HV_voltage >= constants.DAMP_START_V:
                 next_state = DAMP_CHARGE_HOLD
 
         elif self.state == DAMP_CHARGE_HOLD:
@@ -220,7 +220,7 @@ class ModeNextStateLogic:
         elif self.state == INITIAL_KICK:
             # "wait for 5 x PW = 4ms", the pulse must also be finished before the PWM starts
             time_since_initial_kick_us = utime.ticks_diff(inputs.now_us, self._initial_kick_time_us)
-            if time_since_initial_kick_us >= cfg.DAMP_SETTLE_US and inputs.kicker_idle:
+            if time_since_initial_kick_us >= constants.DAMP_SETTLE_US and inputs.kicker_idle:
                 # /* CHANGED: used to go straight to DAMP_WAIT */
                 next_state = START_DAMPING_PWM
                 # /* END */
@@ -236,14 +236,14 @@ class ModeNextStateLogic:
             time_since_initial_kick = utime.ticks_diff(now_ms, self._initial_kick_time_ms)
             time_since_hv_adjustment = utime.ticks_diff(now_ms, self._prev_adjust_time)
             damp_timed_out = time_since_last_damp >= self._damp_timeout_ms
-            max_hold_reached = time_since_initial_kick >= cfg.DAMP_MAX_TOTAL_MS
+            max_hold_reached = time_since_initial_kick >= constants.DAMP_MAX_TOTAL_MS
 
             # kick goes before the timeout, the ball is already there
-            if self.kick_assigned == 1 and inputs.HV_voltage >= cfg.KICK_MIN_HV and charger_off:
+            if self.kick_assigned == 1 and inputs.HV_voltage >= constants.KICK_MIN_HV and charger_off:
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = KICK_WITH_PW_ASSIGNED
                 # /* END */
-            elif self.kick_assigned == 1 and inputs.HV_voltage < cfg.KICK_MIN_HV:
+            elif self.kick_assigned == 1 and inputs.HV_voltage < constants.KICK_MIN_HV:
                 # element 20: too little charge left to kick, recharge first
                 next_state = DAMP_STOP_PWM
             elif damp_timed_out or max_hold_reached:
@@ -251,7 +251,7 @@ class ModeNextStateLogic:
                 next_state = DAMP_DONE
                 # /* END */
             # /* NEW */
-            elif time_since_hv_adjustment >= cfg.DAMP_ADJUST_PERIOD_MS:
+            elif time_since_hv_adjustment >= constants.DAMP_ADJUST_PERIOD_MS:
                 next_state = HV_ADJUSTMENT
             # /* END */
 
@@ -275,7 +275,7 @@ class ModeNextStateLogic:
 
         elif self.state == DAMP_STOP_PWM:
             # "wait 50ms" lets the solenoid current die down before charging
-            if self.time_since_state_start(now_ms) >= cfg.DAMP_LOW_HV_STOP_WAIT_MS:
+            if self.time_since_state_start(now_ms) >= constants.DAMP_LOW_HV_STOP_WAIT_MS:
                 # /* CHANGED: used to go straight to WAIT_FOR_KICK */
                 next_state = RECHARGE_FOR_KICK
                 # /* END */
@@ -298,7 +298,7 @@ class ModeNextStateLogic:
             kick_spacing_ok = True
         else:
             time_since_last_kick = utime.ticks_diff(now_ms, self._prev_kick_time)
-            kick_spacing_ok = time_since_last_kick >= self.cfg.KICK_MIN_INTERVAL_MS
+            kick_spacing_ok = time_since_last_kick >= self.constants.KICK_MIN_INTERVAL_MS
         return kick_spacing_ok
 
     def _kick_guard_ok(self, inputs):

@@ -8,34 +8,34 @@
 # Files on the board: every .py file in this folder, plus canbus/. Old firmware (RoboCup 2026) is in legacy/.
 
 from machine import Pin
-import config
+import constants
 
-Pin(config.PIN_CHARGE, Pin.OUT, value=0)
-Pin(config.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-Pin(config.PIN_KICK, Pin.OUT, value=0)
-Pin(config.PIN_CHIP, Pin.OUT, value=0)
+Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
+Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
+Pin(constants.PIN_KICK, Pin.OUT, value=0)
+Pin(constants.PIN_CHIP, Pin.OUT, value=0)
 
 import sys
 from hardware.board import Board
 from app import App
 
 
-def run(cfg=config):
+def run(constants=constants):
     """Boot the board and loop forever. Any exception ends with every output safe."""
     board = None
     try:
-        board = Board(cfg)
-        app = App(board, cfg)
+        board = Board(constants)
+        app = App(board, constants)
         while True:
             app.run_one_loop()
     except BaseException as e:      # noqa - includes KeyboardInterrupt on purpose
         try:
             if board is not None:
-                board.safe_shutdown(cfg.CHG_DISCHARGE_DEADTIME_MS)
+                board.safe_shutdown(constants.CHG_DISCHARGE_DEADTIME_MS)
         finally:
-            Pin(cfg.PIN_CHARGE, Pin.OUT, value=0)
-            Pin(cfg.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-            Pin(cfg.PIN_KICK, Pin.OUT, value=0)
+            Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
+            Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
+            Pin(constants.PIN_KICK, Pin.OUT, value=0)
         print("chicker stopped, outputs safe:", repr(e))
         if not isinstance(e, KeyboardInterrupt):
             sys.print_exception(e)

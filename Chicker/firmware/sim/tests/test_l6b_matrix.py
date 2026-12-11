@@ -179,10 +179,10 @@ CHARGE_STATES = {
 
 # ------------------------------------------------------------------------------------------- the events
 def _bad_frames(s):
-    s.send(s.cfg.CAN_ID_KICK, P.encode_kick(50))
-    s.send(s.cfg.CAN_ID_MODE, b"\x09")
-    s.send(s.cfg.CAN_ID_DAMP, b"\x01")
-    s.send(s.cfg.CAN_ID_KICK, P.encode_kick(1000, P.TRIGGER_NOW))
+    s.send(s.constants.CAN_ID_KICK, P.encode_kick(50))
+    s.send(s.constants.CAN_ID_MODE, b"\x09")
+    s.send(s.constants.CAN_ID_DAMP, b"\x01")
+    s.send(s.constants.CAN_ID_KICK, P.encode_kick(1000, P.TRIGGER_NOW))
 
 
 def _command_burst(s):
@@ -192,7 +192,7 @@ def _command_burst(s):
 
 def _heartbeat_lost(s):
     s.heartbeat_ms = 0
-    s.run(s.cfg.HEARTBEAT_TIMEOUT_MS + 200)
+    s.run(s.constants.HEARTBEAT_TIMEOUT_MS + 200)
     s.heartbeat_ms = 200
 
 

@@ -12,8 +12,8 @@ from hardware import kicker as K    # noqa: E402
 CYC_NS = 8
 
 
-def _dry_sim(**cfg):
-    s = Sim(**cfg)
+def _dry_sim(**constants):
+    s = Sim(**constants)
     s.w.allow_kick_in_idle = True
     return s
 
@@ -79,7 +79,7 @@ def test_pwm_waveform_matches_plan_and_is_continuous():
     s = _dry_sim()
     k = s.board.kicker
     f, duty, dur_ms = 30000, 12.0, 100
-    hi, lo = K.pwm_cycles(s.cfg, 125, f, duty)
+    hi, lo = K.pwm_cycles(s.constants, 125, f, duty)
     assert k.start_pwm(f, duty, dur_ms * 1000)
     s.run(dur_ms + 30)
     highs = _highs(s)
@@ -100,7 +100,7 @@ def test_duty_updates_land_on_period_boundaries():
     widths = set()
     for d in (10.0, 14.5, 7.25, 20.0, 12.0):
         k.set_duty(d)
-        widths.add(K.pwm_cycles(s.cfg, 125, 30000, d)[0] * CYC_NS)
+        widths.add(K.pwm_cycles(s.constants, 125, 30000, d)[0] * CYC_NS)
         s.run(37)
     s.run(60)
     got = set(d for _, d in _highs(s))
@@ -137,8 +137,8 @@ def test_stalled_main_loop_fails_low():
     assert s.w.level(W.PIN_KICK) == 0
     highs = _highs(s)
     last = highs[-1][0] + highs[-1][1] - t0
-    assert last < 2 * s.cfg.DAMP_SEGMENT_MS * W.NS_PER_MS + 5 * W.NS_PER_MS   # running + one queued segment
-    assert max(d for _, d in highs) <= s.cfg.DAMP_MAX_ON_US * 1000
+    assert last < 2 * s.constants.DAMP_SEGMENT_MS * W.NS_PER_MS + 5 * W.NS_PER_MS   # running + one queued segment
+    assert max(d for _, d in highs) <= s.constants.DAMP_MAX_ON_US * 1000
     s.assert_safe()
 
 

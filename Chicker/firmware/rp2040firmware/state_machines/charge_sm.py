@@ -119,8 +119,8 @@ class ChargeSM(StateMachine):
       1. update_state: once per main loop pass, picks the next state and sets the outputs
       2. disabled: has it locked itself out after a fault?
     """
-    def __init__(self, cfg, now_ms):
-        self.cfg = cfg
+    def __init__(self, constants, now_ms):
+        self.constants = constants
         StateMachine.__init__(self, NAMES, WAIT_FOR_BAT, now_ms)
 
         # Outputs read by app.py. Boots with no charging and the caps dumped.
@@ -149,7 +149,7 @@ class ChargeSM(StateMachine):
         self._prev_charge_pin = inputs.charge_pin
 
         # Count readings in a row, one noisy reading is not an overvoltage
-        if inputs.HV_voltage >= self.cfg.OVERVOLT_V:
+        if inputs.HV_voltage >= self.constants.OVERVOLT_V:
             self._overvolt_readings += 1
         else:
             self._overvolt_readings = 0
@@ -191,7 +191,7 @@ class ChargeSM(StateMachine):
             next_state = None
         # /* END */
 
-        elif self._overvolt_readings >= self.cfg.OVERVOLT_SAMPLES:
+        elif self._overvolt_readings >= self.constants.OVERVOLT_SAMPLES:
             # X-1: overcharging the caps is the worst thing that can happen
             next_state = FAULT_OVERVOLTAGE
 
@@ -215,7 +215,7 @@ class ChargeSM(StateMachine):
 
     def _next_state_from_current_state(self, now_ms, inputs):
         """switch (state): one branch per chart state. Only picks the next state."""
-        cfg = self.cfg
+        constants = self.constants
         next_state = None
 
         # "time since last chg" on the chart, there is none before the first cycle
@@ -246,7 +246,7 @@ class ChargeSM(StateMachine):
 
         elif self.state == NEW_CHARGE_FROM_BAT:
             # "Wait for 2s" lets the battery settle
-            if self.time_since_state_start(now_ms) >= cfg.BATT_SETTLE_MS:
+            if self.time_since_state_start(now_ms) >= constants.BATT_SETTLE_MS:
                 next_state = CHARGE_TOGGLE_RESET_FROM_BAT
 
         # ---- mode-machine path (elements 5, 5a, 6)
@@ -260,18 +260,18 @@ class ChargeSM(StateMachine):
 
         elif self.state == NEW_CHARGE:
             # only a rising edge on CHARGE starts a cycle, so hold it low first
-            if self.time_since_state_start(now_ms) >= cfg.NEW_CHARGE_WAIT_MS:
+            if self.time_since_state_start(now_ms) >= constants.NEW_CHARGE_WAIT_MS:
                 next_state = CHARGE_TOGGLE_RESET
 
         # ---- starting a cycle (elements 7, 8)
         elif self.state == CHARGE_TOGGLE_RESET or self.state == CHARGE_TOGGLE_RESET_FROM_BAT:
             # GUARD: 500 ms between cycles, but the first one can go straight away
-            if first_cycle or time_since_last_chg >= cfg.CHARGE_SPACING_MS:
+            if first_cycle or time_since_last_chg >= constants.CHARGE_SPACING_MS:
                 next_state = CHARGE_TOGGLE_WAIT
 
         elif self.state == CHARGE_TOGGLE_WAIT:
             # "wait for 50ms", then DONE must have gone high at some point
-            charge_high_for_50ms = inputs.charge_pin == 1 and time_since_last_chg >= cfg.CHARGE_START_CHECK_MS
+            charge_high_for_50ms = inputs.charge_pin == 1 and time_since_last_chg >= constants.CHARGE_START_CHECK_MS
             if charge_high_for_50ms and inputs.done_latched == 1:
                 next_state = CHARGE_STARTED
             elif charge_high_for_50ms:
@@ -280,11 +280,11 @@ class ChargeSM(StateMachine):
 
         # ---- has it charged? (elements 9, 10)
         elif self.state == CHARGE_STARTED:
-            if cfg.SAFE_CHARGE:
+            if constants.SAFE_CHARGE:
                 # bench test only: stop early at about 50 V
-                if time_since_last_chg >= cfg.SAFE_CHARGE_MS:
+                if time_since_last_chg >= constants.SAFE_CHARGE_MS:
                     next_state = CHARGED_TO_50V
-            elif time_since_last_chg >= cfg.CHARGE_TIMEOUT_MS:
+            elif time_since_last_chg >= constants.CHARGE_TIMEOUT_MS:
                 # DONE low by 4500 ms means it reached the target
                 if inputs.done_state == 0:
                     next_state = ASSUMING_CHARGED
@@ -293,18 +293,18 @@ class ChargeSM(StateMachine):
 
         elif self.state == CHARGED_TO_50V:
             # "wait 5s" leaves time to measure the bank before it dumps
-            if self.time_since_state_start(now_ms) >= cfg.SAFE_CHARGE_WAIT_MS:
+            if self.time_since_state_start(now_ms) >= constants.SAFE_CHARGE_WAIT_MS:
                 next_state = SAFE_CHARGE_TEST_DONE
 
         # ---- 5 s top-off (element 11)
         elif self.state == ASSUMING_CHARGED:
             # the bank slowly drains, so top it off every 5 s
-            if time_since_last_chg >= cfg.TOPOFF_PERIOD_MS:
+            if time_since_last_chg >= constants.TOPOFF_PERIOD_MS:
                 next_state = CHARGE_TOGGLE
 
         elif self.state == CHARGE_TOGGLE:
             # only a rising edge on CHARGE starts a cycle, so hold it low first
-            if self.time_since_state_start(now_ms) >= cfg.CHARGE_TOGGLE_LOW_MS:
+            if self.time_since_state_start(now_ms) >= constants.CHARGE_TOGGLE_LOW_MS:
                 next_state = CHARGE_TOGGLE_WAIT
 
         else:

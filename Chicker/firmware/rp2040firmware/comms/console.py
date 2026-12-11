@@ -42,8 +42,8 @@ def write(line):
 
 class Console:
     """USB console for bench testing: typed commands go in as CAN frames."""
-    def __init__(self, cfg, app):
-        self.cfg = cfg
+    def __init__(self, constants, app):
+        self.constants = constants
         self.app = app
         self._typed_characters = []
         self._heartbeat_seq = 0
@@ -58,10 +58,10 @@ class Console:
                 self._typed_characters = []
                 if line:
                     self.handle(line)
-            elif len(self._typed_characters) < self.cfg.USB_LINE_MAX:
+            elif len(self._typed_characters) < self.constants.USB_LINE_MAX:
                 self._typed_characters.append(character)
             chars_read += 1
-            if chars_read < self.cfg.USB_CHARS_PER_LOOP:
+            if chars_read < self.constants.USB_CHARS_PER_LOOP:
                 character = read_char()
             else:
                 # the rest waits, so a long paste can't hold up the loop
@@ -84,32 +84,32 @@ class Console:
 
     def _handle(self, words):
         """switch (command word): what each typed command does."""
-        cfg = self.cfg
+        constants = self.constants
         command_word = words[0].lower()
-        if command_word == "can" and not cfg.USB_CAN_INJECT_ENABLED:
-            self._out("can injection disabled in config")
+        if command_word == "can" and not constants.USB_CAN_INJECT_ENABLED:
+            self._out("can injection disabled in constants.py")
         elif command_word == "can":
             can_id = int(words[1], 16)
             data = bytes([int(word, 16) for word in words[2:]])
             self._frame(can_id, data)
         elif command_word == "idle":
-            self._frame(cfg.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
+            self._frame(constants.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
         elif command_word == "charge":
-            self._frame(cfg.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
+            self._frame(constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
         elif command_word == "kick":
-            self._frame(cfg.CAN_ID_KICK, P.encode_kick(int(words[1]), P.TRIGGER_BEAM))
+            self._frame(constants.CAN_ID_KICK, P.encode_kick(int(words[1]), P.TRIGGER_BEAM))
         elif command_word == "damp":
             damp_timeout_ms = int(words[3]) if len(words) > 3 else 0
             initial_kick_us = int(words[4]) if len(words) > 4 else 0
             damp_freq = int(words[1])
             damp_duty_percent = float(words[2])
             data = P.encode_damp(damp_freq, damp_duty_percent, damp_timeout_ms, initial_kick_us)
-            self._frame(cfg.CAN_ID_DAMP, data)
+            self._frame(constants.CAN_ID_DAMP, data)
         elif command_word == "hb":
             self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
-            self._frame(cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
+            self._frame(constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
         elif command_word == "legacy":
-            self._frame(cfg.CAN_ID_LEGACY, P.encode_legacy(int(words[1]), int(words[2]), int(words[3])))
+            self._frame(constants.CAN_ID_LEGACY, P.encode_legacy(int(words[1]), int(words[2]), int(words[3])))
         elif command_word == "tlm":
             self.app.telemetry_period_ms = int(words[1])
         elif command_word == "status":
