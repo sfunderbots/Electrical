@@ -22,7 +22,7 @@ def _charge_rises(s):
 
 
 def _state_entries(s, machine, state):
-    return [t for t, m, _frm, to, _why in s.transitions if m == machine and to == state]
+    return [t for t, m, _frm, to in s.transitions if m == machine and to == state]
 
 
 # ------------------------------------------------------------------------------------------- normal charging
@@ -35,7 +35,7 @@ def test_first_charge_waits_2s_for_the_battery_then_charges_to_full():
     first_rise = _charge_rises(s)[0]
     assert first_rise - t_cmd >= s.cfg.BATT_SETTLE_MS - 1             # the 2 s battery wait ran first (1 ms tick)
     s.run_until(lambda: s.charge_state == "AssumingCharged", 5000, "assuming charged")
-    assert 206.0 < s.hv < 213.0 and 206.0 < s.app.hv < 213.0
+    assert 206.0 < s.hv < 213.0 and 206.0 < s.app.HV_voltage < 213.0
     assert s.w.now / 1e6 - first_rise >= s.cfg.CHARGE_TIMEOUT_MS      # the verification is timer-based
     assert s.w.level(W.PIN_CHARGE) == 1 and s.w.level(W.PIN_NDIS) == 1   # CHARGE held high, dump off
     s.assert_safe()
@@ -96,7 +96,7 @@ def test_hold_keeps_the_charge_and_releases_into_a_new_cycle():
     assert s.hv > 205.0                                               # charge kept (only the divider bleeds)
     s.app.mode.chg_hold_mode_ctrl = 0
     s.run_until(lambda: s.charge_state == "ChargeStarted", 1500, "new cycle")
-    assert [w for _, _, _, _, w in s.transitions if w == "hold_released"]
+    assert [to for _, _, frm, to in s.transitions if frm == "NotCharging" and to == "NewCharge"]
     s.assert_safe()
 
 
@@ -185,9 +185,7 @@ def test_overvoltage_disables_after_3_readings():
 def test_one_noisy_reading_does_not_trip_overvoltage():
     s = _ready_and_charging()
     s.run_until(lambda: s.charge_state == "AssumingCharged", 9000, "charged")
-    ch = s.app.charge
-    ch._count_overvolt_readings(230.0)                                # one spike...
-    ch._count_overvolt_readings(210.0)                                # ...then normal again
+    s.app.charge._overvolt_readings = s.cfg.OVERVOLT_SAMPLES - 1        # spikes, one short of the trip
     s.run(200)
     assert s.charge_state != "Disabled"
 

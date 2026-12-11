@@ -31,6 +31,25 @@ MODE_CHARGE = MODE_CHG      # old name, kept for the bench tools
 TRIGGER_BEAM = 0
 TRIGGER_NOW = 1
 
+# The old 0x2AA frame numbers its modes differently
+LEGACY_MODE_IDLE = 0
+LEGACY_MODE_AUTOKICK = 1
+LEGACY_MODE_DAMP = 2
+LEGACY_MODE_CHARGE = 3
+
+# Shortest valid frames (bytes)
+MODE_FRAME_LENGTH = 1
+KICK_FRAME_LENGTH = 5
+DAMP_FRAME_LENGTH = 8
+LEGACY_FRAME_LENGTH = 4
+
+# Largest values that fit in one and two bytes
+BYTE_MAX = 0xFF
+TWO_BYTES_MAX = 0xFFFF
+
+# DAMP duty is sent in 0.01 % steps
+DUTY_STEPS_PER_PERCENT = 100
+
 # Command kinds produced by decode()
 CMD_MODE = 1
 CMD_KICK = 2
@@ -56,8 +75,6 @@ F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / th
 F_CHG_TOO_SLOW = 5        # DONE still high 4500 ms after the toggle (element 10)
 F_OVERVOLT = 6            # HV >= 220 V, 3 readings in a row (X-1). EVENT b = the reading, dV
 F_SAFE_CHARGE_TEST = 8    # safe_chg test finished (element 9): bench mode, needs a power cycle
-F_CHG_NO_START = F_CHG_UVLO_THERMAL     # old names
-F_CHG_TIMEOUT = F_CHG_TOO_SLOW
 F_KICKER_SELFTEST = 10
 F_KICKER_READBACK = 11    # kick pin not low after an abort
 F_POWER_READBACK = 12     # CHARGE / ~DISCHARGE readback mismatch
@@ -69,7 +86,7 @@ EV_BOOT = 1               # a = reset cause, b = FW major*100 + minor
 EV_KICK_FIRED = 2         # a = width_us, b = hv_before dV, c = hv_after dV
 EV_DAMP_DONE = 3          # a = hold_ms actual, b = hv_start dV, c = hv_end dV
 EV_ARM_EXPIRED = 4        # a = kick width: no ball within KICK_ARM_TIMEOUT_MS of the AUTOKICK command
-EV_FAULT = 5              # a = fault code, b = HV at the time dV, c = state the fault came from
+EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = reason
 EV_COMMS_LOST = 7
 EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
@@ -86,6 +103,7 @@ FL_SHELL = 0x80           # reed switch raw level (analog version in to-test/)
 
 
 class Command:
+    """One good command from the Pi, already checked and decoded."""
     __slots__ = ("kind", "mode", "trigger", "width_us", "arm_ms", "freq_hz",
                  "duty", "hold_ms", "init_kick_us", "seq", "can_id")
 
@@ -103,143 +121,176 @@ class Command:
         self.seq = 0
 
 
-def _u16(d, i):
-    return d[i] | (d[i + 1] << 8)
+def _u16(data, start):
+    """Read a two-byte number, low byte first."""
+    return data[start] | (data[start + 1] << 8)
 
 
 def _mode(can_id, mode):
-    c = Command(CMD_MODE, can_id)
-    c.mode = mode
-    return c
+    """A plain MODE command (IDLE or CHG)."""
+    command = Command(CMD_MODE, can_id)
+    command.mode = mode
+    return command
 
 
 def decode(can_id, data, cfg):
     """Return (commands, reject_reason). commands is a list (empty on reject)."""
-    n = len(data)
+    data_length = len(data)
+    commands = []
+    # stays this if no ID below matches
+    reject_reason = REJ_UNKNOWN_ID
+
     if can_id == cfg.CAN_ID_MODE:
-        if n < 1:
-            return [], REJ_BAD_LENGTH
-        if data[0] not in (MODE_IDLE, MODE_CHG):
-            return [], REJ_BAD_VALUE
-        return [_mode(can_id, data[0])], 0
+        if data_length < MODE_FRAME_LENGTH:
+            reject_reason = REJ_BAD_LENGTH
+        elif data[0] not in (MODE_IDLE, MODE_CHG):
+            reject_reason = REJ_BAD_VALUE
+        else:
+            commands = [_mode(can_id, data[0])]
+            reject_reason = 0
 
-    if can_id == cfg.CAN_ID_KICK:
-        if n < 5:
-            return [], REJ_BAD_LENGTH
-        if data[0] != TRIGGER_BEAM:            # "kick now" is not on the chart: AUTOKICK only
-            return [], REJ_BAD_VALUE
-        c = Command(CMD_KICK, can_id)
-        c.mode = MODE_AUTOKICK
-        c.trigger = data[0]
-        c.width_us = _u16(data, 1)
-        c.arm_ms = _u16(data, 3)
-        if not (cfg.KICK_MIN_US <= c.width_us <= cfg.KICK_MAX_US):
-            return [], REJ_OUT_OF_RANGE
-        return [c], 0
+    elif can_id == cfg.CAN_ID_KICK:
+        if data_length < KICK_FRAME_LENGTH:
+            reject_reason = REJ_BAD_LENGTH
+        elif data[0] != TRIGGER_BEAM:
+            # "kick now" is not on the chart, AUTOKICK only
+            reject_reason = REJ_BAD_VALUE
+        else:
+            command = Command(CMD_KICK, can_id)
+            command.mode = MODE_AUTOKICK
+            command.trigger = data[0]
+            command.width_us = _u16(data, 1)
+            command.arm_ms = _u16(data, 3)
+            if cfg.KICK_MIN_US <= command.width_us <= cfg.KICK_MAX_US:
+                commands = [command]
+                reject_reason = 0
+            else:
+                reject_reason = REJ_OUT_OF_RANGE
 
-    if can_id == cfg.CAN_ID_DAMP:
-        if n < 8:
-            return [], REJ_BAD_LENGTH
-        c = Command(CMD_DAMP, can_id)
-        c.mode = MODE_DAMP
-        c.freq_hz = _u16(data, 0) or cfg.DAMP_FREQ_DEFAULT
-        c.duty = _u16(data, 2) / 100.0
-        c.hold_ms = _u16(data, 4) or cfg.DAMP_HOLD_MS_DEFAULT
-        c.init_kick_us = _u16(data, 6) or cfg.DAMP_INITIAL_KICK_US
-        if (not (cfg.DAMP_FREQ_MIN <= c.freq_hz <= cfg.DAMP_FREQ_MAX)
-                or not (cfg.DAMP_DUTY_MIN <= c.duty <= cfg.DAMP_DUTY_MAX)
-                or c.hold_ms > cfg.DAMP_HOLD_MS_MAX
-                or not (cfg.KICK_MIN_US <= c.init_kick_us <= cfg.KICK_MAX_US)):
-            return [], REJ_OUT_OF_RANGE
-        return [c], 0
+    elif can_id == cfg.CAN_ID_DAMP:
+        if data_length < DAMP_FRAME_LENGTH:
+            reject_reason = REJ_BAD_LENGTH
+        else:
+            command = Command(CMD_DAMP, can_id)
+            command.mode = MODE_DAMP
+            command.freq_hz = _u16(data, 0) or cfg.DAMP_FREQ_DEFAULT
+            command.duty = _u16(data, 2) / DUTY_STEPS_PER_PERCENT
+            command.hold_ms = _u16(data, 4) or cfg.DAMP_HOLD_MS_DEFAULT
+            command.init_kick_us = _u16(data, 6) or cfg.DAMP_INITIAL_KICK_US
+            if (cfg.DAMP_FREQ_MIN <= command.freq_hz <= cfg.DAMP_FREQ_MAX
+                    and cfg.DAMP_DUTY_MIN <= command.duty <= cfg.DAMP_DUTY_MAX
+                    and command.hold_ms <= cfg.DAMP_HOLD_MS_MAX
+                    and cfg.KICK_MIN_US <= command.init_kick_us <= cfg.KICK_MAX_US):
+                commands = [command]
+                reject_reason = 0
+            else:
+                reject_reason = REJ_OUT_OF_RANGE
 
-    if can_id == cfg.CAN_ID_HEARTBEAT:
-        c = Command(CMD_HEARTBEAT, can_id)
-        c.seq = data[0] if n else 0
-        return [c], 0
+    elif can_id == cfg.CAN_ID_HEARTBEAT:
+        command = Command(CMD_HEARTBEAT, can_id)
+        command.seq = data[0] if data_length else 0
+        commands = [command]
+        reject_reason = 0
 
-    if can_id == cfg.CAN_ID_LEGACY and cfg.LEGACY_PROTOCOL_ENABLED:
-        return _decode_legacy(can_id, data, cfg)
+    elif can_id == cfg.CAN_ID_LEGACY and cfg.LEGACY_PROTOCOL_ENABLED:
+        commands, reject_reason = _decode_legacy(can_id, data, cfg)
 
-    return [], REJ_UNKNOWN_ID
+    return commands, reject_reason
 
 
 def _decode_legacy(can_id, data, cfg):
-    # Old frame: [mode, value u16, duty]. 0 idle, 1 autokick (value = width us),
-    # 2 damp (value = freq Hz, duty = whole %), 3 charge. Old firmware clamped instead of rejecting.
-    if len(data) < 4:
-        return [], REJ_BAD_LENGTH
-    mode = data[0]
-    value = _u16(data, 1)
-    if mode == 0:
-        return [_mode(can_id, MODE_IDLE)], 0
-    if mode == 3 or (mode == 1 and not value):
-        return [_mode(can_id, MODE_CHG)], 0
-    if mode == 1:
-        c = Command(CMD_KICK, can_id)
-        c.mode = MODE_AUTOKICK
-        c.trigger = TRIGGER_BEAM
-        c.width_us = min(max(value, cfg.KICK_MIN_US), cfg.KICK_MAX_US)
-        return [c], 0
-    if mode == 2:
-        c = Command(CMD_DAMP, can_id)
-        c.mode = MODE_DAMP
-        c.freq_hz = min(max(value, cfg.DAMP_FREQ_MIN), cfg.DAMP_FREQ_MAX)
-        c.duty = min(max(float(data[3]), cfg.DAMP_DUTY_MIN), cfg.DAMP_DUTY_MAX)
-        c.hold_ms = cfg.DAMP_HOLD_MS_DEFAULT
-        c.init_kick_us = cfg.DAMP_INITIAL_KICK_US
-        return [c], 0
-    return [], REJ_BAD_VALUE
+    """Turn an old 0x2AA frame into one of the commands above. Clamps instead of rejecting, as it used to."""
+    # Old frame: [mode, value u16, duty]. The value is a width (us) for a kick and a frequency (Hz) for a damp.
+    commands = []
+    reject_reason = 0
+    if len(data) < LEGACY_FRAME_LENGTH:
+        reject_reason = REJ_BAD_LENGTH
+    else:
+        mode = data[0]
+        value = _u16(data, 1)
+        if mode == LEGACY_MODE_IDLE:
+            commands = [_mode(can_id, MODE_IDLE)]
+        elif mode == LEGACY_MODE_CHARGE or (mode == LEGACY_MODE_AUTOKICK and value == 0):
+            # an old kick with no width just keeps the caps charged
+            commands = [_mode(can_id, MODE_CHG)]
+        elif mode == LEGACY_MODE_AUTOKICK:
+            command = Command(CMD_KICK, can_id)
+            command.mode = MODE_AUTOKICK
+            command.trigger = TRIGGER_BEAM
+            command.width_us = min(max(value, cfg.KICK_MIN_US), cfg.KICK_MAX_US)
+            commands = [command]
+        elif mode == LEGACY_MODE_DAMP:
+            command = Command(CMD_DAMP, can_id)
+            command.mode = MODE_DAMP
+            command.freq_hz = min(max(value, cfg.DAMP_FREQ_MIN), cfg.DAMP_FREQ_MAX)
+            command.duty = min(max(float(data[3]), cfg.DAMP_DUTY_MIN), cfg.DAMP_DUTY_MAX)
+            command.hold_ms = cfg.DAMP_HOLD_MS_DEFAULT
+            command.init_kick_us = cfg.DAMP_INITIAL_KICK_US
+            commands = [command]
+        else:
+            reject_reason = REJ_BAD_VALUE
+    return commands, reject_reason
 
 
 # ---------------------------------------------------------------------------
 # Encoders (robot / bench side)
 # ---------------------------------------------------------------------------
-def _le16(v):
-    v = int(v) & 0xFFFF
-    return (v & 0xFF, v >> 8)
+def _le16(value):
+    """Split a number into its low byte and high byte."""
+    value = int(value) & TWO_BYTES_MAX
+    return (value & BYTE_MAX, value >> 8)
 
 
 def encode_mode(mode):
+    """MODE frame: IDLE or CHG."""
     return bytes((mode,))
 
 
 def encode_kick(width_us, trigger=TRIGGER_BEAM, arm_ms=0):
+    """KICK frame: AUTOKICK with this pulse width."""
     return bytes((trigger,) + _le16(width_us) + _le16(arm_ms))
 
 
 def encode_damp(freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
-    return bytes(_le16(freq_hz) + _le16(int(duty_pct * 100 + 0.5)) + _le16(hold_ms) + _le16(init_kick_us))
+    """DAMP frame. A 0 means use the default."""
+    duty_steps = int(duty_pct * DUTY_STEPS_PER_PERCENT + 0.5)
+    return bytes(_le16(freq_hz) + _le16(duty_steps) + _le16(hold_ms) + _le16(init_kick_us))
 
 
 def encode_heartbeat(seq):
-    return bytes((seq & 0xFF,))
+    """HEARTBEAT frame."""
+    return bytes((seq & BYTE_MAX,))
 
 
 def encode_legacy(mode, value, duty):
-    return bytes((mode,) + _le16(value) + (duty & 0xFF,))
+    """Old 0x2AA frame."""
+    return bytes((mode,) + _le16(value) + (duty & BYTE_MAX,))
 
 
 # ---------------------------------------------------------------------------
 # Board -> robot
 # ---------------------------------------------------------------------------
-def encode_status(mode_state, charge_state, flags, hv_v, batt_v, fault, seq):
-    hv = int(hv_v * 10 + 0.5)
-    hv = 0 if hv < 0 else (65535 if hv > 65535 else hv)
-    bt = int(batt_v * 10 + 0.5)
-    bt = 0 if bt < 0 else (255 if bt > 255 else bt)
-    return bytes((mode_state & 0xFF, charge_state & 0xFF, flags & 0xFF,
-                  hv & 0xFF, hv >> 8, bt, fault & 0xFF, seq & 0xFF))
+def encode_status(mode_state, charge_state, flags, HV_voltage, battery_voltage, fault, seq):
+    """The STATUS frame. Voltages are sent in tenths of a volt."""
+    HV_tenths = int(HV_voltage * 10 + 0.5)
+    HV_tenths = min(max(HV_tenths, 0), TWO_BYTES_MAX)
+    battery_tenths = int(battery_voltage * 10 + 0.5)
+    battery_tenths = min(max(battery_tenths, 0), BYTE_MAX)
+    HV_low_byte, HV_high_byte = _le16(HV_tenths)
+    return bytes((mode_state, charge_state, flags, HV_low_byte, HV_high_byte, battery_tenths, fault, seq))
 
 
-def decode_status(d):
-    return {"mode_state": d[0], "charge_state": d[1], "flags": d[2],
-            "hv": _u16(d, 3) / 10.0, "batt": d[5] / 10.0, "fault": d[6], "seq": d[7]}
+def decode_status(data):
+    """STATUS frame back to names, for the bench tools."""
+    return {"mode_state": data[0], "charge_state": data[1], "flags": data[2],
+            "hv": _u16(data, 3) / 10.0, "batt": data[5] / 10.0, "fault": data[6], "seq": data[7]}
 
 
-def encode_event(code, a=0, b=0, c=0, seq=0):
-    return bytes((code & 0xFF,) + _le16(a) + _le16(b) + _le16(c) + (seq & 0xFF,))
+def encode_event(event_code, value_a=0, value_b=0, value_c=0, seq=0):
+    """EVENT frame. What the three values mean depends on the event code."""
+    return bytes((event_code,) + _le16(value_a) + _le16(value_b) + _le16(value_c) + (seq,))
 
 
-def decode_event(d):
-    return {"code": d[0], "a": _u16(d, 1), "b": _u16(d, 3), "c": _u16(d, 5), "seq": d[7]}
+def decode_event(data):
+    """EVENT frame back to names, for the bench tools."""
+    return {"code": data[0], "a": _u16(data, 1), "b": _u16(data, 3), "c": _u16(data, 5), "seq": data[7]}

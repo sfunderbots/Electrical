@@ -7,6 +7,7 @@
 #   [NEW]   chosen for v2              [BENCH] must be (re)measured on the bench
 
 FW_VERSION = "2.0.0-dev"
+FW_VERSION_CODE = 200    # sent in the BOOT event, major * 100 + minor
 
 # ---------------------------------------------------------------------------
 # Pins [SCH]
@@ -33,6 +34,7 @@ KICK_PIO_SM = 0          # PIO0 state machine 0
 # ADC scaling
 # ---------------------------------------------------------------------------
 ADC_VREF = 3.3
+ADC_FULL_SCALE = 65535.0                 # read_u16() at ADC_VREF
 HV_DIVIDER = (13.0 + 990.0) / 13.0       # [SCH] 3x330k over 13k, buffered by MCP6231
 BATT_DIVIDER = (200.0 + 940.0) / 200.0   # [SCH]
 V5_DIVIDER = (30.0 + 51.0) / 51.0        # [SCH per RF] disputed vs old firmware, telemetry only
@@ -85,8 +87,6 @@ KICK_MIN_INTERVAL_MS = 500       # [Henry] "last kick >= 500ms": two pulses clos
                                  #         oversized kick. Starting guess, tune on the field (mode KCK-2)
 KICK_TAIL_LOW_US = 1             # low time appended after a single pulse
 BEAM_ACTIVE_LOW = True           # [RC26] pin level 0 = beam broken = "Breakbeam == ON" (confirm on the bench)
-BEAM_DEBOUNCE_MS = 5             # [BENCH] beam must hold its level this long before it counts (Henry: it may
-                                 #         flicker, and once armed the first "ON" fires the kick). Tune on the bench
 
 # ---------------------------------------------------------------------------
 # Damping
@@ -163,4 +163,6 @@ USB_CONSOLE_ENABLED = True
 USB_CAN_INJECT_ENABLED = True    # "can <id> <bytes>" goes through the CAN decoder
 USB_TELEMETRY_PERIOD_MS = 100    # 0 = off
 USB_LINE_MAX = 120
+USB_CHARS_PER_LOOP = 64          # a long paste must not hold up the main loop
 DRY_FIRE_MAX_V = 5.0             # bench dry fire only allowed with the bank below this
+DRY_FIRE_MARGIN_MS = 20          # a dry fire counts as running this long after its pulse

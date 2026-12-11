@@ -16,7 +16,7 @@ from comms import protocol as P
 
 # ------------------------------------------------------------------------------------------- helpers
 def _pwm_on(s):
-    return s.app.b.kicker.pwm_running
+    return s.app.board.kicker.pwm_running
 
 
 def _set_bank(s, volts):
@@ -65,7 +65,7 @@ def _mode_autokick_enable_charging():
     s = _charging(Sim())
     s.kick(1000)
     s.place_ball(0.0)
-    _step_until(s, lambda: s.app.mode.last_why == "kicked", 1000, "first kick")
+    _step_until(s, lambda: s.mode == "KickWithPWAssigned", 1000, "first kick")
     s.kick(1000)                                  # second kick within 500 ms: waits for the spacing
     return _step_until(s, lambda: s.mode == "AutokickEnableCharging", 300, "AutokickEnableCharging")
 
@@ -224,7 +224,7 @@ EVENTS = {
     "battery blip": _battery_blip,
     "charger dies": _charger_dies,
     "overvoltage": _overvoltage,
-    "usb console": lambda s: [s.usb(c) for c in ("status", "info", "ceil 50", "dry kick 500", "hb", "tlm 0")],
+    "usb console": lambda s: [s.usb(c) for c in ("status", "info", "dry kick 500", "hb", "tlm 0")],
 }
 
 

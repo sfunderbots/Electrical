@@ -21,7 +21,7 @@ def test_hv_reading_tracks_simulated_bank():
     s.charge()
     s.run_until(lambda: s.charge_state == "AssumingCharged", 8000, "charged")
     s.run(10)
-    assert abs(s.app.hv - s.hv) < 1.0, (s.app.hv, s.hv)
+    assert abs(s.app.HV_voltage - s.hv) < 1.0, (s.app.HV_voltage, s.hv)
 
 
 def test_battery_window_and_hysteresis():

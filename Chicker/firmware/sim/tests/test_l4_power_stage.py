@@ -49,12 +49,12 @@ def test_readback_mismatch_goes_safe_and_raises():
     s.w.advance(60 * W.NS_PER_MS)
     pw.apply(True, False, utime.ticks_ms())
     s.w.advance(60 * W.NS_PER_MS)
-    real = pw._chg
+    real = pw._charge_pin
 
     class Stuck:                      # CHARGE pin that never goes high (broken trace / pin)
         def value(self, v=None):
             return 0 if v is None else real.value(v)
-    pw._chg = Stuck()
+    pw._charge_pin = Stuck()
     try:
         pw.apply(True, False, utime.ticks_ms())
     except PowerStageError:

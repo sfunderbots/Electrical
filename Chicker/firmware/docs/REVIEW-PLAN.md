@@ -102,7 +102,7 @@ Plan for the next sessions (board on USB, then the bench): `docs/NEXT-STEPS-2026
   how to read them).
 * Rewrite `bench/bring_up.py` for the reviewed firmware (its 3 rehearsal tests are skipped): needs the decision on
   the bench charge ceiling / `safe_chg` (charge element 9, "Not on the chart").
-* Bench tests: break-beam polarity and debounce (`BEAM_DEBOUNCE_MS`); the break-beam during a damp (DMP-5); LT3750
+* Bench tests: break-beam polarity and flicker; the break-beam during a damp (DMP-5); LT3750
   DONE pulse on a full bank (charge N-2); dump curve (~7 s); damp HV-adjustment duty and how fast a hold drains the
   bank (DMP-3); full-charge time (tighten `CHARGE_TIMEOUT_MS` if always < 3 s); kick spacing tuning; HV ball-hit
   captures (`to-test/hv-current-sensing/README.md`).

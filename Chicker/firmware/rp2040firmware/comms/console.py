@@ -9,7 +9,6 @@
 #   damp <hz> <duty%> [timeout_ms] [init_kick_us]     MODE_DAMP
 #   hb                            one heartbeat (the board needs one at least every 5 s, like the Pi sends)
 #   legacy <mode> <value> <duty>  old 0x2AA frame
-#   ceil ...                      bench charge ceiling: deferred (answers with a message)
 #   tlm <ms>                      telemetry period, 0 = off
 #   status | info | help
 #   dry kick <us> | dry pwm <hz> <duty%> <ms> | dry abort
@@ -30,9 +29,10 @@ def read_char():
         import select
         _poll = select.poll()
         _poll.register(sys.stdin, select.POLLIN)
+    character = None
     if _poll.poll(0):
-        return sys.stdin.read(1)
-    return None
+        character = sys.stdin.read(1)
+    return character
 
 
 def write(line):
@@ -41,71 +41,84 @@ def write(line):
 
 
 class Console:
+    """USB console for bench testing: typed commands go in as CAN frames."""
     def __init__(self, cfg, app):
         self.cfg = cfg
         self.app = app
-        self._buf = []
-        self._hb_seq = 0
+        self._typed_characters = []
+        self._heartbeat_seq = 0
 
     def poll(self):
-        for _ in range(64):
-            ch = read_char()
-            if ch is None:
-                return
-            if ch == "\n" or ch == "\r":
-                line = "".join(self._buf).strip()
-                self._buf = []
+        """Collect typed characters and run each finished line. Never blocks."""
+        chars_read = 0
+        character = read_char()
+        while character is not None:
+            if character == "\n" or character == "\r":
+                line = "".join(self._typed_characters).strip()
+                self._typed_characters = []
                 if line:
                     self.handle(line)
-            elif len(self._buf) < self.cfg.USB_LINE_MAX:
-                self._buf.append(ch)
+            elif len(self._typed_characters) < self.cfg.USB_LINE_MAX:
+                self._typed_characters.append(character)
+            chars_read += 1
+            if chars_read < self.cfg.USB_CHARS_PER_LOOP:
+                character = read_char()
+            else:
+                # the rest waits, so a long paste can't hold up the loop
+                character = None
 
-    def _out(self, msg):
-        write("C " + msg)
+    def _out(self, message):
+        """Reply to the person typing."""
+        write("C " + message)
 
     def handle(self, line):
+        """Run one typed line, a typo must not stop the board."""
         try:
             self._handle(line.split())
         except (ValueError, IndexError) as e:
             self._out("error: %s (%s)" % (line, e))
 
     def _frame(self, can_id, data):
-        self.app.inject_frame(can_id, data, "usb")
+        """Send the typed command through the same path as a real CAN frame."""
+        self.app.inject_frame(can_id, data)
 
-    def _handle(self, a):
-        c = self.cfg
-        cmd = a[0].lower()
-        if cmd == "can":
-            if not c.USB_CAN_INJECT_ENABLED:
-                self._out("can injection disabled in config")
-                return
-            self._frame(int(a[1], 16), bytes([int(x, 16) for x in a[2:]]))
-        elif cmd == "idle":
-            self._frame(c.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
-        elif cmd == "charge":
-            self._frame(c.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
-        elif cmd == "kick":
-            self._frame(c.CAN_ID_KICK, P.encode_kick(int(a[1]), P.TRIGGER_BEAM))
-        elif cmd == "damp":
-            hold = int(a[3]) if len(a) > 3 else 0
-            init = int(a[4]) if len(a) > 4 else 0
-            self._frame(c.CAN_ID_DAMP, P.encode_damp(int(a[1]), float(a[2]), hold, init))
-        elif cmd == "hb":
-            self._hb_seq = (self._hb_seq + 1) & 0xFF
-            self._frame(c.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._hb_seq))
-        elif cmd == "legacy":
-            self._frame(c.CAN_ID_LEGACY, P.encode_legacy(int(a[1]), int(a[2]), int(a[3])))
-        elif cmd == "ceil":
-            self.app.set_ceiling(None)
-        elif cmd == "tlm":
-            self.app.tlm_period_ms = int(a[1])
-        elif cmd == "status":
+    def _handle(self, words):
+        """switch (command word): what each typed command does."""
+        cfg = self.cfg
+        command_word = words[0].lower()
+        if command_word == "can" and not cfg.USB_CAN_INJECT_ENABLED:
+            self._out("can injection disabled in config")
+        elif command_word == "can":
+            can_id = int(words[1], 16)
+            data = bytes([int(word, 16) for word in words[2:]])
+            self._frame(can_id, data)
+        elif command_word == "idle":
+            self._frame(cfg.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
+        elif command_word == "charge":
+            self._frame(cfg.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
+        elif command_word == "kick":
+            self._frame(cfg.CAN_ID_KICK, P.encode_kick(int(words[1]), P.TRIGGER_BEAM))
+        elif command_word == "damp":
+            damp_timeout_ms = int(words[3]) if len(words) > 3 else 0
+            initial_kick_us = int(words[4]) if len(words) > 4 else 0
+            damp_freq = int(words[1])
+            damp_duty_percent = float(words[2])
+            data = P.encode_damp(damp_freq, damp_duty_percent, damp_timeout_ms, initial_kick_us)
+            self._frame(cfg.CAN_ID_DAMP, data)
+        elif command_word == "hb":
+            self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
+            self._frame(cfg.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
+        elif command_word == "legacy":
+            self._frame(cfg.CAN_ID_LEGACY, P.encode_legacy(int(words[1]), int(words[2]), int(words[3])))
+        elif command_word == "tlm":
+            self.app.telemetry_period_ms = int(words[1])
+        elif command_word == "status":
             self.app.print_telemetry()
-        elif cmd == "info":
+        elif command_word == "info":
             self.app.print_info()
-        elif cmd == "dry":
-            self.app.dry_fire(a[1], [x for x in a[2:]])
-        elif cmd == "help":
-            self._out("can idle charge kick damp hb legacy ceil tlm status info dry help")
+        elif command_word == "dry":
+            self.app.dry_fire(words[1], words[2:])
+        elif command_word == "help":
+            self._out("can idle charge kick damp hb legacy tlm status info dry help")
         else:
-            self._out("unknown command: " + cmd)
+            self._out("unknown command: " + command_word)

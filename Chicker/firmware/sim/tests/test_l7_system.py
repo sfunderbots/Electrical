@@ -78,11 +78,9 @@ def test_usb_console_drives_the_same_decoder():
     assert s.app.mode.mode == P.MODE_IDLE and s.app.mode.chg_stop_mode_ctrl == 1
     s.usb("bogus words")
     s.usb("kick notanumber")
-    s.usb("ceil 100")
     s.run(50)
     assert any("unknown command" in l for l in s.usb_lines("C"))
     assert any("error" in l for l in s.usb_lines("C"))
-    assert any("deferred" in l for l in s.usb_lines("L"))
     s.assert_safe()
 
 
@@ -126,13 +124,13 @@ def test_exception_in_main_loop_lands_safe_via_main_py():
     s = Sim(boot=False)                                  # world first: main.py drives pins at import
     import main
     from state_machines import charge_sm
-    real = charge_sm.ChargeSM.step
+    real = charge_sm.ChargeSM.update_state
 
     def boom(self, now_ms, *a):
-        if self.state == charge_sm.CHARGE_STARTED and self.in_state_ms(now_ms) > 300:
+        if self.state == charge_sm.CHARGE_STARTED and self.time_since_state_start(now_ms) > 300:
             raise RuntimeError("injected fault mid-charge")
         return real(self, now_ms, *a)
-    charge_sm.ChargeSM.step = boom
+    charge_sm.ChargeSM.update_state = boom
     try:
         import utime
 
@@ -154,7 +152,7 @@ def test_exception_in_main_loop_lands_safe_via_main_py():
               "catching it and leaving the board safe", flush=True)
         main.run(s.cfg)
     finally:
-        charge_sm.ChargeSM.step = real
+        charge_sm.ChargeSM.update_state = real
         utime.ticks_ms = orig_ticks
     assert s.w.level(W.PIN_CHARGE) == 0 and s.w.level(W.PIN_NDIS) == 0 and s.w.level(W.PIN_KICK) == 0
     assert any(n == W.PIN_CHARGE and lv for _, n, lv in s.w.pin_events)     # it was charging when it broke

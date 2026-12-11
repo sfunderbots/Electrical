@@ -21,12 +21,13 @@ from app import App
 
 
 def run(cfg=config):
+    """Boot the board and loop forever. Any exception ends with every output safe."""
     board = None
     try:
         board = Board(cfg)
         app = App(board, cfg)
         while True:
-            app.step()
+            app.run_one_loop()
     except BaseException as e:      # noqa - includes KeyboardInterrupt on purpose
         try:
             if board is not None:

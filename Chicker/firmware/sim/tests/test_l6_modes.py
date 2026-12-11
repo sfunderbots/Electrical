@@ -8,6 +8,9 @@ from sim.harness import Sim
 from sim import world as W
 from comms import protocol as P
 
+# The damp loop on the chart: Wait -> HV Adjustment -> Set Duty -> Wait
+DAMP_LOOP = ("DampWait", "HVAdjustment", "SetDuty")
+
 
 def _charged(**kw):
     """Board ready, MODE_CHG sent, bank full."""
@@ -23,7 +26,7 @@ def _kicks(s, min_us=50):
 
 
 def _pwm_on(s):
-    return s.app.b.kicker.pwm_running
+    return s.app.board.kicker.pwm_running
 
 
 def _set_bank(s, volts):
@@ -151,8 +154,8 @@ def test_repeated_autokick_renews_the_arm_without_re_arming():
         s.kick(1200)
         s.run(200)
         assert s.mode == "WaitForKick" and s.app.mode.armed
-    whys = [w for _, m, _, _, w in s.transitions[n0:] if m == "ModeSM"]
-    assert whys and set(whys) == {"cmd_autokick_renew"}, set(whys)
+    states = [to for _, m, _, to in s.transitions[n0:] if m == "ModeSM"]
+    assert states and set(states) == {"RenewKick", "WaitForKick"}, set(states)
     assert P.EV_ARM_EXPIRED not in s.event_codes()
     s.place_ball(0.0)
     s.run(100)
@@ -175,10 +178,10 @@ def test_autokick_renew_during_charge_hold_does_not_touch_charging():
     s.run(200)
     assert len(_kicks(s)) == 1
     after = s.transitions[n0:]
-    whys = [w for _, m, _, _, w in after]
-    assert "cmd_autokick_renew" in whys
-    before_kick = after[:whys.index("kicked")]
-    assert not [w for _, m, _, _, w in before_kick if m == "ChargeSM"], before_kick   # charging never touched
+    states = [to for _, _, _, to in after]
+    assert "RenewKick" in states
+    before_kick = after[:states.index("KickWithPWAssigned")]
+    assert not [to for _, m, _, to in before_kick if m == "ChargeSM"], before_kick   # charging never touched
     s.assert_safe()
 
 
@@ -292,7 +295,7 @@ def test_kick_during_a_damp_holds_until_the_ball_then_kicks():
     s.run(50)
     s.kick(1500)
     s.run(150)
-    assert _pwm_on(s) and s.mode == "DampWait" and s.app.mode.armed
+    assert _pwm_on(s) and s.mode in DAMP_LOOP and s.app.mode.armed
     assert s.app.mode.mode == P.MODE_DAMP                 # "set mode back to MODE_DAMP"
     _set_bank(s, 190.0)                                   # bank still above 100 V when the ball arrives
     s.place_ball(0.0)
@@ -321,7 +324,7 @@ def test_kick_armed_during_a_damp_does_not_time_out():
     s.run_until(lambda: _pwm_on(s), 500, "damping")
     s.kick(1500)
     s.run(s.cfg.KICK_ARM_TIMEOUT_MS + 300)
-    assert s.app.mode.armed and _pwm_on(s) and s.mode == "DampWait"
+    assert s.app.mode.armed and _pwm_on(s) and s.mode in DAMP_LOOP
     assert P.EV_ARM_EXPIRED not in s.event_codes()
     s.assert_safe()
 
@@ -351,9 +354,9 @@ def test_low_bank_during_a_damp_stops_pwm_recharges_then_kicks():
     s.run(30)
     assert s.mode == "DampStopPWM" and not _pwm_on(s)
     s.run_until(lambda: _kicks(s, 1400), 3000, "kick after recharge")
-    whys = [w for _, m, _, _, w in s.transitions if m == "ModeSM"]
-    i = whys.index("damp_kick_bank_low")
-    assert whys[i:i + 4] == ["damp_kick_bank_low", "recharge_for_kick", "kick_assigned", "kicked"]
+    states = [to for _, m, _, to in s.transitions if m == "ModeSM"]
+    i = states.index("DampStopPWM")
+    assert states[i:i + 5] == ["DampStopPWM", "RechargeForKick", "WaitForKick", "ChargeHold", "KickWithPWAssigned"]
     s.assert_safe()
 
 

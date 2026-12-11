@@ -39,7 +39,7 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
    catch: syntax MicroPython doesn't support, `micropython.const`, integer / clock-wrap behaviour, memory.
 5. **Self-tests on real hardware** (Henry: all pins can be set, all tests can run): the kicker PIO self-test, the
    MCP2515 CAN loopback, pin read-back of CHARGE / ~DISCHARGE / KICK at their boot levels.
-6. **Real timing.** Main-loop pass time, worst case and jitter; must stay well under the 5 ms break-beam debounce and
+6. **Real timing.** Main-loop pass time, worst case and jitter; must stay well under 
    the 25 ms PWM segments. RAM use over a few minutes (no leak).
 7. **The state machines on the chip, with fake inputs** (agreed with Henry: test the functionality on real hardware
    rather than in the simulator). Two levels:
@@ -88,7 +88,7 @@ before each. Claude prepares the script, rehearses it on the simulator, and read
 * Stages (from the earlier plan, to update): identify → sensors → dry fire (bank empty) → first charge at a low
   voltage + dump time → voltage ladder with test kicks → damp → full voltage. Automatic abort on anything unexpected;
   the bank is always dumped at the end.
-* Bench measurements on the list (`REVIEW-PLAN.md`): break-beam polarity and debounce; the break-beam during a damp
+* Bench measurements on the list (`REVIEW-PLAN.md`): break-beam polarity and flicker; the break-beam during a damp
   (DMP-5); DONE pulse on a full bank (charge N-2); dump curve (~7 s); damp HV-adjustment duty and how fast a hold
   drains the bank (DMP-3); full-charge time (tighten `CHARGE_TIMEOUT_MS` if always < 3 s); kick spacing tuning.
 * **HV ball-hit captures** (`to-test/hv-current-sensing/README.md`): noise floor → charged → hold without ball → hold

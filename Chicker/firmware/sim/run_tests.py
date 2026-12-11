@@ -5,7 +5,7 @@
     python -m sim.run_tests --fast          # skip tests marked slow
 
 Files run in level order (low level first). Ends with a transition-coverage report for both
-state machines: every row of their TRANSITIONS tables should be exercised by some test.
+state machines: every arrow in sim/chart_arrows.py should be exercised by some test.
 """
 
 import importlib
@@ -55,21 +55,22 @@ def discover(filters):
 
 def coverage_report():
     from sim.harness import ALL_COVERAGE
+    from sim import chart_arrows
     from state_machines import charge_sm
-    from state_machines import mode_sm
+    from state_machines.mode_sm import mode_states
     lines, missing = [], 0
-    for name, mod in (("ChargeSM", charge_sm), ("ModeSM", mode_sm)):
-        rows = mod.TRANSITIONS
+    for name, mod in (("ChargeSM", charge_sm), ("ModeSM", mode_states)):
+        rows = chart_arrows.ARROWS[name]
         hit = 0
-        for frm, to, why, desc in rows:
-            covered = any(k[0] == name and k[2] == to and k[3] == why and (frm == -1 or k[1] == frm)
+        for frm, to, label in rows:
+            covered = any(k[0] == name and k[2] == to and (frm == -1 or k[1] == frm)
                           for k in ALL_COVERAGE)
             if covered:
                 hit += 1
             else:
                 missing += 1
                 fn = "ANY" if frm == -1 else mod.NAMES[frm]
-                lines.append("    not covered: %s %s -> %s (%s)" % (name, fn, mod.NAMES[to], why))
+                lines.append("    not covered: %s %s -> %s (%s)" % (name, fn, mod.NAMES[to], label))
         lines.insert(0, "  %s: %d / %d transitions exercised" % (name, hit, len(rows)))
     return lines, missing
 

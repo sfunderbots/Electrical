@@ -53,8 +53,11 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 | `main.py` | drives the power pins safe before anything else, runs the loop, lands safe on any exception |
 | `config.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
 | `state_machines/charge_sm.py` | the charge state machine (Henry's charge chart) |
-| `state_machines/mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
-| `state_machines/sm_base.py` | shared parts both machines use: `_go` and the TRANSITIONS check (each machine is a switch (state) per chart state) |
+| `state_machines/mode_sm/mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
+| `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
+| `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic: which state comes next, nothing else |
+| `state_machines/mode_sm/mode_output_logic.py` | its output logic: what each state does, nothing else |
+| `state_machines/sm_base.py` | shared parts both machines use: `_change_state` and the time since the state started (each machine is a switch (state) per chart state) |
 | `app.py` | one loop pass: sensors, CAN, break-beam, mode machine, kicker, charge machine, power pins, STATUS |
 | `hardware/power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
 | `hardware/kicker.py` | the PIO program that owns the KICK pin from boot to shutdown |
@@ -74,6 +77,13 @@ two flags, and the charge machine tells the mode machine about a fault through e
 
 No combination of the two mode flags can ask for charging while dumping. Only the charge machine decides the pins,
 and the power stage below it enforces the dead time on its own.
+
+**One state per chart box (2026-12-11).** The mode machine went from 12 to 29 states: each action box on the chart is
+now done by a state, and the state alone decides the outputs. The list is in `docs/MODE-STATE-MACHINE-REVIEW.md`, "States in the
+code". In STATUS, `mode_state` 0-11 mean the same as before, 12-28 are new.
+The charge machine got one state per fault (overvoltage, UVLO / thermal, too slow, `safe_chg` test done), each goes
+straight to Disabled. `charge_state` 0-13 mean the same as before, 14-17 are new. The FAULT event no longer says which
+state the fault came from (`c` is 0), the fault code already does.
 
 ## Behaviour changes
 
@@ -138,7 +148,7 @@ and the power stage below it enforces the dead time on its own.
 
 ### Break-beam
 
-* The pin interrupt only records each change; the main loop decides (5 ms debounce, to tune: a flicker must not fire an armed kick). "ON" = ball present; which pin
+* The pin interrupt assigns an armed kick itself, as at RoboCup (no debounce, so a flicker can fire an armed kick: check on the bench). "ON" = ball present; which pin
   level that is lives in `config.py` (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
 
 ## CAN protocol (what the Pi side must know)
@@ -190,7 +200,7 @@ LT3750, the bank, the dump resistors and the battery. Commands go in as real CAN
 on every pin change (never charging while dumping, the 50 ms dead time both ways, never kicking while charging,
 pulse length, no kick while idle / Locked, ...).
 
-* **90 tests pass.** Every arrow of both charts is exercised (23/23 mode, 20/20 charge).
+* **90 tests pass.** Every arrow of both charts is exercised (41/41 mode, 24/24 charge).
 * Tests are grouped by level: protocol and sensors, kicker maths, PIO waveforms, power stage, charge (one test per
   charge review element), modes (one test per mode review element), **every event in every state** (12 mode states ×
   14 events and 11 charge states × 14 events: no exception, no safety violation, the board still answers), system

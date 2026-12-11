@@ -23,7 +23,7 @@ Signals shared with the charge machine: see `COUPLED-STATE-MACHINE-REVIEW.md`.
 | 10 | Arm Kick — `HV >= 180V && kick assigned` → Disable Charging | **Changed: `HV >= 100V && kick assigned`** (`KICK_MIN_HV = 100`, config). Arm Kick sets `armed = 1` and stores the kick PW; `kick assigned` comes from the break-beam mini machine. | See note KCK-1. |
 | 11 | Disable Charging — `done == 0` → Kick with PW Assigned | **Changed name only: "Disable Charging" → "Hold Charge"** (`chg_hold_mode_ctrl = 1`: stop charging, keep the caps charged). The kick is **queued until `done == 0`** (the LT3750 has stopped), as drawn. No timeout on the wait. | A 20 ms cap on the wait was suggested and not adopted (Henry: DONE will go low once CHARGE is low). A DONE line stuck high would already have tripped "Too slow to charge" at the 4500 ms check during the charge cycle before the kick (→ Disabled → Locked, Pi told). |
 | 12 | Kick with PW Assigned → GUARD (PW >= 100 us, PW <= 5000 us) → de-arm kick / stop PWM → Enable Charging → Wait for Message | **Changed (Henry's updated chart): the GUARD moves before the kick.** Hold Charge → GUARD → Kick with PW Assigned. GUARD rows: `done == 0`, PW >= 100 us, PW <= 5000 us. The board waits in Hold Charge until all pass. The kick spacing is **not** in this GUARD (the kick must fire while the ball is in the beam): see note KCK-2. After the kick, as drawn: de-arm kick / stop PWM → Enable Charging (clears both flags, recharges) → Wait for Message. | Before, the PW was checked after the kick had fired. "Last kick" includes the damp's Initial Kick. The PW rows repeat element 7's range check as a last check before the PIO fires. **One kick per AUTOKICK command** (Henry): after the kick the board leaves the mode and waits for the next command; it does not stay armed. |
-| 13 | Breakbeam Mini State Machine: Interrupt Received — `Breakbeam == 1` → LED on — `armed == 1 && mode == MODE_AUTOKICK` → Assign Kick → Interrupt Idle; LED on — `armed == 0` → LED on; Interrupt Received — `Breakbeam == 0` → LED off | **As drawn, with:** <br>• Written as `Breakbeam == ON` (ball present) / `OFF` in the chart and code; the pin level for ON is a config constant, confirmed on the bench <br>• Beam must be steady for `BEAM_DEBOUNCE_MS` (5 ms, tune on the bench) before it counts <br>• LED on is a real state the main loop keeps checking (the `armed == 0` loop): a ball already in the beam when the kick is armed still gets kicked <br>• Condition widened for a kick during a damp: `armed == 1 && (mode == MODE_AUTOKICK \|\| mode == MODE_DAMP)` (element 18). The `MODE_DAMP` row is needed: a renew sets `mode` back to `MODE_DAMP` with the kick still armed | • Polarity: a break-beam receiver often reads **low** when blocked, so ON ≠ 1 necessarily. Bench check. <br>• Implementation (Henry: probably OK): the interrupt fires on both edges and only records the level and time; the main loop does the state changes (MicroPython interrupt handlers must stay tiny). debounce against flicker (`BEAM_DEBOUNCE_MS`, 5 ms). Break-beam level reported in STATUS. <br>• Ball leaving before the kick fires: note KCK-2. |
+| 13 | Breakbeam Mini State Machine: Interrupt Received — `Breakbeam == 1` → LED on — `armed == 1 && mode == MODE_AUTOKICK` → Assign Kick → Interrupt Idle; LED on — `armed == 0` → LED on; Interrupt Received — `Breakbeam == 0` → LED off | **As drawn, with:** <br>• Written as `Breakbeam == ON` (ball present) / `OFF` in the chart and code; the pin level for ON is a config constant, confirmed on the bench <br>• No debounce: a break counts straight away, as at RoboCup (changed 2026-12-11) <br>• LED on is a real state the main loop keeps checking (the `armed == 0` loop): a ball already in the beam when the kick is armed still gets kicked <br>• Condition widened for a kick during a damp: `armed == 1 && (mode == MODE_AUTOKICK \|\| mode == MODE_DAMP)` (element 18). The `MODE_DAMP` row is needed: a renew sets `mode` back to `MODE_DAMP` with the kick still armed | • Polarity: a break-beam receiver often reads **low** when blocked, so ON ≠ 1 necessarily. Bench check. <br>• Implementation (Henry: probably OK): the interrupt fires on both edges and assigns the kick if armed; the main loop fires it (MicroPython interrupt handlers must stay tiny). Break-beam level reported in STATUS. <br>• Ball leaving before the kick fires: note KCK-2. |
 | 14 | Command Received — `mode == MODE_DAMP` → Enable Charging — `HV >= 180` → Disable Charging | **Changed:** <br>• "Disable Charging" → **"Hold Charge"** (`chg_hold_mode_ctrl = 1`) <br>• Arrow gets `time since last kick >= KICK_MIN_INTERVAL_MS` next to `HV >= 180` (`DAMP_START_V = 180`, kept) | • The Initial Kick is a kick: without the spacing, a damp right after a kick would combine the two pulses. Same fix as AUTOKICK (gate the start, not the fire, KCK-2). Easy to remove later. <br>• Stuck-low HV → never damps: accepted risk, stuck-readings open topic (charge review). |
 | 15 | Disable Charging — `done == 0` → Initial Kick — wait for (y) time → Start Damping PWM | **As drawn** ("Disable Charging" is now "Hold Charge", element 14). Initial Kick waits for `done == 0` like element 11. **(y) = 4 ms** (Henry's updated chart; `DAMP_SETTLE_US = 4000`). Initial Kick PW = 800 µs (`DAMP_INITIAL_KICK_US`). Both are the RoboCup 2026 values. | • Values and their history: note DMP-2. Tuned by hand; no physical model yet. <br>• Initial Kick counts as the last kick for `KICK_MIN_INTERVAL_MS`. <br>• Initial Kick → PWM switch runs on the same PIO, the pin never changes function (the old PWM ↔ PIO glitch). |
 | 16 | Start Damping PWM → Wait — time since last HV adjustment >= (x) → HV Adjustment → Set Duty → Wait; Wait — time since pwm start >= timeout → de-arm kick / stop PWM → Enable Charging → Wait for Message | **Changed:** <br>• Exit: `time since last DAMP >= timeout \|\| time since Initial Kick >= DAMP_MAX_TOTAL_MS` (renew + max hold) <br>• (x) = 25 ms (`DAMP_ADJUST_PERIOD_MS`) <br>• No HV floor exit <br>• Hold stays on through the loop <br>**Added:** elements 17, 18, 19, 20 | • HV Adjustment = RoboCup formula, rounding kept; validate on the bench (DMP-3). <br>• Details for 16–20: DMP-4. |
@@ -74,6 +74,43 @@ may do depends on the state:
 ```
 
 The de-arm is part of each branch, not done before Command Received, so the two RENEW branches (12, 14) can skip it.
+
+### States in the code (changed 2026-12-11)
+
+Each box on the chart is now done by a state (a few share one, see below), so the state alone decides the outputs (as in APSC 160 lab 8). Before, the
+code did these boxes on the arrows. Most of these states do their job once, then move on in the next loop pass.
+
+| State | Box on the chart | Comes from | Goes to |
+|---|---|---|---|
+| Heartbeat Lost | Disable Charging, discharge → De-arm kick and stop PWM | ANY STATE, heartbeat stops | Start BKBM interrupt |
+| Set Idle Mode | Set Idle Mode | MODE_IDLE, or the first heartbeat | Wait for Message |
+| Set Charge Mode | de-arm kick / stop PWM | MODE_CHG | Enable Charging |
+| Enable Charging | Enable Charging | Set Charge Mode, or a kick or damp that ended | Wait for Message |
+| Set Autokick Mode | message handling (element 7) | MODE_AUTOKICK, kick not armed | AUTOKICK Enable Charging |
+| Arm Kick | Arm Kick | AUTOKICK Enable Charging | wait for kick |
+| Renew Kick | Renew kick timeout with new PW | MODE_AUTOKICK while a kick is armed | wait for kick |
+| Kick Timed Out | De-arm kick | wait for kick, no ball in 2 s | Wait for Message |
+| Kick with PW Assigned | Kick with PW Assigned | Charge Hold, or damp Wait | Enable Charging |
+| Set Damp Mode | message handling (element 7) | MODE_DAMP, PWM not running | DAMP Enable Charging |
+| Start Damping PWM | Start Damping PWM | Initial Kick | damp Wait |
+| HV Adjustment | HV Adjustment | damp Wait, every 25 ms | Set Duty |
+| Set Duty | Set Duty | HV Adjustment | damp Wait |
+| Renew Damp | Renew Damp start variable | MODE_DAMP while the PWM is running | damp Wait |
+| Arm Kick in Damp | Arm Kick (damp part) | MODE_AUTOKICK while the PWM is running | damp Wait |
+| Damp Done | de-arm kick / stop PWM | damp Wait, timeout or max hold | Enable Charging |
+| Recharge for Kick | Enable Charging (after Stop PWM) | Stop PWM, bank too low to kick | wait for kick |
+
+Boxes that share a state:
+
+| Boxes on the chart | State in the code |
+|---|---|
+| Disable Charging, discharge → De-arm kick and stop PWM | Heartbeat Lost |
+| de-arm kick / stop PWM → Set Idle Mode | Set Idle Mode |
+| Kick with PW Assigned → de-arm kick / stop PWM | Kick with PW Assigned |
+| Arm Kick → set mode back to MODE_DAMP | Arm Kick in Damp (the mode never left DAMP) |
+| Second Charge Hold, for a low-bank kick during a damp | wait for kick → Charge Hold, the same states as AUTOKICK |
+
+**To add to the chart:** Set Charge Mode, Set Autokick Mode, Set Damp Mode as their own boxes.
 
 ### Definitions used above
 

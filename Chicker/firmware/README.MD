@@ -16,8 +16,11 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 | `config.py` | every constant (pins, timings, thresholds, limits) - nothing else |
 | `app.py` | wires everything together once per loop: sensors -> commands -> mode -> kicker -> charge -> power pins -> report |
 | `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/CHARGE-STATE-MACHINE-REVIEW.md`) |
-| `state_machines/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
-| `state_machines/sm_base.py` | shared state-machine parts (`_go`, the TRANSITIONS check); each machine is a switch (state) per chart state |
+| `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
+| `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
+| `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic |
+| `state_machines/mode_sm/mode_output_logic.py` | its output logic |
+| `state_machines/sm_base.py` | shared state-machine parts (`_change_state`, the time since the state started); each machine is a switch (state) per chart state |
 | `hardware/board.py` | pins, ADCs, PIO, MCP2515 setup and self-tests |
 | `hardware/power_stage.py` | the only code that writes CHARGE and ~DISCHARGE (50 ms dead time both ways, readback) |
 | `hardware/kicker.py` | the RP2040 PIO program (`@rp2.asm_pio`) that owns the KICK pin, plus its pure maths |

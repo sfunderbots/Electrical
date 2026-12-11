@@ -61,8 +61,8 @@ class Sim:
         import app as A
         self.board = B.Board(self.cfg)
         self.app = A.App(self.board, self.cfg)
-        self.app.charge.on_transition = self._on_transition
-        self.app.mode.on_transition = self._on_transition
+        self._record_arrows(self.app.charge)
+        self._record_arrows(self.app.mode)
         self._t_mode = self.w.now
         self.w.mode_probe = self._mode_probe
         return self
@@ -80,14 +80,26 @@ class Sim:
             return ("Idle", self._t_mode)
         return (app.mode.state_name(), self._t_mode)
 
-    def _on_transition(self, sm, frm, to, why):
+    def _record_arrows(self, sm):
+        """Wrap _change_state, so every move is checked against the chart and the board needs no test hook."""
+        change_state = sm._change_state
+
+        def recorded_change_state(next_state, now_ms):
+            from_state = sm.state
+            change_state(next_state, now_ms)
+            self._on_transition(sm, from_state, next_state)
+        sm._change_state = recorded_change_state
+
+    def _on_transition(self, sm, frm, to):
+        from sim import chart_arrows
         name = type(sm).__name__
+        chart_arrows.check(name, sm.names, frm, to)
         if name == "ModeSM":
             self._t_mode = self.w.now
-        key = (name, frm, to, why)
+        key = (name, frm, to)
         self.coverage[key] = self.coverage.get(key, 0) + 1
         ALL_COVERAGE[key] = ALL_COVERAGE.get(key, 0) + 1
-        self.transitions.append((self.w.now / 1e6, name, sm.names[frm], sm.names[to], why))
+        self.transitions.append((self.w.now / 1e6, name, sm.names[frm], sm.names[to]))
 
     def step(self):
         """One main-loop pass. Exceptions take the main.py path: outputs safe, loop stops."""
@@ -99,7 +111,7 @@ class Sim:
             self._t_hb = self.w.now
             self.heartbeat()
         try:
-            self.app.step()
+            self.app.run_one_loop()
         except Exception as e:     # noqa - mirror main.run()
             self.crashed = e
             self.board.safe_shutdown(self.cfg.CHG_DISCHARGE_DEADTIME_MS)
