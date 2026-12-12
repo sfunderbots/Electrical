@@ -1,4 +1,4 @@
-# Mode machine split: Supervisor, Mode (boss), Kick, Damp
+# Mode machine split: Supervisor, Mode, Kick, Damp
 
 Status 2026-12-12: **design agreed with Henry. Not drawn, not built.** Charts come first (one page per machine in
 the mode `.drawio`), then the code, reviewed element by element as before. **Draw from `../chart-checklists/`**: every
@@ -13,27 +13,37 @@ machine and its own chart page, so each chart fits on a page and every state set
 ## What goes where
 
 ```
-Supervisor        board + CAN link
-  │  ready ─────────────────────────────────────────────▶ Charge machine
-  └─ ready, commands ─▶ Mode (boss)                     ▲
-                          ├─ kick_enable, kick_request_id ─▶ Kick machine ─ chg_hold_kick_ctrl ─┤
-                          ├─ damp_enable, damp_request_id ─▶ Damp machine ─ chg_hold_damp_ctrl ─┤
-                          └─ chg_stop_mode_ctrl ────────────────────────────────────────────────┘
+[ ] = state machine   text on an arrow = the signal
+
+[Supervisor]      board + CAN link
+     │
+     │  ready, abort_kicker, commands
+     ▼
+  [Mode] ◀──────────────────────────────────────────────────────────────────────────────────────┐
+     │                                                                                          │
+     ├── chg_stop_mode_ctrl, chg_hold_mode_ctrl ─────────────────▶ [Charge]                     │
+     │                                                                                          │
+     ├── kick_enable, kick_request_id, abort_kicker_mode_ctrl ───▶ [Kick] ── kick_wants_hold ───┤
+     │                                                                                          │
+     └── damp_enable, damp_request_id, abort_kicker_mode_ctrl ───▶ [Damp] ── damp_wants_hold ───┘
 ```
 
-Commands go down: supervisor → boss → kick / damp machine. Messages for the Pi go up through the supervisor.
+Commands go down one chain: supervisor → mode → charge / kick / damp. **Only the mode machine talks to Charge, Kick
+and Damp** (decided 2026-12-12): the supervisor's `ready` and `abort_kicker` go to the mode machine only, which
+passes them down in the same loop pass. Kick and Damp ask the mode machine to hold the charger. Messages for the Pi
+go up through the supervisor.
 
 | Machine | Owns | Does not own |
 |---|---|---|
-| **Supervisor** (new) | Safety: battery, heartbeat, shell, Locked → `ready`. The CAN link: every frame in, every message out. Break-beam and shell readings. | Modes, kicks, damps |
-| **Mode (boss)** | Which mode the Pi asked for. Which of Kick / Damp is switched on. Whether the Pi wants charging (`chg_stop_mode_ctrl`). | Safety, CAN, the steps of a kick or damp |
-| **Kick** | Every step of an AUTOKICK, its charge hold, its renews | Choosing the mode |
-| **Damp** | Every step of a damp, the kick during a damp, its charge hold, its renews | Choosing the mode |
+| **Supervisor** (new) | Safety: battery, heartbeat, shell, Locked → `ready`, `abort_kicker` (to the mode machine). The CAN link: every frame in, every message out. Break-beam and shell readings. | Modes, kicks, damps, the charger |
+| **Mode** | Which mode the Pi asked for. Which of Kick / Damp is switched on. Whether charging is wanted (`chg_stop_mode_ctrl`). The charge hold (`chg_hold_mode_ctrl`), when Kick or Damp asks. Passing the supervisor's safety stop down (Not Ready, Abort Kicker). | Deciding what is safe, CAN, the steps of a kick or damp |
+| **Kick** | Every step of an AUTOKICK, when it needs a hold (`kick_wants_hold`), its renews | Choosing the mode, the charger |
+| **Damp** | Every step of a damp, the kick during a damp, when it needs a hold (`damp_wants_hold`), its renews | Choosing the mode, the charger |
 | **Charge** | The charger and the dump, as now | — |
 
 Every machine sets **every one of its outputs in every state**, and writes only its own outputs.
 
-**Run order:** every loop pass runs supervisor → boss → kick → damp → charge. A stop going down reaches every machine
+**Run order:** every loop pass runs supervisor → mode → kick → damp → charge. A stop going down reaches every machine
 in the same pass, so a battery-loss abort is as fast as now.
 
 ## Supervisor
@@ -54,18 +64,18 @@ CAN frame arrives (up to 8 per loop pass)
                    CMD_HEARTBEAT          → nothing more (counts missed sequence numbers)
                    CMD_SHELL_CHECK        → set "shell checked?"
                    CMD_MODE / KICK / DAMP → not Ready → reject (NOT_READY, or FAULTED when Locked)
-                                            Ready     → hand to the boss (one per loop pass, in order)
+                                            Ready     → hand to the mode machine (one per loop pass, in order)
 ```
 
 | Frame | Goes to |
 |---|---|
-| `CMD_MODE` (MODE_IDLE, MODE_CHG) | Boss: the arrow into Idle Mode / Charge Mode |
-| `CMD_KICK` (AUTOKICK + PW) | Boss: the arrow into Autokick Mode, or Pass Kick Request |
-| `CMD_DAMP` (DAMP + settings) | Boss: the arrow into Damp Mode, or Pass Damp Request |
+| `CMD_MODE` (MODE_IDLE, MODE_CHG) | Mode: the arrow into Idle Mode / Charge Mode |
+| `CMD_KICK` (AUTOKICK + PW) | Mode: the arrow into Autokick Mode, or Pass Kick Request |
+| `CMD_DAMP` (DAMP + settings) | Mode: the arrow into Damp Mode, or Pass Damp Request |
 | `CMD_HEARTBEAT` | Supervisor: restarts the heartbeat timer |
 | `CMD_SHELL_CHECK` | Supervisor: shell checked or not. Accepted in every state, so the Pi can always leave Shell Off |
 
-A command rejected while not Ready is not saved. When the board is Ready again the boss starts in Idle Mode and the Pi
+A command rejected while not Ready is not saved. When the board is Ready again the mode machine starts in Idle Mode and the Pi
 sends its mode again.
 
 ### Heartbeat
@@ -91,8 +101,9 @@ If the bus dies, a cable comes loose or the Pi crashes, no frames arrive, and af
 ### Break-beam
 
 The supervisor reads the beam (the interrupt, `beam_on`, the LED): it is board status, like the shell. **Assign Kick
-stays with the kick and damp machines**: the interrupt hands `beam_on` to both, and only the armed one sets `kick
-assigned`. The kick is assigned inside the interrupt, as now.
+stays with the kick and damp machines**: the same beam interrupt runs it on both, and only the armed one sets `kick
+assigned`. The kick is assigned inside the interrupt, as now. The beam is hardware that Kick and Damp read directly,
+so the supervisor still sends them nothing.
 
 ### Messages to the Pi
 
@@ -104,23 +115,26 @@ every 50 ms (`STATUS_PERIOD_MS`). Each machine decides its own messages:
 | Supervisor | break-beam: STATUS `FL_BEAM` |
 | Supervisor | shell: STATUS `FL_SHELL`; `EV_SHELL` on every change, on SHELL_CHECK, and when the heartbeat returns |
 | Supervisor | heartbeat: `EV_COMMS_LOST`; STATUS `FL_HEARTBEAT_OK` |
-| Boss | which mode: the STATUS state byte |
+| Mode | which mode: the STATUS state byte |
 | Kick | `EV_KICK_FIRED`, `EV_ARM_EXPIRED`; STATUS `FL_ARMED` |
 | Damp | `EV_DAMP_DONE` |
 | Charge | `EV_FAULT`; STATUS `FL_CHARGING`, `FL_DISCHARGING`, the fault byte |
 
-## Mode (boss)
+## Mode
 
-No Command Received box and no Wait for Message box. Each mode the Pi can send is a state, the boss stays in it until
+No Command Received box and no Wait for Message box. Each mode the Pi can send is a state, the mode machine stays in it until
 the Pi sends a different one, and the commands are the arrows:
 
 ```
                 ┌─ MODE_IDLE ──────────────────▶ Idle Mode
 any mode state ─┼─ MODE_CHG ───────────────────▶ Charge Mode
 (ANY STATE box) ├─ MODE_AUTOKICK, !pwm_running ─▶ Pass Kick Request ──▶ Autokick Mode
-                ├─ MODE_AUTOKICK, pwm_running ──▶ Pass Kick to Damp ──▶ Damp Mode
-                └─ MODE_DAMP ──────────────────▶ Pass Damp Request ──▶ Damp Mode
+                ├─ MODE_AUTOKICK, pwm_running ──▶ Pass Kick to Damp ──▶ Damp Mode / Damp Hold
+                └─ MODE_DAMP ──────────────────▶ Pass Damp Request ──▶ Damp Mode / Damp Hold
+abort_kicker == 1 (any state) ──▶ Abort Kicker ── abort_kicker == 0 ──▶ Not Ready
 ready == 0 (any state) ──▶ Not Ready ── ready == 1 ──▶ Idle Mode
+Autokick Mode ── kick_wants_hold == 1 ──▶ Autokick Hold ── kick_wants_hold == 0 ──▶ Autokick Mode
+Damp Mode ──── damp_wants_hold == 1 ──▶ Damp Hold ───── damp_wants_hold == 0 ──▶ Damp Mode
 ```
 
 - The request counters change **only** in the three Pass boxes. Every AUTOKICK / DAMP goes through one, so the first
@@ -131,30 +145,36 @@ ready == 0 (any state) ──▶ Not Ready ── ready == 1 ──▶ Idle Mode
 
 **Outputs, every state:**
 
-| Boss state | `chg_stop_mode_ctrl` | `kick_enable` | `damp_enable` | Counter |
-|---|---|---|---|---|
-| Not Ready | 1 (stop + dump) | 0 | 0 | — |
-| Idle Mode | 1 (stop + dump) | 0 | 0 | — |
-| Charge Mode | 0 (charging wanted) | 0 | 0 | — |
-| Pass Kick Request | 0 | 1 | 0 | `kick_request_id` + 1 |
-| Autokick Mode | 0 | 1 | 0 | — |
-| Pass Damp Request | 0 | 0 | 1 | `damp_request_id` + 1 |
-| Damp Mode | 0 | 0 | 1 | — |
-| Pass Kick to Damp | 0 | 0 | 1 | `damp_kick_request_id` + 1 |
+| Mode state | `chg_stop_mode_ctrl` | `chg_hold_mode_ctrl` | `kick_enable` | `damp_enable` | `abort_kicker_mode_ctrl` | Counter |
+|---|---|---|---|---|---|---|
+| Abort Kicker | 1 (stop + dump) | 0 | 0 | 0 | 1 (cut the pulse) | — |
+| Not Ready | 1 (stop + dump) | 0 | 0 | 0 | 0 | — |
+| Idle Mode | 1 (stop + dump) | 0 | 0 | 0 | 0 | — |
+| Charge Mode | 0 (charging wanted) | 0 | 0 | 0 | 0 | — |
+| Pass Kick Request | 0 | 0 | 1 | 0 | 0 | `kick_request_id` + 1 |
+| Autokick Mode | 0 | 0 | 1 | 0 | 0 | — |
+| Autokick Hold | 0 | 1 (held) | 1 | 0 | 0 | — |
+| Pass Damp Request | 0 | 1 (held) | 0 | 1 | 0 | `damp_request_id` + 1 |
+| Damp Mode | 0 | 0 | 0 | 1 | 0 | — |
+| Damp Hold | 0 | 1 (held) | 0 | 1 | 0 | — |
+| Pass Kick to Damp | 0 | 1 (held) | 0 | 1 | 0 | `damp_kick_request_id` + 1 |
 
-The boss gets no "done" back. It stays in Autokick Mode / Damp Mode until a different mode arrives; the kick or damp
+Abort Kicker (battery gone, shell off, Locked) cuts a pulse in flight; Not Ready (heartbeat lost, waiting for the
+Pi) lets it finish. Both stop and dump the charger, in the same loop pass as the supervisor's stop.
+
+The mode machine gets no "done" back. It stays in Autokick Mode / Damp Mode until a different mode arrives; the kick or damp
 machine going back to Ready means "nothing armed, charging".
 
-## How the boss talks to Kick and Damp
+## How the mode machine talks to Kick and Damp
 
 Henry's requirements: **renews keep working**, and **after a kick the kick machine takes the next request at once
 and never loses one.** A start / done handshake loses a request that arrives while the machine waits in Done, so it
 is not used. Two signals are used instead:
 
 - **Enable:** `kick_enable = 1` only in Autokick Mode and Pass Kick Request; `damp_enable = 1` only in the three Damp
-  states. Kick and Damp each have one ANY STATE box: `enable == 0` → **Cancel** (de-arm, stop PWM, hold = 0) → Ready.
+  states. Kick and Damp each have one ANY STATE box: `enable == 0` → **Cancel** (de-arm, stop PWM, wants hold = 0) → Ready.
   This covers IDLE / CHG commands, a switch to the other machine, and Not Ready.
-- **Request counter:** the boss adds 1 to `kick_request_id` for every AUTOKICK and stores the newest PW with it. The
+- **Request counter:** the mode machine adds 1 to `kick_request_id` for every AUTOKICK and stores the newest PW with it. The
   kick machine stores `kick_taken_id`, the last one it acted on. New request = the two differ. Each counter has one
   author, nothing is ever cleared, and a request stays new until the kick machine takes it, whatever state it is in.
   Damp works the same with `damp_request_id` and `damp_kick_request_id`.
@@ -164,7 +184,7 @@ The kick and damp machines check "new request" **before** their own arrows, as t
 ## Kick machine
 
 **States:** Ready, Take Kick Request, Wait for Spacing, Arm Kick, Wait for Kick, Renew Kick, Charge Hold, Kick with
-PW Assigned, Kick Timed Out, Cancel, Abort (decision 1). Full list: `../chart-checklists/3-kick.md`.
+PW Assigned, Kick Timed Out, Cancel, Abort. Full list: `../chart-checklists/3-kick.md`.
 
 | In state | New request | Goes to |
 |---|---|---|
@@ -186,7 +206,7 @@ PW Assigned, Kick Timed Out, Cancel, Abort (decision 1). Full list: `../chart-ch
 
 **States:** Ready, Take Damp Request, Wait for Spacing and HV, Charge Hold, Initial Kick, Start Damping PWM, Wait,
 HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Kick with PW Assigned, Stop PWM, Recharge for Kick, Kick Charge
-Hold, Kick after Recharge, Damp Done, Cancel, Abort (decision 1). One state per chart box. Full list:
+Hold, Kick after Recharge, Damp Done, Cancel, Abort. One state per chart box. Full list:
 `../chart-checklists/4-damp.md`.
 
 - Kick with PW Assigned (replaces the running PWM) and Kick after Recharge (PWM already off) are two boxes, because
@@ -204,53 +224,65 @@ Hold, Kick after Recharge, Damp Done, Cancel, Abort (decision 1). One state per 
 
 ## Who switches the charger
 
-Three layers, one owner each:
+Only the mode machine talks to the charge machine, with two flags:
 
-| Layer | Owner | Signal | Effect |
-|---|---|---|---|
-| Safe? | Supervisor | `ready` | 0 = stop and dump |
-| Wanted? | Boss | `chg_stop_mode_ctrl` | 1 = stop and dump |
-| Right now? | Kick / Damp | `chg_hold_kick_ctrl`, `chg_hold_damp_ctrl` | 1 = stop, keep the caps charged |
+| Flag | Set to 1 by the mode state | Effect |
+|---|---|---|
+| `chg_stop_mode_ctrl` | Idle Mode (the Pi asked), Not Ready and Abort Kicker (the supervisor's safety stop) | 1 = stop and dump |
+| `chg_hold_mode_ctrl` | Autokick Hold, Damp Hold, the two damp Pass boxes (Kick / Damp asked) | 1 = stop, keep the caps charged |
 
-- The charge machine charges only when `ready == 1`, `chg_stop_mode_ctrl == 0`, and both holds are 0.
-- `ready` goes **straight** to the charge machine, so a safety stop never depends on the boss.
+- The charge machine charges only when `chg_stop_mode_ctrl == 0` and `chg_hold_mode_ctrl == 0`.
+- The supervisor's safety stop (`ready == 0`, `abort_kicker == 1`) reaches the charge machine through the mode
+  machine's Not Ready / Abort Kicker in the **same loop pass** (run order supervisor → mode → … → charge), so it is
+  as fast as a direct line. Decided 2026-12-12: no supervisor line straight to Charge, Kick or Damp.
 - A hold only stops the charger. It never starts charging and never dumps (the veto rule of `chg_hold_mode_ctrl`).
-- Charging goes on and off inside a kick or damp, so the machine running it owns its hold, and each of its states
-  sets it. This replaces `chg_hold_mode_ctrl` (decided 2026-12-12; the boss writing one hold flag for both was
-  rejected because its output would then follow another machine instead of its own state).
+- Charging goes on and off inside a kick or damp. The kick / damp machine asks with `kick_wants_hold` /
+  `damp_wants_hold`, set in each of its states; the mode machine holds in its own **Autokick Hold** / **Damp Hold** box, so
+  its outputs still follow its own state. Decided 2026-12-12: Kick and Damp no longer write a charge flag (they did
+  in an earlier version of this plan), so only one machine controls charging.
+- **Delay:** the mode machine runs before Kick and Damp, so it sees a request one loop pass late. The charger is still on in
+  that pass, so no HV is lost; the time between the charger stopping and the kick is one pass, as before. Every fire
+  GUARD waits for `CHARGE low`, so a kick never fires before the hold is real.
+- Pass Damp Request and Pass Kick to Damp hold (1), so a renew during a damp never drops the hold. Pass Kick Request
+  does not (0): a renew in the kick's Charge Hold drops the kick's own request anyway (about three passes; New
+  Charge holds CHARGE low for 50 ms, so the charger can't start).
 
 **Damp:**
 
-| Damp state | `chg_hold_damp_ctrl` |
+| Damp state | `damp_wants_hold` |
 |---|---|
 | Ready, Wait for Spacing and HV, Recharge for Kick, Damp Done, Cancel | 0: charging |
-| Charge Hold, Initial Kick, Start Damping PWM, Wait, HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Stop PWM, Kick Charge Hold, Kick with PW Assigned | 1: held |
+| Charge Hold, Initial Kick, Start Damping PWM, Wait, HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Stop PWM, Kick Charge Hold, Kick with PW Assigned | 1: hold |
 
 **Kick:**
 
-| Kick state | `chg_hold_kick_ctrl` |
+| Kick state | `kick_wants_hold` |
 |---|---|
 | Ready, Wait for Spacing, Arm Kick, Wait for Kick, Renew Kick, Kick Timed Out, Cancel | 0: charging |
-| Charge Hold, Kick with PW Assigned | 1: held |
+| Charge Hold, Kick with PW Assigned | 1: hold |
 
 **Charge chart changes:**
-- the hold arrow reads `chg_hold_kick_ctrl` and `chg_hold_damp_ctrl` (in place of `chg_hold_mode_ctrl`);
-- the Inhibited arrow becomes `ready == 0 || chg_stop_mode_ctrl == 1`;
-- Wait for Bat → Startup also needs `ready == 1`, so the charger does not start before the Pi is there.
+- the hold arrow keeps `chg_hold_mode_ctrl` (now written by the mode machine only);
+- no new input: the Inhibited arrow stays `chg_stop_mode_ctrl == 1`. The charger can't start before the Pi is there,
+  because the mode machine sits in Not Ready (`chg_stop_mode_ctrl = 1`) until then;
+- `chg_ok == 1` is dropped from the start / restart labels, because `chg_stop_mode_ctrl == 0` already means a battery
+  (details: `../chart-checklists/5-charge.md`).
 
 ## Not decided yet (my recommendation for each)
 
-1. **Cut the kick pulse or let it finish, when stopped.** Today battery loss, shell off and Locked cut a pulse in
-   flight; an IDLE / CHG command and a lost heartbeat let it finish. `enable = 0` can't tell these apart.
-   **Recommendation:** a supervisor output `abort_kicker = 1` in Wait for Bat, Shell Off and Locked, read directly
-   by Kick and Damp: `abort_kicker == 1` → **Abort** (cut the pulse, de-arm, hold = 0) → Ready; `enable == 0` →
-   Cancel (stop PWM, a pulse finishes). Safety comes straight from the supervisor, like `ready`.
-2. **The mode after the 2 s arm timeout.** Today it becomes MODE_CHG. **Recommendation:** the boss stays in Autokick
+1. **Cut the kick pulse or let it finish, when stopped. Decided 2026-12-12.** Today battery loss, shell off and
+   Locked cut a pulse in flight; an IDLE / CHG command and a lost heartbeat let it finish. `enable = 0` can't tell
+   these apart. The supervisor sets `abort_kicker = 1` in Wait for Bat, Shell Off and Locked, **to the mode machine
+   only**. The mode machine goes to **Abort Kicker** and sets `abort_kicker_mode_ctrl = 1`; Kick and Damp read that:
+   → **Abort** (cut the pulse, de-arm, wants hold = 0) → Ready. `enable == 0` → Cancel (stop PWM, a pulse finishes).
+   Same loop pass as a direct line, and it keeps the one chain.
+2. **The mode after the 2 s arm timeout.** Today it becomes MODE_CHG. **Recommendation:** the mode machine stays in Autokick
    Mode. The kick machine back in Ready already means "charging, nothing armed", EV_ARM_EXPIRED tells the Pi, and a
-   kick machine changing the boss's state would send a signal up instead of down.
+   kick machine changing the mode machine's mode would send a command up instead of down (a hold request only moves the
+   mode machine between Autokick Mode and Autokick Hold).
 3. **The STATUS state byte** (STATUS is already the full 8 CAN bytes). **Recommendation:** number every machine's
-   states in its own range in one byte (supervisor 0–15, boss 16–31, kick 32–63, damp 64–95) and report the active
-   one: the supervisor's state when not Ready, else the running kick / damp state, else the boss's. The Pi reads the
+   states in its own range in one byte (supervisor 0–15, mode 16–31, kick 32–63, damp 64–95) and report the active
+   one: the supervisor's state when not Ready, else the running kick / damp state, else the mode machine's. The Pi reads the
    range to know the machine. Needs a Pi-side change.
 4. **A break-beam event (`EV_BEAM`) on every change.** **Recommendation:** no. The kick is assigned on the board, not
    by the Pi, so the 20 Hz STATUS flag is fast enough for the Pi's decisions, and a flickering beam would flood the

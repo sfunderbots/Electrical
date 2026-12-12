@@ -21,7 +21,7 @@ in, real pin timings out) with 90 tests. The board still runs MicroPython.
 | `docs/reviews/MODE-STATE-MACHINE-REVIEW.md` | every mode chart element, message handling, team items (T-1 to T-4) |
 | `docs/reviews/COUPLED-STATE-MACHINE-REVIEW.md` | the signals between the two machines: who writes each one, who reads it |
 | `docs/plans/BOARD-TEST-PLAN.md` | status, the board and bench test plan, decisions waiting |
-| `docs/plans/MODE-BOSS-CHILD-PLAN.md` | the agreed split of the mode machine (not built yet) |
+| `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the mode machine (not built yet) |
 | `docs/chart-checklists/` | every box and arrow to draw for the split, one file per chart page |
 
 The code comments point to these ("element 17", "note KCK-2"), so any line of the state machines can be traced back

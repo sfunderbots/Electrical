@@ -8,8 +8,7 @@ of the old mode chart.
 - [ ] **Inputs:** `chg_ok` (battery monitor, 14.7 / 14.3 / 17.0 V), `heartbeat_ok` (a good CAN frame within
   `HEARTBEAT_TIMEOUT_MS` = 5 s, from CAN Receive), `shell_off` (shell not on **and** shell checked, from the Shell
   flowchart), `chg_disable_chip_level` (charge machine).
-- [ ] **Outputs:** `ready` (to the boss and the charge machine), `abort_kicker` (to Kick and Damp, decision 1),
-  events for the Pi.
+- [ ] **Outputs:** `ready`, `abort_kicker` (both to the mode machine only), events for the Pi.
 
 ## Boxes
 
@@ -22,8 +21,8 @@ of the old mode chart.
 | [ ] | Shell Off | 0 | 1 | — |
 | [ ] | Locked | 0 | 1 | — (the charge machine already sent `EV_FAULT`) |
 
-`abort_kicker = 1` cuts a kick pulse in flight (battery gone, shell off, faulty charger). A lost heartbeat lets a
-pulse finish (decision 1).
+`abort_kicker = 1` asks the mode machine to cut a kick pulse in flight (battery gone, shell off, faulty charger). A
+lost heartbeat lets a pulse finish. The mode machine passes it down to Kick and Damp in the same loop pass.
 
 ## ANY STATE boxes (priority order)
 
@@ -56,11 +55,11 @@ loop through Heartbeat Lost.
   - [ ] `CMD_SHELL_CHECK` → set "shell checked" on / off → event `EV_SHELL`. Accepted in every state. Done.
   - [ ] `CMD_MODE` / `CMD_KICK` / `CMD_DAMP` → `ready == 0`? → reject: `EV_CMD_REJECTED`, reason `FAULTED` in
     Locked, else `NOT_READY`. Not saved for later.
-  - [ ] → `ready == 1` → hand to the boss (queued, one per loop pass, in order; queue full → reject).
+  - [ ] → `ready == 1` → hand to the mode machine (queued, one per loop pass, in order; queue full → reject).
 
 ## Flowchart: CAN Send (every loop pass)
 
-- [ ] Send the events every machine queued this pass, in order: supervisor, boss, kick, damp, charge.
+- [ ] Send the events every machine queued this pass, in order: supervisor, mode, kick, damp, charge.
 - [ ] Every `STATUS_PERIOD_MS` (50 ms): build and send STATUS from what each machine reports.
 - [ ] STATUS flags from the supervisor: `FL_BEAM` (ball in the beam), `FL_SHELL` (shell not on),
   `FL_HEARTBEAT_OK`.
@@ -77,6 +76,7 @@ loop through Heartbeat Lost.
 ## Flowchart: Break-beam (beam interrupt, plus once per loop pass)
 
 - [ ] Beam changed → `beam_on` → LED on / off.
-- [ ] Hand `beam_on` to the Assign Kick flowcharts on the Kick and Damp pages.
+- [ ] The same beam interrupt also runs the Assign Kick flowcharts on the Kick and Damp pages. The beam is hardware
+  they read directly; the supervisor sends them nothing.
 - [ ] No event to the Pi; the STATUS flag `FL_BEAM` is enough (decision 4).
 - [ ] Once per loop pass as well: a ball already in the beam when a kick is armed makes no interrupt.
