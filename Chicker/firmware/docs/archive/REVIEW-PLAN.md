@@ -19,7 +19,7 @@ Review files: `CHARGE-STATE-MACHINE-REVIEW.md`, `MODE-STATE-MACHINE-REVIEW.md`, 
 **Progress 2026-10-26:** items 1–5 done (mode elements 14–16, message diagram, notes DMP-2 / DMP-3, MSG-3:
 kick during a damp = arm inside the damp loop, like renew; PWM deadline rule dropped for a kicker-driver limit).
 HV adjustment kept as RoboCup (validate duty / power on the bench, DMP-3). Item 6 (coupled pass) done the same day: rows brought up to date, no new conflicts. Item 7 decided: X-1 at
-220 V → Disabled, X-2 / X-3 / X-4 dropped, X-5 kept. **The review is complete; next is "After the review".**
+225 V → Disabled (was 220 V, changed 2026-12-11), X-2 / X-3 / X-4 dropped, X-5 kept. **The review is complete; next is "After the review".**
 
 1. **Damp step 1:** Command Received → MODE_DAMP → Enable Charging → `HV >= 180` → Hold Charge. Open questions:
    * keep `HV >= 180` (`DAMP_START_V`) or lower it?

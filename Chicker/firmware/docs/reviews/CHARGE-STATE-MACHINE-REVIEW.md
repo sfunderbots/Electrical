@@ -1,6 +1,6 @@
 # Charge state machine review: Henry's chart, element by element
 
-Source chart: `flowcharts/chicker-charge-state-machine.drawio`. Column 1 is always the chart as drawn; the change
+Source chart: `docs/archive/flowcharts-v1/chicker-charge-state-machine.drawio`. Column 1 is always the chart as drawn; the change
 (if any) goes in "Agreed behaviour". Code is only written from this list. Anything in the code that is not on the
 chart is listed under "Not on the chart" and needs Henry's OK.
 Signals shared with the mode machine: see `COUPLED-STATE-MACHINE-REVIEW.md`.
@@ -39,7 +39,7 @@ Signals shared with the mode machine: see `COUPLED-STATE-MACHINE-REVIEW.md`.
 | N-5 | **Not Charging and `chg_hold_mode_ctrl` (element 5a).** <br>• *Why:* the kick and damp paths need "stop charging but keep the energy"; `chg_stop_mode_ctrl = 1` dumps (coupled C-1). <br>• *Why a veto, not a "dump" flag:* independent "stop" and "dump" flags could ask for charging while dumping (the smoking-resistor case). The hold can only stop charging, so no combination can do that (table in the coupled review). <br>• *Order of the ANY STATE rules:* battery (→ Wait for Bat), then `chg_stop_mode_ctrl == 1` (→ Inhibited, dumps), then the hold (→ Not Charging). ANY STATE rules are checked before a state's own arrows. <br>• *Leaving Inhibited:* always via Not Charging, which passes straight on to New Charge if the hold is off. The dump turns off in Not Charging, and New Charge holds CHARGE low 50 ms, so the dump is off before CHARGE rises. <br>• *Hold during the 2 s battery wait:* the hold rule pulls the board out of Startup / New Charge from Bat to Not Charging; when the hold is released it starts with New Charge, so the 2 s battery wait is skipped. It can't happen in practice: the mode machine dumps (`chg_stop_mode_ctrl = 1`) until Idle, and only sets the hold in a kick or damp. |
 ## TOPIC: what if a reading is stuck (X-1 to X-5, and other HV uses) - DECIDED 2026-10-26
 
-**Decided:** X-1 kept at 220 V (→ Disabled), X-2 / X-3 / X-4 dropped, X-5 kept. Mode HV uses kept as
+**Decided:** X-1 kept at 225 V (→ Disabled; was 220 V, changed 2026-12-11), X-2 / X-3 / X-4 dropped, X-5 kept. Mode HV uses kept as
 agreed (stuck low → no kicks / damps: accepted risk). Henry: the HV circuit isn't expected to fail; change things
 if it ever causes problems. The analysis below is kept for reference.
 
@@ -52,7 +52,7 @@ DONE (N-0), so neither stuck case affects them.
 
 | Item | HV stuck HIGH | HV stuck LOW |
 |---|---|---|
-| **X-1** HV >= 220V → Disabled (**agreed, 220 V**) | Trips → board disabled → no kicks (goal 1 ✗). But a real overvoltage looks the same at first (goal 2). | Never trips → no software overvoltage backstop. The LT3750's own feedback (independent of the MCU's HV sense) still regulates; that is the protection level the RoboCup code had. |
+| **X-1** HV >= 225V → Disabled (**agreed, 225 V**) | Trips → board disabled → no kicks (goal 1 ✗). But a real overvoltage looks the same at first (goal 2). | Never trips → no software overvoltage backstop. The LT3750's own feedback (independent of the MCU's HV sense) still regulates; that is the protection level the RoboCup code had. |
 | **X-2** HV >= 220V while charging → Disabled (**dropped**) | Trips like X-1; adds nothing over X-1. | Never trips. |
 | **X-3** no HV rise below 150V → Disabled (**dropped**) | No effect. | Every charge "fails" → board disabled → no kicks (goal 1 ✗). Elements 8 / 10 already catch a dead charger. |
 | **X-4** fault + battery < 14.3V → Wait for Bat (**dropped**) | Battery ADC, not HV. Worst case one extra retry. | Same. |
@@ -83,7 +83,7 @@ Ideas on the table (none adopted):
 
 | Item | Status |
 |---|---|
-| **X-1 Overvoltage:** ANY STATE — HV >= 225V → Disabled. Last-resort protection if the LT3750 ever stops regulating (normal full is 206–212 V). | **Agreed (Henry): ANY STATE — `HV >= 220V` → Disabled**, reason "Overvoltage" (Pi told). Simple version: no dump-and-verify. A stuck-high reading would disable the board; accepted, the circuit isn't expected to fail and either way it's a problem. It can save a board. To add to the charge chart; checked before the other ANY STATE rules (safety first). `OVERVOLT_V = 220`. **Debounced: trips after 3 readings in a row >= 220 V** (`OVERVOLT_SAMPLES = 3`), so one noise spike or kicker transient can't disable a working board; costs a few ms. Henry: better to substitute a robot and find the "overvoltage" message than have it explode. The FAULT message to the Pi includes the HV reading that tripped it. |
+| **X-1 Overvoltage:** ANY STATE — HV >= 225V → Disabled. Last-resort protection if the LT3750 ever stops regulating (normal full is 206–212 V). | **Agreed (Henry): ANY STATE — `HV >= 225V` → Disabled** (was 220 V; changed 2026-12-11 to 225 V, 10 V above the 214.9 V Steven measured), reason "Overvoltage" (Pi told). Simple version: no dump-and-verify. A stuck-high reading would disable the board; accepted, the circuit isn't expected to fail and either way it's a problem. It can save a board. To add to the charge chart; checked before the other ANY STATE rules (safety first). `OVERVOLT_V = 225`. **Debounced: trips after 3 readings in a row >= 225 V** (`OVERVOLT_SAMPLES = 3`), so one noise spike or kicker transient can't disable a working board; costs a few ms. Henry: better to substitute a robot and find the "overvoltage" message than have it explode. The FAULT message to the Pi includes the HV reading that tripped it. |
 | **X-2 Not regulating:** HV >= 220V while charging → Disabled. Same idea, only while charging. | **Dropped (Henry).** Adds nothing over X-1; trips on a stuck-high reading the same way. |
 | **X-3 No progress:** HV rises < 5 V in 1 s while below 150 V → Disabled. Catches a charger that runs but delivers nothing in ~1 s instead of 4.5 s. Relies on HV readings (N-0). | **Dropped (Henry).** The timers (elements 8, 10) already catch a dead charger; a stuck-low reading would disable a working board. If bench tests show a full charge always takes < 3 s, tighten `CHARGE_TIMEOUT_MS` (4500) instead. |
 | **X-4 Pack dropped out:** a charge fault while the battery reads < 14.3 V → Wait for Bat instead of Disabled. Unplugging the battery mid-charge doesn't latch the board as faulty. | **Dropped (Henry).** The board runs off the battery: if it drops out the board turns off, so it's not a real use case. A sagging pack is already caught by `chg_ok` (element 1). |

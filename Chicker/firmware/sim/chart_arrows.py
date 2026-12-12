@@ -23,7 +23,7 @@ class NotOnChart(Exception):
 # Disabled has no arrows out.
 CHARGE_ARROWS = (
     # ---- ANY STATE rules, in priority order --------------------------------------------------------
-    (ANY, charge_sm.FAULT_OVERVOLTAGE, "HV >= 220V (3 readings)"),
+    (ANY, charge_sm.FAULT_OVERVOLTAGE, "HV >= 225V (3 readings)"),
     (charge_sm.FAULT_OVERVOLTAGE, charge_sm.DISABLED, ""),
     (ANY, charge_sm.WAIT_FOR_BAT, "chg_ok == 0"),
     (ANY, charge_sm.INHIBITED, "chg_stop_mode_ctrl == 1"),

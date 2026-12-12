@@ -48,17 +48,17 @@ class ModeNextStateLogic:
             # element 1: battery gone
             next_state = WAIT_FOR_BAT
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif inputs.shell_off == 1 and self.state != WAIT_FOR_BAT and self.state != SHELL_OFF:
             # someone could touch the caps
             next_state = SHELL_OFF
-        # /* END */
+        # /* END ========================== */
 
         elif not inputs.heartbeat_ok and not not_started:
             # element 4: no frame from the Pi for 5 s
             # /* CHANGED: used to go straight to START_BKBM */
             next_state = HEARTBEAT_LOST
-            # /* END */
+            # /* END ========================== */
 
         else:
             # no ANY STATE box applies, check the next function
@@ -74,7 +74,7 @@ class ModeNextStateLogic:
 
         # /* CHANGED: the new kick states count too, see ON_KICK_PATH */
         kick_armed = self.armed == 1 and self.state in ON_KICK_PATH
-        # /* END */
+        # /* END ========================== */
 
         if command is None or self.state in NOT_ACCEPTING_COMMANDS:
             # nothing to act on
@@ -103,7 +103,7 @@ class ModeNextStateLogic:
                 next_state = RENEW_DAMP
             else:
                 next_state = SET_DAMP_MODE
-        # /* END */
+        # /* END ========================== */
 
         else:
             # not a mode we know, so ignore it
@@ -133,9 +133,9 @@ class ModeNextStateLogic:
             if inputs.heartbeat_ok:
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = SET_IDLE_MODE
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == HEARTBEAT_LOST:
             next_state = START_BKBM
 
@@ -146,38 +146,38 @@ class ModeNextStateLogic:
 
         elif self.state == SET_IDLE_MODE:
             next_state = WAIT_FOR_MESSAGE
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == WAIT_FOR_MESSAGE:
             # only leaves on a command or an ANY STATE box
             next_state = None
 
         # ---- CHG (element 8)
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_CHARGE_MODE:
             next_state = ENABLE_CHARGING
 
         elif self.state == ENABLE_CHARGING:
             next_state = WAIT_FOR_MESSAGE
-        # /* END */
+        # /* END ========================== */
 
         # ---- AUTOKICK (elements 9-12, 21, 23)
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_AUTOKICK_MODE:
             next_state = AUTOKICK_ENABLE_CHARGING
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == AUTOKICK_ENABLE_CHARGING:
             # two pulses too close together add up to one oversized kick
             if self._kick_spacing_ok(now_ms):
                 # /* CHANGED: used to go straight to WAIT_FOR_KICK */
                 next_state = ARM_KICK
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == ARM_KICK:
             next_state = WAIT_FOR_KICK
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == WAIT_FOR_KICK:
             time_since_autokick = utime.ticks_diff(now_ms, self._autokick_time)
@@ -189,34 +189,34 @@ class ModeNextStateLogic:
                 # element 21: no ball came and the Pi stopped asking
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = KICK_TIMED_OUT
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == RENEW_KICK:
             next_state = WAIT_FOR_KICK
 
         elif self.state == KICK_TIMED_OUT:
             next_state = WAIT_FOR_MESSAGE
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == CHARGE_HOLD:
             # never kick while the charger is running
             if self._kick_guard_ok(inputs):
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = KICK_WITH_PW_ASSIGNED
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == KICK_WITH_PW_ASSIGNED:
             # recharge, so the next kick is ready
             next_state = ENABLE_CHARGING
-        # /* END */
+        # /* END ========================== */
 
         # ---- DAMP (elements 14-20)
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_DAMP_MODE:
             next_state = DAMP_ENABLE_CHARGING
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_ENABLE_CHARGING:
             # the hold needs a nearly full bank to last
@@ -234,12 +234,12 @@ class ModeNextStateLogic:
             if time_since_initial_kick_us >= constants.DAMP_SETTLE_US and inputs.kicker_idle:
                 # /* CHANGED: used to go straight to DAMP_WAIT */
                 next_state = START_DAMPING_PWM
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == START_DAMPING_PWM:
             next_state = DAMP_WAIT
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_WAIT:
             charger_off = inputs.done_state == 0 and inputs.charge_pin_low
@@ -253,20 +253,20 @@ class ModeNextStateLogic:
             if self.kick_assigned == 1 and inputs.HV_voltage >= constants.KICK_MIN_HV and charger_off:
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = KICK_WITH_PW_ASSIGNED
-                # /* END */
+                # /* END ========================== */
             elif self.kick_assigned == 1 and inputs.HV_voltage < constants.KICK_MIN_HV:
                 # element 20: too little charge left to kick, recharge first
                 next_state = DAMP_STOP_PWM
             elif damp_timed_out or max_hold_reached:
                 # /* CHANGED: used to go straight to WAIT_FOR_MESSAGE */
                 next_state = DAMP_DONE
-                # /* END */
-            # /* NEW */
+                # /* END ========================== */
+            # /* NEW ========================== */
             elif time_since_hv_adjustment >= constants.DAMP_ADJUST_PERIOD_MS:
                 next_state = HV_ADJUSTMENT
-            # /* END */
+            # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == HV_ADJUSTMENT:
             next_state = SET_DUTY
 
@@ -282,19 +282,19 @@ class ModeNextStateLogic:
         elif self.state == DAMP_DONE:
             # recharge, so the next kick is ready
             next_state = ENABLE_CHARGING
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_STOP_PWM:
             # "wait 50ms" lets the solenoid current die down before charging
             if self.time_since_state_start(now_ms) >= constants.DAMP_LOW_HV_STOP_WAIT_MS:
                 # /* CHANGED: used to go straight to WAIT_FOR_KICK */
                 next_state = RECHARGE_FOR_KICK
-                # /* END */
+                # /* END ========================== */
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == RECHARGE_FOR_KICK:
             next_state = WAIT_FOR_KICK
-        # /* END */
+        # /* END ========================== */
 
         else:
             # LOCKED, only a reboot leaves it

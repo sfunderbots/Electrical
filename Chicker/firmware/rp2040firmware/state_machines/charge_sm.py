@@ -1,7 +1,7 @@
 # Charge state machine: decides when the LT3750 flyback charger runs and when the caps are dumped.
 #
 # Source: Henry's chart flowcharts/chicker-charge-state-machine-v2.drawio, agreed element by element in
-# docs/CHARGE-STATE-MACHINE-REVIEW.md ("element N" below points there). State names are the chart's names.
+# docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md ("element N" below points there). State names are the chart's names.
 #
 # How to read this file
 #   update_state() runs once per main loop pass, in two parts like a lab-style state machine.
@@ -54,11 +54,11 @@ CHARGE_TOGGLE = const(12)                # "Charge Toggle": CHARGE low 50 ms, th
 DISABLED = const(13)                     # "Disabled, set chg_disable_chip_level = 1" (one-way)
 
 # /* NEW: one state per fault, each one stores its reason and then goes to Disabled */
-FAULT_OVERVOLTAGE = const(14)            # "HV >= 220"
+FAULT_OVERVOLTAGE = const(14)            # "HV >= 225"
 FAULT_UVLO_THERMAL = const(15)           # "Charging Disabled, UVLO/thermal"
 FAULT_TOO_SLOW = const(16)               # "Charging Disabled. Too slow to charge"
 SAFE_CHARGE_TEST_DONE = const(17)        # safe_chg bench test finished
-# /* END */
+# /* END ========================== */
 
 NAMES = ("WaitForBat", "Startup", "NewChargeFromBat", "ChargeToggleResetFromBat", "Inhibited",
          "NotCharging", "NewCharge", "ChargeToggleReset", "ChargeToggleWait", "ChargeStarted",
@@ -67,7 +67,7 @@ NAMES = ("WaitForBat", "Startup", "NewChargeFromBat", "ChargeToggleResetFromBat"
 
 # /* NEW: nothing may pull the machine out of these, or a fault would not end in Disabled */
 FAULT_STATES = (FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL, FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE)
-# /* END */
+# /* END ========================== */
 
 # What each state does with the two power-stage pins: state -> (CHARGE high?, dump on?)
 # CHARGE stays high through Charge Started and Assuming Charged: the LT3750 stops by itself at its target,
@@ -92,7 +92,7 @@ PINS = {
     FAULT_UVLO_THERMAL: (False, True),
     FAULT_TOO_SLOW: (False, True),
     SAFE_CHARGE_TEST_DONE: (False, True),
-    # /* END */
+    # /* END ========================== */
 }
 
 
@@ -185,11 +185,11 @@ class ChargeSM(StateMachine):
             # one-way, only a reboot leaves it
             next_state = None
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state in FAULT_STATES:
             # on its way to Disabled, even if the battery goes
             next_state = None
-        # /* END */
+        # /* END ========================== */
 
         elif self._overvolt_readings >= self.constants.OVERVOLT_SAMPLES:
             # X-1: overcharging the caps is the worst thing that can happen
@@ -229,11 +229,11 @@ class ChargeSM(StateMachine):
             # one-way, only a reboot leaves it
             next_state = None
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state in FAULT_STATES:
             # the reason was stored on entry
             next_state = DISABLED
-        # /* END */
+        # /* END ========================== */
 
         # ---- battery start-up path (elements 2, 3)
         elif self.state == WAIT_FOR_BAT:
@@ -335,7 +335,7 @@ class ChargeSM(StateMachine):
 
         elif self.state == SAFE_CHARGE_TEST_DONE:
             self.fault = P.F_SAFE_CHARGE_TEST
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DISABLED:
             # element 12: lock the mode machine too, and tell the Pi why

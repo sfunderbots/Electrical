@@ -59,7 +59,7 @@ BATT_DEBOUNCE_SAMPLES = 3     # [NEW] consecutive samples before the state flips
 CHG_DISCHARGE_DEADTIME_MS = 50   # [NEW] dead time in both directions
 
 # ---------------------------------------------------------------------------
-# Charge state machine (Henry's charge chart; docs/CHARGE-STATE-MACHINE-REVIEW.md)
+# Charge state machine (Henry's charge chart; docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md)
 # Every charge decision is made on timers and the DONE pin, never on the HV reading (review note N-0).
 # "time since last chg" = time since CHARGE last went high (the start of the current charge cycle).
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ CHARGE_TOGGLE_LOW_MS = 50        # [RC26] "Charge Toggle": CHARGE low this long 
 SAFE_CHARGE = 0                  # [Henry] safe_chg branch: 1 = charge to ~50 V once, then Disabled (bench)
 SAFE_CHARGE_MS = 236             # [Henry] GUARD "time since last chg >= 236ms" (~50 V)
 SAFE_CHARGE_WAIT_MS = 5000       # [Henry] "Charged to ~50V: wait 5s"
-OVERVOLT_V = 220.0               # [Henry] X-1: ANY STATE HV >= 220 V -> Disabled (full bank is 206-212 V)
+OVERVOLT_V = 225.0               # [Henry] X-1: ANY STATE HV >= 225 V -> Disabled (10 V above Steven's 214.9 V)
 OVERVOLT_SAMPLES = 3             # [Henry] X-1 trips after this many readings in a row at or above OVERVOLT_V
 
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@
 #   6. report to the Pi (STATUS / EVENT frames) and the USB console, feed the watchdog
 #
 # This is the only place information moves between the two machines, and it only moves the agreed signals
-# (docs/COUPLED-STATE-MACHINE-REVIEW.md): chg_stop_mode_ctrl and chg_hold_mode_ctrl from the mode machine to
+# (docs/reviews/COUPLED-STATE-MACHINE-REVIEW.md): chg_stop_mode_ctrl and chg_hold_mode_ctrl from the mode machine to
 # the charge machine, chg_disable_chip_level the other way. Neither machine touches a pin.
 
 import utime
@@ -45,6 +45,10 @@ class App:
         # the Pi can change this while running
         self.shell_check_enabled = constants.SHELL_CHECK_ENABLED
         self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
+        # /* NEW ========================== */
+        # EV_SHELL again when the Pi reconnects
+        self._prev_heartbeat_ok = False
+        # /* END ========================== */
         self.mode_inputs = ModeInputs()
         self.charge_inputs = ChargeInputs()
 
@@ -140,9 +144,13 @@ class App:
         mode_inputs.chg_ok = 1 if self.battery.ok else 0
         mode_inputs.chg_disable_chip_level = self.charge.chg_disable_chip_level
         mode_inputs.heartbeat_ok = self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_TIMEOUT_MS
-        if not mode_inputs.heartbeat_ok:
-            # the Pi is gone, so it can't vouch for the shell any more
-            self.shell_check_enabled = constants.SHELL_CHECK_ENABLED
+        # /* CHANGED: used to forget the Pi's shell choice on a lost heartbeat */
+        # Pi's shell choice lasts until reboot; heartbeat loss dumps anyway
+        if mode_inputs.heartbeat_ok and not self._prev_heartbeat_ok:
+            # a restarted Pi must learn the shell check is off
+            self._shell_event()
+        self._prev_heartbeat_ok = mode_inputs.heartbeat_ok
+        # /* END ========================== */
         shell_on = self.shell.reading == sensors.SHELL_IS_ON
         mode_inputs.shell_off = 1 if self.shell_check_enabled and not shell_on else 0
         mode_inputs.HV_voltage = self.HV_voltage

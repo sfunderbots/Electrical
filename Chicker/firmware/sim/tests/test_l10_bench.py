@@ -5,7 +5,7 @@ it must stop - and leave the board Idle - when the hardware is broken.
 
 SKIPPED for now: bench/bring_up.py was written for the old firmware (charge ceiling, "kick now"). The ceiling is
 deferred in the charge review (decide with the functional board tests and safe_chg, element 9), so the bring-up
-procedure is rewritten after that decision. See docs/REVIEW-PLAN.md.
+procedure is rewritten after that decision. See docs/plans/BOARD-TEST-PLAN.md.
 """
 
 _WHY = "bench/bring_up.py needs rewriting for the reviewed firmware (charge ceiling deferred, no 'kick now')"

@@ -15,8 +15,8 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 | `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error (must sit at the board's top level) |
 | `constants.py` | every constant (pins, timings, thresholds, limits) - nothing else |
 | `app.py` | wires everything together once per loop: sensors -> commands -> mode -> kicker -> charge -> power pins -> report |
-| `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/CHARGE-STATE-MACHINE-REVIEW.md`) |
-| `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/MODE-STATE-MACHINE-REVIEW.md`) |
+| `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md`) |
+| `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/reviews/MODE-STATE-MACHINE-REVIEW.md`) |
 | `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
 | `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic |
 | `state_machines/mode_sm/mode_output_logic.py` | its output logic |
@@ -35,8 +35,8 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 |---|---|
 | `sim/` | simulator + test suite (fake `machine`/`rp2`/`utime`/`canbus`, PIO emulator, board physics) |
 | `bench/` | hardware bring-up sweep over USB serial (rehearsable on the simulator) |
-| `flowcharts/` | Henry's original charts and his updated `*-v2` charts |
-| `docs/` | `CHANGES-v2.md` (start here: what changed and why), the three state-machine reviews (the spec the code is written from), `REVIEW-PLAN.md` (status), `NEXT-STEPS-2026-10-26.md` (plan for the next sessions) |
+| `flowcharts/` | Henry's current `*-v2` charts (the originals are in `docs/archive/flowcharts-v1/`) |
+| `docs/` | start at `docs/README.md`: `CHANGES-v2.md` (what changed and why), `reviews/` (the spec the code is written from), `plans/` (the mode machine split, the board test plan), `chart-checklists/` (what to draw), `archive/` (no longer current) |
 | `legacy/` | the RoboCup 2026 firmware, kept for reference |
 | `to-test/` | ideas not in the firmware yet (HV current sensing) |
 

@@ -41,7 +41,7 @@ class Sim:
         c = self.constants
         self.w = W.World(seed=seed, start_ticks_ms=start_ticks_ms, physics=physics,
                          deadtime_ms=c.CHG_DISCHARGE_DEADTIME_MS, kick_max_us=c.KICK_MAX_US,
-                         charge_timeout_ms=c.TOPOFF_PERIOD_MS, overvolt_v=c.OVERVOLT_V + 10)  # I9: the bank must never pass the 220 V trip by more than 10 V (caps: 250 V)  # CHARGE is held high for a whole cycle
+                         charge_timeout_ms=c.TOPOFF_PERIOD_MS, overvolt_v=c.OVERVOLT_V + 10)  # I9: the bank must never pass the 225 V trip by more than 10 V (caps: 250 V)  # CHARGE is held high for a whole cycle
         W.activate(self.w)
         self.coverage = {}
         self.transitions = []

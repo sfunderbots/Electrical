@@ -1,6 +1,6 @@
 """Level 5: the charge state machine on the simulated LT3750 / bank / battery.
 
-One test per agreed behaviour in docs/CHARGE-STATE-MACHINE-REVIEW.md ("element N" in the test names / comments).
+One test per agreed behaviour in docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md ("element N" in the test names / comments).
 Commands go in as real CAN frames; the charge machine is only ever driven through the mode machine's flags.
 """
 
@@ -171,7 +171,7 @@ def test_done_never_falling_is_too_slow():
 
 
 def test_overvoltage_disables_after_3_readings():
-    # X-1: ANY STATE HV >= 220 V for 3 readings in a row -> Disabled ("Overvoltage"), reading sent to the Pi
+    # X-1: ANY STATE HV >= 225 V for 3 readings in a row -> Disabled ("Overvoltage"), reading sent to the Pi
     s = _ready_and_charging(physics=dict(lt_fault="no_regulation"))
     s.run_until(lambda: s.charge_state == "Disabled", 9000, "disabled")
     assert _fault(s) == P.F_OVERVOLT

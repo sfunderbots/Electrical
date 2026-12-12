@@ -1,7 +1,7 @@
 # Mode control state machine: what the board is doing for the robot (idle, charging, auto-kick, damping).
 #
 # Source: Henry's chart flowcharts/chicker-mode-control-state-machine-v2.drawio, agreed element by element in
-# docs/MODE-STATE-MACHINE-REVIEW.md ("element N" / note names there). State names are the chart's.
+# docs/reviews/MODE-STATE-MACHINE-REVIEW.md ("element N" / note names there). State names are the chart's.
 #
 # The mode machine is split like hardware state machines are:
 #   mode_states.py             the states, their names and the inputs, plus a table of which state goes where

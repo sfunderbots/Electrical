@@ -17,10 +17,12 @@ in, real pin timings out) with 90 tests. The board still runs MicroPython.
 |---|---|
 | `flowcharts/chicker-charge-state-machine-v2.drawio` / `.png` | Henry's updated charge chart |
 | `flowcharts/chicker-mode-control-state-machine-v2.drawio` / `.png` | Henry's updated mode control chart |
-| `docs/CHARGE-STATE-MACHINE-REVIEW.md` | every charge chart element, what was agreed, and why |
-| `docs/MODE-STATE-MACHINE-REVIEW.md` | every mode chart element, message handling, team items (T-1 to T-4) |
-| `docs/COUPLED-STATE-MACHINE-REVIEW.md` | the signals between the two machines: who writes each one, who reads it |
-| `docs/REVIEW-PLAN.md` | status, questions raised during coding, next steps, bench tests |
+| `docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md` | every charge chart element, what was agreed, and why |
+| `docs/reviews/MODE-STATE-MACHINE-REVIEW.md` | every mode chart element, message handling, team items (T-1 to T-4) |
+| `docs/reviews/COUPLED-STATE-MACHINE-REVIEW.md` | the signals between the two machines: who writes each one, who reads it |
+| `docs/plans/BOARD-TEST-PLAN.md` | status, the board and bench test plan, decisions waiting |
+| `docs/plans/MODE-BOSS-CHILD-PLAN.md` | the agreed split of the mode machine (not built yet) |
+| `docs/chart-checklists/` | every box and arrow to draw for the split, one file per chart page |
 
 The code comments point to these ("element 17", "note KCK-2"), so any line of the state machines can be traced back
 to the chart and to the decision behind it.
@@ -79,7 +81,7 @@ No combination of the two mode flags can ask for charging while dumping. Only th
 and the power stage below it enforces the dead time on its own.
 
 **One state per chart box (2026-12-11).** The mode machine went from 12 to 30 states: each action box on the chart is
-now done by a state, and the state alone decides the outputs. The list is in `docs/MODE-STATE-MACHINE-REVIEW.md`, "States in the
+now done by a state, and the state alone decides the outputs. The list is in `docs/reviews/MODE-STATE-MACHINE-REVIEW.md`, "States in the
 code". In STATUS, `mode_state` 0-11 mean the same as before, 12-29 are new.
 The charge machine got one state per fault (overvoltage, UVLO / thermal, too slow, `safe_chg` test done), each goes
 straight to Disabled. `charge_state` 0-13 mean the same as before, 14-17 are new. The FAULT event no longer says which
@@ -96,7 +98,7 @@ state the fault came from (`c` is 0), the fault code already does.
 * Top-off every **5 s** (Charge Toggle: CHARGE low 50 ms, then a new cycle), as at RoboCup.
 * New cycles never start closer than **500 ms** apart, measured from the real CHARGE edge.
 * **2 s** wait after the battery appears before the first charge.
-* **Overvoltage:** HV ≥ **220 V** on 3 readings in a row → Disabled. This is the only HV-based rule.
+* **Overvoltage:** HV ≥ **225 V** on 3 readings in a row → Disabled. This is the only HV-based rule.
 * **Disabled is one-way** (until a power cycle): CHARGE low, caps dumped, the reason sent to the Pi.
 * `safe_chg` bench test (charge to ~50 V once, then Disabled) kept behind `SAFE_CHARGE = 0`.
 * Removed: `CHARGE_ALREADY_FULL_HV`, the HV-based "no progress" / "not regulating" / "early DONE" faults, the
@@ -113,7 +115,7 @@ state the fault came from (`c` is 0), the fault code already does.
   the Pi asks. A full dump still takes ~7 s. The reed is read on GPIO28 (flywire from the SHELL_OFF net): 0 V = on,
   1.65 V = off, 3.3 V = disconnected. Shorted reed wires also read 0 V, so they look like "on".
 * **Ignoring the shell:** `SHELL_CHECK_ENABLED = False` in `constants.py`, or the Pi sends `0x2A3 [0]`. The Pi's choice
-  is forgotten on a reboot or a lost heartbeat. The reading is still reported while it is ignored.
+  lasts until the board reboots; a lost heartbeat still dumps, but keeps the choice. The reading is still reported while it is ignored.
 * **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
   `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
   the average properly at zero (< 0.3 V) for 3 s (`SHELL_ON_WAIT_MS`), also after a reboot. `shflip` in the USB `status` line counts how often the reading changed since boot, reported only.
@@ -210,10 +212,12 @@ LT3750, the bank, the dump resistors and the battery. Commands go in as real CAN
 on every pin change (never charging while dumping, the 50 ms dead time both ways, never kicking while charging,
 pulse length, no kick while idle / Locked, ...).
 
-* **90 tests pass.** Every arrow of both charts is exercised (41/41 mode, 24/24 charge).
+* **Last full run: 2026-10-26, 90 tests passed** (`sim/results/test-run-2026-10-26.txt`), every arrow of both
+  charts exercised. That was before the 2026-12-04 state-machine rewrite (the mode machine now has 30 states);
+  not re-run since.
 * Tests are grouped by level: protocol and sensors, kicker maths, PIO waveforms, power stage, charge (one test per
-  charge review element), modes (one test per mode review element), **every event in every state** (12 mode states ×
-  14 events and 11 charge states × 14 events: no exception, no safety violation, the board still answers), system
+  charge review element), modes (one test per mode review element), **every event in every state** (every mode and
+  charge state × 14 events: no exception, no safety violation, the board still answers), system
   (STATUS, console, clock wrap-around, crash → safe state, watchdog), random soak.
 * Bugs the simulator found during the rebuild: the 500 ms GUARD was timed from the request instead of the real CHARGE
   edge; the power-stage dead time could come out at 49.99 ms; a damp kept running after the charge machine disabled

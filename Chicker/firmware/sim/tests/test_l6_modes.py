@@ -1,6 +1,6 @@
 """Level 6: the mode control state machine, driven by real CAN frames on the simulated board.
 
-One test per agreed behaviour in docs/MODE-STATE-MACHINE-REVIEW.md ("element N" / note names in the comments).
+One test per agreed behaviour in docs/reviews/MODE-STATE-MACHINE-REVIEW.md ("element N" / note names in the comments).
 """
 
 import random
@@ -485,7 +485,7 @@ def test_shell_check_can_be_turned_off():
     s.assert_safe()
 
 
-def test_pi_can_ignore_the_shell_until_its_heartbeat_stops():
+def test_pi_can_ignore_the_shell_until_reboot():
     s = _charged()
     s.w.shell_volts = SHELL_DISCONNECTED_V
     _run_until_shell_settles(s)
@@ -496,9 +496,11 @@ def test_pi_can_ignore_the_shell_until_its_heartbeat_stops():
     s.charge()
     s.run(700)
     assert s.app.power.charge_on
-    s.heartbeat_ms = 0                                    # Pi gone: back to checking
+    # /* CHANGED: the shell choice now lasts until reboot */
+    s.heartbeat_ms = 0                                    # Pi gone: dumps, but its shell choice is kept
     s.run(s.constants.HEARTBEAT_TIMEOUT_MS + 100)
-    assert s.mode == "ShellOff" and s.app.shell_check_enabled and s.app.power.discharging
+    assert s.mode == "StartBKBM" and not s.app.shell_check_enabled and s.app.power.discharging
+    # /* END ========================== */
     s.assert_safe()
 
 

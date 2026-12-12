@@ -4,7 +4,7 @@
 #    Each box below was already on the chart, but the code used to do it on the arrow.
 #    Now every box is done by a state, so the state alone decides the outputs.
 #    These states do their job once on entry, then move on in the next loop pass.
-#    In all four files, new or changed code sits between "/* NEW" or "/* CHANGED" and "/* END */".
+#    In all four files, new or changed code sits between "/* NEW ===" or "/* CHANGED: ... */" and "/* END ===".
 #
 #    State                  Box on the chart               Comes from                         Goes to
 #    Heartbeat Lost         Disable Charging, discharge    ANY STATE, heartbeat stops         Start BKBM interrupt
@@ -64,7 +64,7 @@ HEARTBEAT_LOST = const(26)
 HV_ADJUSTMENT = const(27)
 SET_DUTY = const(28)
 SHELL_OFF = const(29)
-# /* END */
+# /* END ========================== */
 
 NAMES = ("WaitForBat", "StartBKBM", "WaitForMessage", "Locked", "AutokickEnableCharging", "WaitForKick",
          "ChargeHold", "DampEnableCharging", "DampChargeHold", "InitialKick", "DampWait", "DampStopPWM",
@@ -73,11 +73,11 @@ NAMES = ("WaitForBat", "StartBKBM", "WaitForMessage", "Locked", "AutokickEnableC
          "ArmKick", "RenewKick", "KickTimedOut", "KickWithPWAssigned", "RechargeForKick",
          "StartDampingPWM", "RenewDamp", "ArmKickInDamp", "DampDone", "HeartbeatLost",
          "HVAdjustment", "SetDuty", "ShellOff")
-         # /* END */
+         # /* END ========================== */
 
 # /* NEW: an AUTOKICK in one of these renews the kick if it is armed (element 23) */
 ON_KICK_PATH = (ARM_KICK, WAIT_FOR_KICK, RENEW_KICK, RECHARGE_FOR_KICK, CHARGE_HOLD)
-# /* END */
+# /* END ========================== */
 
 # States where commands are not acted on (mode element 7: before the board is ready, and Locked)
 NOT_ACCEPTING_COMMANDS = (WAIT_FOR_BAT, START_BKBM, LOCKED, HEARTBEAT_LOST, SHELL_OFF)

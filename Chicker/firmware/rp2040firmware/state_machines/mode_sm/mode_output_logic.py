@@ -42,7 +42,7 @@ class ModeOutputLogic:
             # nothing to do on entry, outputs keep their values
             pass
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == HEARTBEAT_LOST:
             # element 4: nobody is in control, so make the board safe and tell the Pi
             self._disable_charging_and_discharge()
@@ -62,7 +62,7 @@ class ModeOutputLogic:
             self._stop_damp_pwm()
             self._disable_charging_and_discharge()
             self.mode = P.MODE_IDLE
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == WAIT_FOR_MESSAGE:
             # nothing to do on entry, outputs keep their values
@@ -75,7 +75,7 @@ class ModeOutputLogic:
             self._de_arm_kick()
 
         # ---- CHG
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_CHARGE_MODE:
             # also the Pi's "don't kick" command
             self._de_arm_kick()
@@ -85,33 +85,33 @@ class ModeOutputLogic:
         elif self.state == ENABLE_CHARGING:
             # only turns charging on, a kick waiting for the recharge stays assigned (element 20)
             self._enable_charging()
-        # /* END */
+        # /* END ========================== */
 
         # ---- AUTOKICK
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_AUTOKICK_MODE:
             # element 21: the kick timeout counts from the command
             self._de_arm_kick()
             self._autokick_time = now_ms
             self.kick_pulse_width_us = command.width_us
             self.mode = P.MODE_AUTOKICK
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == AUTOKICK_ENABLE_CHARGING:
             # charging on while waiting for "last kick >= 500ms"
             self._enable_charging()
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == ARM_KICK:
             # the break-beam may now assign the kick
             self.armed = 1
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == WAIT_FOR_KICK:
             # nothing to do on entry, outputs keep their values
             pass
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == RENEW_KICK:
             # element 23: "Renew kick timeout with new PW", charging untouched
             self._autokick_time = now_ms
@@ -122,13 +122,13 @@ class ModeOutputLogic:
             self.events.append((P.EV_ARM_EXPIRED, self.kick_pulse_width_us, 0, 0))
             self._de_arm_kick()
             self.mode = P.MODE_CHG
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == CHARGE_HOLD:
             # stop charging but keep the caps charged, CHARGE must be low before a pulse
             self.chg_hold_mode_ctrl = 1
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == KICK_WITH_PW_ASSIGNED:
             # element 19: during a damp the PWM stops and the kick fires in one PIO step, so the ball is held until then
             self._send_kick_pulse(now_ms, ACT_FIRE_REPLACING_PWM, self.kick_pulse_width_us)
@@ -138,10 +138,10 @@ class ModeOutputLogic:
                 self._report_damp_done(now_ms, inputs)
             # one kick per AUTOKICK
             self._de_arm_kick()
-        # /* END */
+        # /* END ========================== */
 
         # ---- DAMP
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == SET_DAMP_MODE:
             # settings are kept, the PWM only starts after the Initial Kick
             self._de_arm_kick()
@@ -150,7 +150,7 @@ class ModeOutputLogic:
             self._damp_timeout_ms = command.hold_ms
             self._damp_initial_kick_us = command.init_kick_us
             self.mode = P.MODE_DAMP
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_ENABLE_CHARGING:
             # charging on while waiting for "last kick >= 500ms"
@@ -166,7 +166,7 @@ class ModeOutputLogic:
             self._initial_kick_time_ms = now_ms
             self._initial_kick_time_us = inputs.now_us
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == START_DAMPING_PWM:
             # duty from the command, corrected for the bank voltage
             self._last_damp_time = now_ms
@@ -177,13 +177,13 @@ class ModeOutputLogic:
                                               inputs.HV_voltage, held_time_ms)
             damp_duration_us = self._damp_duration_us()
             self.actions.append((ACT_PWM_START, self._damp_freq, self.adjusted_duty, damp_duration_us))
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_WAIT:
             # nothing to do on entry, outputs keep their values
             pass
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == HV_ADJUSTMENT:
             # the caps drain while damping, so the duty must rise
             self._prev_adjust_time = now_ms
@@ -214,18 +214,18 @@ class ModeOutputLogic:
             self._report_damp_done(now_ms, inputs)
             self._de_arm_kick()
             self._stop_damp_pwm()
-        # /* END */
+        # /* END ========================== */
 
         elif self.state == DAMP_STOP_PWM:
             # element 20: the kick stays assigned and fires after the recharge
             self._stop_damp_pwm()
             self._report_damp_done(now_ms, inputs)
 
-        # /* NEW */
+        # /* NEW ========================== */
         elif self.state == RECHARGE_FOR_KICK:
             # only turns charging on, a kick waiting for the recharge stays assigned (element 20)
             self._enable_charging()
-        # /* END */
+        # /* END ========================== */
     # /* END of _output_logic */
 
     # ==================================================================== the chart's action boxes

@@ -78,7 +78,7 @@ REJ_NOT_READY = 9         # command before the board is ready (Wait for Bat / St
 F_NONE = 0
 F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / thermal shutdown (element 8)
 F_CHG_TOO_SLOW = 5        # DONE still high 4500 ms after the toggle (element 10)
-F_OVERVOLT = 6            # HV >= 220 V, 3 readings in a row (X-1). EVENT b = the reading, dV
+F_OVERVOLT = 6            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
 F_SAFE_CHARGE_TEST = 8    # safe_chg test finished (element 9): bench mode, needs a power cycle
 F_KICKER_SELFTEST = 10
 F_KICKER_READBACK = 11    # kick pin not low after an abort

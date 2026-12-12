@@ -1,14 +1,19 @@
-# NEXT STEPS (written 2026-10-26)
+# Board test plan (written 2026-10-26, updated 2026-12-12)
 
-Plan for the next session(s), probably after Henry's 4 Nov midterm. Nothing here is implemented yet.
+Plan for the first sessions on the real board (USB only, then the bench with the battery).
 
 ## Where things stand
 
-* Branch `chicker-fw-v2-sim`, last pushed commit `52fbe01`.
-* The firmware is rebuilt from Henry's reviewed charts (`docs/*-STATE-MACHINE-REVIEW.md`, `flowcharts/*-v2.*`).
-* Simulator: 90 tests pass, 0 fail, 3 skipped (bench rehearsal); every arrow of both charts exercised.
-  Full log: `sim/results/test-run-2026-10-26.txt`.
-* Summary for the team: `docs/CHANGES-v2.md`. Status and open items: `docs/REVIEW-PLAN.md`.
+Updated 2026-12-12.
+
+* Branch `chicker-fw-v2-sim`, last commit `3b5ac71` (reed switch, 2026-12-11). Board files are in
+  `rp2040firmware/` (`state_machines/`, `hardware/`, `comms/`).
+* The firmware is built from Henry's reviewed charts (`docs/reviews/*-STATE-MACHINE-REVIEW.md`, `flowcharts/*-v2.*`).
+  The state machines were rewritten on 2026-12-04 (one state per chart box) and the shell reed check was added.
+* Simulator: the last full run (2026-10-26, before that rewrite) passed 90 tests, 3 skipped (bench rehearsal):
+  `sim/results/test-run-2026-10-26.txt`. Not re-run since.
+* Next design step: the mode machine split, `docs/plans/MODE-BOSS-CHILD-PLAN.md`, drawn from `docs/chart-checklists/`.
+* Summary for the team: `docs/CHANGES-v2.md`.
 * **Never run on the real board yet.** The simulator runs the firmware under normal desktop Python, not MicroPython
   on an RP2040, so everything below is about closing that gap safely.
 
@@ -88,22 +93,34 @@ before each. Claude prepares the script, rehearses it on the simulator, and read
 * Stages (from the earlier plan, to update): identify → sensors → dry fire (bank empty) → first charge at a low
   voltage + dump time → voltage ladder with test kicks → damp → full voltage. Automatic abort on anything unexpected;
   the bank is always dumped at the end.
-* Bench measurements on the list (`REVIEW-PLAN.md`): break-beam polarity and flicker; the break-beam during a damp
+* Bench measurements on the list (`CHANGES-v2.md` "Not done yet"): break-beam polarity and flicker; the break-beam during a damp
   (DMP-5); DONE pulse on a full bank (charge N-2); dump curve (~7 s); damp HV-adjustment duty and how fast a hold
   drains the bank (DMP-3); full-charge time (tighten `CHARGE_TIMEOUT_MS` if always < 3 s); kick spacing tuning.
 * **HV ball-hit captures** (`to-test/hv-current-sensing/README.md`): noise floor → charged → hold without ball → hold
   with ball → bounces. Needs `rp2.DMA` (checked in Session 1) and the midplate with the two feedback resistors on its
   5 V buck.
 
+## Tabled for later (Henry, 2026-10-26)
+
+* **Damping PWM precision.** The PIO itself is exact (full 125 MHz clock, 8 ns steps: ~4,200 steps per period at
+  30 kHz, the same as the hardware PWM; only a 40 ns longer low gap once every 25 ms when the next segment loads).
+  Where precision is lost:
+  1. the RoboCup HV-adjustment formula rounds the duty down to a whole percent (`int(...)`): 333 ns steps at 30 kHz,
+     ~40x coarser than the PIO. Dropping the `int()` gives full resolution;
+  2. a new duty lands on the next 25 ms segment, i.e. 25-50 ms after it is computed (the RoboCup PWM peripheral took
+     one period). Shorter segments (e.g. 5 ms) would cut that, at some main-loop cost;
+  3. the two extra duty caps in `kicker.py` (hold-power cap: ~14 % max at full voltage; 200 us per-period on-time cap:
+     20 % max at 1 kHz). Recommendation: remove both.
+
 ## Decisions waiting for Henry
 
 | Item | Where |
 |---|---|
 | Bench charge ceiling / `safe_chg` (blocks the bench script) | charge review element 9 |
-| Remove the two extra damping duty caps (hold-power cap, 200 us on-time cap) | REVIEW-PLAN "Tabled for later" |
-| Damp PWM precision: drop the whole-% rounding? shorter PWM segments (faster duty updates)? | REVIEW-PLAN "Tabled for later" |
+| Remove the two extra damping duty caps (hold-power cap, 200 us on-time cap) | "Tabled for later" above |
+| Damp PWM precision: drop the whole-% rounding? shorter PWM segments (faster duty updates)? | "Tabled for later" above |
 | Wait for Bat bypass for USB testing: (a), (b) or (c) above | this document |
-| Small chart fixes: "5s?" label, leftover `chg_disable_chip_level == 0` label, legend (`chg_stop`, add `chg_hold`); charge chart optional labels | REVIEW-PLAN / mode review |
+| Small chart fixes: "5s?" label, leftover `chg_disable_chip_level == 0` label, legend (`chg_stop`, add `chg_hold`); charge chart optional labels | mode review |
 
 ## For the team (whenever someone talks to them)
 
