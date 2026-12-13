@@ -44,9 +44,9 @@ the code, so it is drawn last.
      │                                                                                      │
      ├── chg_stop_mode_ctrl, chg_hold_mode_ctrl ─────▶ [Charge]                             │
      │                                                                                      │
-     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
+     ├── kick_enable, command ───────────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
      │                                                                                      │
-     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
+     └── damp_enable, command ───────────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
 
 [Charge] ── charger_disabled ──▶ [Supervisor]
 

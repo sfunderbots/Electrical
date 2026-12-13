@@ -23,9 +23,9 @@ machine and its own chart page, so each chart fits on a page and every state set
      │                                                                                      │
      ├── chg_stop_mode_ctrl, chg_hold_mode_ctrl ─────▶ [Charge]                             │
      │                                                                                      │
-     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
+     ├── kick_enable, command ───────────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
      │                                                                                      │
-     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
+     └── damp_enable, command ───────────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
 ```
 
 Commands go down one chain: supervisor → mode → charge / kick / damp. **Only the mode machine talks to Charge, Kick
@@ -142,23 +142,26 @@ Five states. Each mode the Pi can send is a state, the mode machine stays in it 
 one, and the commands are the arrows:
 
 ```
-                ┌─ MODE_IDLE ────────────────────▶ Idle Mode
-any mode state ─┼─ MODE_CHARGE ──────────────────▶ Charge Mode
-(ANY STATE box) ├─ MODE_AUTOKICK, !pwm_running ──▶ Autokick Mode   (also from itself: a renew)
-                └─ MODE_DAMP ────────────────────▶ Damp Mode       (also from itself: a renew)
-Damp Mode ── MODE_AUTOKICK, pwm_running ──▶ Damp Mode (the kick during a damp)
-ready == 0 (any state) ──▶ Not Ready ── ready == 1 ──▶ Idle Mode
+ANY STATE 1 (except Not Ready) ── ready == 0 ──▶ Not Ready ── ready == 1 ──▶ Idle Mode
+
+ANY STATE 2 (except Not Ready) ── command ──▶ ◇ Which Mode? ◇
+      ├── MODE_IDLE ─────▶ Idle Mode
+      ├── MODE_CHARGE ───▶ Charge Mode
+      ├── MODE_AUTOKICK ─▶ ◇ pwm_running? ◇ ── Yes ──▶ Damp Mode       (the kick during a damp)
+      │                                    └── No ───▶ Autokick Mode   (also from itself: Kick decides a renew)
+      ├── MODE_DAMP ─────▶ Damp Mode                                    (also from itself: Damp decides a renew)
+      └── else ──────────▶ back to the state it came from (can't happen)
 ```
 
 **Outputs, every state:**
 
-| Mode state | `chg_stop_mode_ctrl` | `chg_hold_mode_ctrl` | `kick_enable` | `damp_enable` | On entry |
-|---|---|---|---|---|---|
-| Not Ready | 1 (stop + dump) | 0 | 0 | 0 | — |
-| Idle Mode | 1 (stop + dump) | 0 | 0 | 0 | — |
-| Charge Mode | 0 (charging wanted) | 0 | 0 | 0 | — |
-| Autokick Mode | 0 | = `kick_wants_chg_hold` | 1 | 0 | pass the AUTOKICK + PW to Kick (`kick_command`, this pass only) |
-| Damp Mode | 0 | = `damp_wants_chg_hold` | 0 | 1 | pass the command to Damp (`damp_command`, this pass only) |
+| Mode state | `chg_stop_mode_ctrl` | `chg_hold_mode_ctrl` | `kick_enable` | `damp_enable` |
+|---|---|---|---|---|
+| Not Ready | 1 (stop + dump) | 0 | 0 | 0 |
+| Idle Mode | 1 (stop + dump) | 0 | 0 | 0 |
+| Charge Mode | 0 (charging wanted) | 0 | 0 | 0 |
+| Autokick Mode | 0 | = `kick_wants_chg_hold` | 1 | 0 |
+| Damp Mode | 0 | = `damp_wants_chg_hold` | 0 | 1 |
 
 - `pwm_running` comes from the kicker driver and is only true while the damp machine holds the ball.
 - Dumping because the Pi asked is Idle Mode, a state like the others.
@@ -175,10 +178,12 @@ is not used. Two signals are used instead:
 - **Enable:** `kick_enable = 1` only in Autokick Mode; `damp_enable = 1` only in Damp Mode. Kick and Damp each have
   one ANY STATE box: `enable == 0` → **De-arm Kick / Stop PWM** (pin low now, cutting a pulse in flight; wants hold
   = 0) → Ready. This covers IDLE / CHG commands, a switch to the other machine, and Not Ready.
-- **Command:** on entry to Autokick Mode / Damp Mode the mode machine passes the Pi's command down for that one pass
-  (`kick_command`, `damp_command`). Kick and Damp run after the mode machine, so they read it in the same pass. Their
-  Take in Command flowchart latches it as **new request** (like `kick_assigned`); it stays set until a box takes it,
-  whatever state the machine is in.
+- **Command:** a state output. Autokick Mode and Damp Mode pass the input `command` through (`command = command`),
+  the other states output `none`. The supervisor gives one per pass, `none` otherwise, so each command reaches Kick /
+  Damp once, with no extra states. Kick
+  and Damp run after the mode machine, so they read it in the same pass, with the enables already set. Their Take in
+  Command flowchart takes it only while enabled and latches it as **new request** (like `kick_assigned`); it stays
+  set until a box takes it, whatever state the machine is in.
 
 The kick and damp machines check "new request" **before** their own arrows, as the code does now.
 

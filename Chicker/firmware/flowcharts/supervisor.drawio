@@ -447,6 +447,11 @@
         <mxCell id="OlcKykyXRAdpWpQY6r0j-190" edge="1" parent="1" source="OlcKykyXRAdpWpQY6r0j-182" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="OlcKykyXRAdpWpQY6r0j-189" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="OlcKykyXRAdpWpQY6r0j-200" connectable="0" parent="OlcKykyXRAdpWpQY6r0j-190" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="Yes" vertex="1">
+          <mxGeometry relative="1" x="0.1655" y="-1" as="geometry">
+            <mxPoint x="-10" y="-10" as="offset" />
+          </mxGeometry>
+        </mxCell>
         <mxCell id="OlcKykyXRAdpWpQY6r0j-182" parent="1" style="rhombus;whiteSpace=wrap;html=1;shapeInside=1;" value="5ms since last STATUS?" vertex="1">
           <mxGeometry height="66" width="137" x="1061" y="686" as="geometry" />
         </mxCell>

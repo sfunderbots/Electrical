@@ -1,29 +1,37 @@
 # Page 2: Mode
 
 Which mode the Pi asked for. **The referee**: only one of Kick / Damp runs at a time, and it is the only machine that
-talks to Charge, Kick and Damp. No Command Received box, no Wait for Message box: each mode is a state, and the
+writes to Charge, Kick and Damp. No Command Received box, no Wait for Message box: each mode is a state, and the
 commands are the arrows. Five states (decided 2026-12-12).
+
+**How a command reaches Kick and Damp:** a state output, `command`. Autokick Mode and Damp Mode pass the input
+`command` through unchanged (`command = command`); the other states output `command = none`. No `kick_command` /
+`damp_command`, no extra states, and the supervisor never sends to Kick or Damp directly. The input `command` is only
+there in the pass it arrives (one per pass from the supervisor, `none` otherwise), so a held `command = command`
+still hands each AUTOKICK / DAMP down once, and a repeat is a renew. Mode runs first; Kick and Damp run next in the
+same pass and take `command` only while enabled (their Take in Command flowcharts) (decided 2026-12-12).
 
 ## Legend box
 
-- [ ] **Inputs:** `ready` (supervisor), `command` (supervisor, one per loop pass, only while `ready == 1`: MODE_IDLE,
+- [x] **Inputs:** `ready` (supervisor), `command` (supervisor, one per loop pass, only while `ready == 1`: MODE_IDLE,
   MODE_CHARGE, MODE_AUTOKICK + PW, MODE_DAMP + settings), `pwm_running` (kicker driver: a damp holds the ball),
   `kick_wants_chg_hold` (Kick), `damp_wants_chg_hold` (Damp).
-- [ ] **Outputs:** `chg_stop_mode_ctrl` (to the charge machine: 1 = stop and dump), `chg_hold_mode_ctrl` (to the
-  charge machine: 1 = stop charging, keep the caps; the only hold), `kick_enable`, `kick_command` (to Kick),
-  `damp_enable`, `damp_command` (to Damp). The mode machine's state is the mode reported to the Pi.
+- [x] **Outputs:** `chg_stop_mode_ctrl` (to the charge machine: 1 = stop and dump), `chg_hold_mode_ctrl` (to the
+  charge machine: 1 = stop charging, keep the caps; the only hold), `kick_enable` (to Kick: 1 = run, and take an
+  AUTOKICK), `damp_enable` (to Damp: 1 = run, and take a DAMP or AUTOKICK), `command` (to Kick and Damp: the input
+  passed through in Autokick / Damp Mode, else `none`). The mode machine's state is the mode reported to the Pi.
 
 ## Boxes
 
-| Done | Box | `chg_stop_mode_ctrl` | `chg_hold_mode_ctrl` | `kick_enable` | `damp_enable` | On entry |
+| Done | Box | `chg_stop_mode_ctrl` | `chg_hold_mode_ctrl` | `kick_enable` | `damp_enable` | `command` |
 |---|---|---|---|---|---|---|
-| [ ] | Not Ready | 1 | 0 | 0 | 0 | — |
-| [ ] | Idle Mode | 1 | 0 | 0 | 0 | — |
-| [ ] | Charge Mode | 0 | 0 | 0 | 0 | — |
-| [ ] | Autokick Mode | 0 | = `kick_wants_chg_hold` | 1 | 0 | pass the AUTOKICK + PW to Kick (`kick_command`, this pass only) |
-| [ ] | Damp Mode | 0 | = `damp_wants_chg_hold` | 0 | 1 | pass the command to Damp (`damp_command`: DAMP + settings, or AUTOKICK + PW; this pass only) |
+| [x] | Not Ready | 1 | 0 | 0 | 0 | none |
+| [x] | Idle Mode | 1 | 0 | 0 | 0 | none |
+| [x] | Charge Mode | 0 | 0 | 0 | 0 | none |
+| [x] | Autokick Mode | 0 | = `kick_wants_chg_hold` | 1 | 0 | = `command` |
+| [x] | Damp Mode | 0 | = `damp_wants_chg_hold` | 0 | 1 | = `command` |
 
-- `kick_command` / `damp_command` are empty in every other pass.
+- Every output holds for as long as the machine is in the state. Nothing is sent on entry.
 - `chg_hold_mode_ctrl` copies the running machine's hold request, so only the mode machine writes a charge flag.
   The mode machine runs before Kick and Damp, so it sees the request one loop pass late. The charger is still on
   during that pass, so no HV is lost; every fire GUARD waits for `CHARGE low`.
@@ -34,40 +42,72 @@ commands are the arrows. Five states (decided 2026-12-12).
 
 | Done | # | ANY STATE (except …) | Label | To |
 |---|---|---|---|---|
-| [ ] | 1 | except Not Ready | `ready == 0` | Not Ready |
-| [ ] | 2 | except Not Ready, Idle Mode | `MODE_IDLE` | Idle Mode |
-| [ ] | 3 | except Not Ready, Charge Mode | `MODE_CHARGE` | Charge Mode |
-| [ ] | 4 | except Not Ready | `MODE_AUTOKICK && !pwm_running` | Autokick Mode |
-| [ ] | 5 | except Not Ready | `MODE_DAMP` | Damp Mode |
+| [x] | 1 | except Not Ready | `ready == 0` | Not Ready |
+| [x] | 2 | except Not Ready | `command` | ◇ Which Mode? |
 
-Boxes 4 and 5 include their own state: a repeat AUTOKICK in Autokick Mode enters Autokick Mode again, so every
-request is passed down exactly once. Kick or Damp decides whether it is a renew.
+Box 1 is checked first, so a command in the pass `ready` drops is not acted on. No command reaches Not Ready anyway:
+the supervisor's CAN Receive (page 1) rejects commands while `ready == 0`, so the mode machine doesn't check a command
+against `ready` itself.
 
-The mode machine doesn't check a command against `ready`: the supervisor's CAN Receive (page 1) already rejects
-commands while `ready == 0`. Box 1 is still needed, to stop what is already running when `ready` drops.
+## Decisions: Which Mode?, then pwm_running? on the AUTOKICK branch
+
+```
+command ──▶ ◇ Which Mode? ◇
+   ├── MODE_IDLE ─────▶ Idle Mode
+   ├── MODE_CHARGE ───▶ Charge Mode
+   ├── MODE_AUTOKICK ─▶ ◇ pwm_running? ◇ ── Yes ──▶ Damp Mode (the kick during a damp)
+   │                                    └── No ───▶ Autokick Mode
+   ├── MODE_DAMP ─────▶ Damp Mode
+   └── else ──────────▶ back to the state it came from
+```
+
+| Done | Decision | Label | To |
+|---|---|---|---|
+| [x] | Which Mode? | `MODE_IDLE` | Idle Mode |
+| [x] | Which Mode? | `MODE_CHARGE` | Charge Mode |
+| [x] | Which Mode? | `MODE_AUTOKICK` | ◇ pwm_running? |
+| [x] | Which Mode? | `MODE_DAMP` | Damp Mode |
+| [x] | Which Mode? | else | back to the state it came from (can't happen: the supervisor only passes these four) |
+| [x] | pwm_running? | Yes | Damp Mode |
+| [x] | pwm_running? | No | Autokick Mode |
+
+Which Mode? only looks at the command. Whether the damp is holding the ball is a separate question that only matters
+for an AUTOKICK, so it is its own diamond on that branch.
+
+**`pwm_running?` Yes → Damp Mode** is a re-entry: `damp_enable` stays 1, so the damp is **not** restarted. In the
+same pass the damp machine (page 4) takes the AUTOKICK + PW from the passed-through `command` and arms the kick from
+where it is:
+Take in Command sets `new kick request` → Wait → **Arm Kick in Damp** (`armed = 1`, takes the PW) → Wait, PWM still
+holding → ball in the beam → Kick with PW Assigned (or the low-bank path). In Wait, `new kick request` is checked
+before the damp timeout, so a kick that arrives in the last pass of a damp is still armed.
+
+- **Re-entering the same state keeps its outputs:** `kick_enable` / `damp_enable` never drop, so a repeat AUTOKICK or
+  DAMP is taken once (it is only on `command` for one pass) and Kick / Damp decide whether it is a renew. Mode never
+  reads `armed`.
+- `pwm_running` (kicker driver) is the only thing Mode reads to route an AUTOKICK. It is only true while the damp holds
+  the ball, so an AUTOKICK then goes to Damp (the kick fires straight out of the hold). Before the PWM starts, or
+  during a low-bank recharge, it goes to Autokick Mode: Damp de-arms and Kick takes the request.
+- A repeat IDLE or CHARGE re-enters the same state: same outputs. Kick and Damp only take AUTOKICK / DAMP.
 
 ## Arrows
 
 | Done | From | Label | To |
 |---|---|---|---|
-| [ ] | Not Ready | `ready == 1` | Idle Mode |
-| [ ] | Damp Mode | `MODE_AUTOKICK && pwm_running` | Damp Mode (the kick during a damp) |
+| [x] | Not Ready | `ready == 1` | Idle Mode |
 
-- `pwm_running` is only true while the damp holds the ball, so an AUTOKICK then stays in Damp Mode and goes to Damp.
-  Before the PWM starts, or during a low-bank recharge, box 4 switches to Autokick Mode: Damp de-arms and Kick takes
-  the request.
 - The mode machine gets no "done" back: it stays in Autokick Mode / Damp Mode until a different command arrives, also
   after the 2 s arm timeout (decision 2).
 
 ## What this replaces on the old mode chart
 
-- [ ] Wait for Bat, Start BKBM interrupt, Heartbeat Lost, Shell Off, Locked and their ANY STATE boxes: Not Ready,
+- [x] Wait for Bat, Start BKBM interrupt, Heartbeat Lost, Shell Off, Locked and their ANY STATE boxes: Not Ready,
   plus the supervisor's Ready line.
-- [ ] Command Received, Wait for Message: gone (the arrows above).
-- [ ] Message handling (#7): moved to the supervisor's CAN Receive (page 1).
-- [ ] Set Idle Mode, Set Charge Mode, Set Autokick Mode, Set Damp Mode: Idle Mode, Charge Mode, Autokick Mode, Damp
+- [x] Command Received, Wait for Message: gone (the arrows above).
+- [x] Message handling (#7): moved to the supervisor's CAN Receive (page 1).
+- [x] Set Idle Mode, Set Charge Mode, Set Autokick Mode, Set Damp Mode: Idle Mode, Charge Mode, Autokick Mode, Damp
   Mode.
-- [ ] Renew Kick / Renew Damp routing: the arrows back into Autokick Mode / Damp Mode.
-- [ ] Arm Kick in a damp + "set mode back to MODE_DAMP": the Damp Mode → Damp Mode arrow (the mode never leaves Damp
-  Mode).
-- [ ] The kick's and damp's own charge holds: `chg_hold_mode_ctrl` copies `kick_wants_chg_hold` / `damp_wants_chg_hold`.
+- [x] Renew Kick / Renew Damp routing: Which Mode? sends the repeat back into Autokick Mode / Damp Mode, and Kick /
+  Damp decide the renew.
+- [x] Arm Kick in a damp + "set mode back to MODE_DAMP": the AUTOKICK branch's `pwm_running?` Yes → Damp Mode (the
+  mode never leaves Damp Mode).
+- [x] The kick's and damp's own charge holds: `chg_hold_mode_ctrl` copies `kick_wants_chg_hold` / `damp_wants_chg_hold`.
