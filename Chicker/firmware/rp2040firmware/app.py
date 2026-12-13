@@ -86,7 +86,6 @@ class App:
         self.telemetry_period_ms = constants.USB_TELEMETRY_PERIOD_MS
         self._prev_time_telemetry = now_ms
         self.frames_accepted = 0
-        self.frames_rejected = 0
         self.slowest_loop_us = 0
         self._slowest_loop_so_far_us = 0
 
@@ -235,8 +234,9 @@ class App:
         now_ms = utime.ticks_ms()
         commands, reject_reason = P.decode(can_id, data, self.constants)
         if reject_reason:
-            # Bad command: count it, maybe report it, and change nothing (nothing is de-armed)
-            self.frames_rejected += 1
+            # /* CHANGED */
+            # Bad command: maybe report it, change nothing (nothing is de-armed)
+            # /* END */
             if reject_reason != P.REJ_UNKNOWN_ID and self.constants.CAN_SEND_REJECT_EVENTS:
                 self._event(P.EV_CMD_REJECTED, can_id, reject_reason, 0)
         else:
@@ -254,6 +254,9 @@ class App:
                 elif not self.mode.accepts_commands():
                     # not acted on, not saved for later
                     self._reject(command, self._not_accepted_reason())
+                # /* NEW */
+                # Code-only guard, not on the charts: a spamming Pi can't fill memory
+                # /* END */
                 elif len(self._commands) >= COMMAND_QUEUE_MAX:
                     self._reject(command, P.REJ_KICKER_UNAVAILABLE)
                 else:
@@ -282,8 +285,9 @@ class App:
         return P.REJ_FAULTED if self.charge.disabled() else P.REJ_NOT_READY
 
     def _reject(self, command, reject_reason):
-        """Count a command that was not acted on, and tell the Pi."""
-        self.frames_rejected += 1
+        # /* CHANGED */
+        """Tell the Pi a command was not acted on."""
+        # /* END */
         if self.constants.CAN_SEND_REJECT_EVENTS:
             self._event(P.EV_CMD_REJECTED, command.can_id, reject_reason, command.kind)
 
@@ -401,7 +405,7 @@ class App:
         kicker = self.board.kicker
         mode_sm = self.mode
         console.write("T t=%d mode=%s/%d chg=%s hv=%.1f vb=%.2f v5=%.2f done=%d beam=%d ch=%d nd=%d kp=%d "
-                      "armed=%d assigned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d rx=%d rej=%d txe=%d "
+                      "armed=%d assigned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d rx=%d txe=%d "
                       "hbgap=%d lp=%d vs=%.2f shell=%d shchk=%d shflip=%d" % (
                           now_ms, mode_sm.state_name(), mode_sm.mode, self.charge.state_name(),
                           self.HV_voltage, self.battery.voltage, self.voltage_5V, self.board.done.value(),
@@ -409,7 +413,7 @@ class App:
                           0 if self.power.discharging else 1, kicker.pin_level(),
                           mode_sm.armed, mode_sm.kick_assigned, mode_sm.adjusted_duty, self.charge.fault,
                           kicker.pulses, kicker.aborts, kicker.underruns,
-                          self.frames_accepted, self.frames_rejected, self.board.can.tx_errors,
+                          self.frames_accepted, self.board.can.tx_errors,
                           self.hb_gaps, self.slowest_loop_us, self.shell.average_voltage, self.shell.reading,
                           1 if self.shell_check_enabled else 0, self.shell.flips))
 

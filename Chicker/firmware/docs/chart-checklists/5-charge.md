@@ -4,12 +4,14 @@ Changes to `flowcharts/chicker-charge-state-machine-v2.drawio`. Everything not l
 
 ## Legend box
 
-- [ ] `chg_hold_mode_ctrl` stays as drawn, now written by the mode machine only (Autokick Hold, Damp Hold and the two damp
-  Pass boxes): 1 = stop charging but keep the caps charged. Ignored while stopped.
+- [ ] `chg_hold_mode_ctrl` stays as drawn, now written by the mode machine only (it copies Kick's or Damp's hold request in
+  Autokick Mode / Damp Mode): 1 = stop charging but keep the caps charged. Ignored while stopped.
 - [ ] `chg_stop_mode_ctrl` (mode machine) now means: 1 = stop charging and dump, set in Idle Mode (the Pi asked),
-  Not Ready and Abort Kicker (the supervisor's safety stop, passed down by the mode machine).
+  Not Ready (the supervisor's safety stop, passed down by the mode machine).
 - [ ] No input from the supervisor: only the mode machine talks to the charge machine.
 - [ ] "hold" below = `chg_hold_mode_ctrl == 1`.
+- [ ] Renamed 2026-12-12, wherever they appear on this chart: `chg_ok` → `battery_ok`, `chg_disable_chip_level` →
+  `charger_disabled`.
 
 ## Labels to change
 
@@ -20,10 +22,12 @@ Changes to `flowcharts/chicker-charge-state-machine-v2.drawio`. Everything not l
 | [ ] | Wait for Bat → Startup | `chg_stop_mode_ctrl == 0` |
 | [ ] | ANY STATE (overvoltage) → … | `HV >= 225` for 3 readings in a row (`OVERVOLT_V`, `OVERVOLT_SAMPLES`) |
 | [ ] | ANY STATE box texts | "(not Disabled, not a fault state, or current state)" |
+| [ ] | ANY STATE → Wait for Bat | `battery_ok == 0` (rename only) |
+| [ ] | Disabled box text | "Disabled, set `charger_disabled = 1`" (rename only) |
 
-`chg_ok == 1` is dropped from these labels: `chg_stop_mode_ctrl == 0` already means a battery (no battery → the
-supervisor's Wait for Bat → the mode machine's Abort Kicker, `chg_stop_mode_ctrl = 1`, in the same pass). The ANY
-STATE `chg_ok == 0` → Wait for Bat and ANY STATE `chg_stop_mode_ctrl == 1` → Inhibited arrows stay as drawn.
+`battery_ok == 1` is dropped from these labels: `chg_stop_mode_ctrl == 0` already means a battery (no battery → the
+supervisor's `ready = 0` → the mode machine's Not Ready, `chg_stop_mode_ctrl = 1`, in the same pass). The ANY
+STATE → Wait for Bat arrow (renamed only) and ANY STATE `chg_stop_mode_ctrl == 1` → Inhibited stay as drawn.
 
 ## Boxes to add (in the code already)
 

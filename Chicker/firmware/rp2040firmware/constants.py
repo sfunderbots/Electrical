@@ -143,6 +143,9 @@ CAN_TX_ENABLED = True
 CAN_LOOPBACK_SELFTEST = True
 STATUS_PERIOD_MS = 50            # 20 Hz status to the Pi
 STATUS_MIN_GAP_MS = 5            # extra status frames on changes, rate limited
+# /* NEW */
+# Code-only switch, not on the charts: team still deciding on reject events
+# /* END */
 CAN_SEND_REJECT_EVENTS = True    # [T-2, pending team] send a CMD_REJECTED event for a bad / unusable command
 
 # Heartbeat (mode elements 3 and 4, note HB-1). The Pi sends one every 200 ms (5 Hz). Any valid frame from
