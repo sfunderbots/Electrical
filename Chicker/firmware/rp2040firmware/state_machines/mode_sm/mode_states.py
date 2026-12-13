@@ -94,8 +94,10 @@ ACT_PWM_DUTY = const(7)           # (ACT_PWM_DUTY, duty_pct)
 
 class ModeInputs:
     """Everything the mode machine reads, filled by app.py every loop pass."""
+    # /* CHANGED: removed charge_pin_low, kicker_idle: done and the timers guard */
     __slots__ = ("chg_ok", "chg_disable_chip_level", "heartbeat_ok", "shell_off", "command", "HV_voltage",
-                 "done_state", "charge_pin_low", "pwm_running", "kicker_idle", "now_us")
+                 "done_state", "pwm_running", "now_us")
+    # /* END ========================== */
 
     def __init__(self):
         self.chg_ok = 0                  # 1 = battery present
@@ -105,7 +107,7 @@ class ModeInputs:
         self.command = None              # the next good command (protocol.Command), or None
         self.HV_voltage = 0.0            # bank voltage (V)
         self.done_state = 0              # LT3750 DONE pin, 0 = the charger is not running
-        self.charge_pin_low = False      # the CHARGE pin is low right now (power stage)
+        # /* CHANGED: removed charge_pin_low, kicker_idle: done and the timers guard */
         self.pwm_running = False         # "PWM running": a damping hold is on (kicker driver)
-        self.kicker_idle = True          # nothing queued or running on the kick PIO
+        # /* END ========================== */
         self.now_us = 0                  # ticks_us at the start of this pass (the 4 ms wait)

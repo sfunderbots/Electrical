@@ -191,7 +191,6 @@ class Kicker:
         self._pwm_low = 0
         self._pwm_freq = 0
         self._pwm_periods_left = 0              # periods still to queue
-        self._pwm_periods_allowed = 0   # most the hold may still queue (DAMP_MAX_TOTAL_MS backstop)
         self._seg_periods = 1
         self._pwm_queued = False
         self.underruns = 0
@@ -254,40 +253,38 @@ class Kicker:
         self.pulses += 1
 
     def fire(self, width_us):
-        """Send one kick pulse. Returns False if the kicker is busy or failed its self-test."""
-        can_fire = self.ok and self.idle() and not self.pwm_running
+        """Send one kick pulse. Returns False if the kicker failed its self-test."""
+        # /* CHANGED: no busy check, the 500 ms spacing covers it */
+        can_fire = self.ok
+        # /* END ========================== */
         if can_fire:
             self.push(self.pulse_words(width_us))
         return can_fire
 
     # ------------------------------------------------------------------ damping PWM
     def start_pwm(self, freq_hz, duty_pct, duration_us):
-        """Start a damping hold that stops by itself after duration_us (renew_pwm can extend it).
-
-        Backstop below the state machine (mode note DMP-3): however often the hold is renewed, this
-        driver never queues more than DAMP_MAX_TOTAL_MS worth of PWM for one hold.
-        """
-        can_start = self.ok and self.idle()
+        """Start a damping hold that stops by itself after duration_us (renew_pwm can extend it)."""
+        # /* CHANGED: no busy check or 6 s budget, the damp chart's 4 ms wait and 6 s arrow cover them */
+        can_start = self.ok
         if can_start:
             self._pwm_freq = freq_hz
             self._pwm_high, self._pwm_low = pwm_cycles(self.constants, self.cyc_per_us, freq_hz, duty_pct)
-            self._pwm_periods_allowed = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low,
-                                                   self.constants.DAMP_MAX_TOTAL_MS * 1000)
-            wanted_periods = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
-            self._pwm_periods_left = min(self._pwm_periods_allowed, wanted_periods)
+            self._pwm_periods_left = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
             self._seg_periods = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low,
                                            self.constants.DAMP_SEGMENT_MS * 1000)
             self.pwm_running = True
             self._pwm_queued = False
             self.service()
         return can_start
+        # /* END ========================== */
 
     def renew_pwm(self, duration_us):
-        """Renew a running hold: from now it runs for duration_us more (mode element 17), never past the
-        DAMP_MAX_TOTAL_MS budget set by start_pwm. Returns False if no hold is running."""
+        """Renew a running hold: from now it runs for duration_us more (mode element 17).
+        Returns False if no hold is running."""
+        # /* CHANGED: no 6 s budget, the damp chart's 6 s arrow covers it */
         if self.pwm_running:
-            wanted_periods = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
-            self._pwm_periods_left = max(0, min(wanted_periods, self._pwm_periods_allowed))
+            self._pwm_periods_left = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
+        # /* END ========================== */
         return self.pwm_running
 
     def set_duty(self, duty_pct):
@@ -312,7 +309,6 @@ class Kicker:
                 pio_sm.put(words[1])
                 pio_sm.put(words[2])
                 self._pwm_periods_left -= segment_periods
-                self._pwm_periods_allowed -= segment_periods
                 self._pwm_queued = True
             if self._pwm_periods_left == 0 and self.idle():
                 self.pwm_running = False

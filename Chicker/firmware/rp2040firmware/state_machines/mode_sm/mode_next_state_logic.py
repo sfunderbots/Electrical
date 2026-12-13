@@ -233,7 +233,9 @@ class ModeNextStateLogic:
         elif self.state == INITIAL_KICK:
             # "wait for 5 x PW = 4ms", the pulse must also be finished before the PWM starts
             time_since_initial_kick_us = utime.ticks_diff(inputs.now_us, self._initial_kick_time_us)
-            if time_since_initial_kick_us >= constants.DAMP_SETTLE_US and inputs.kicker_idle:
+            # /* CHANGED: timers already cover it, as the chart */
+            if time_since_initial_kick_us >= constants.DAMP_SETTLE_US:
+            # /* END ========================== */
                 # /* CHANGED: used to go straight to DAMP_WAIT */
                 next_state = START_DAMPING_PWM
                 # /* END ========================== */
@@ -244,7 +246,9 @@ class ModeNextStateLogic:
         # /* END ========================== */
 
         elif self.state == DAMP_WAIT:
-            charger_off = inputs.done_state == 0 and inputs.charge_pin_low
+            # /* CHANGED: done only, as the chart and old code */
+            charger_off = inputs.done_state == 0
+            # /* END ========================== */
             time_since_last_damp = utime.ticks_diff(now_ms, self._last_damp_time)
             time_since_initial_kick = utime.ticks_diff(now_ms, self._initial_kick_time_ms)
             time_since_hv_adjustment = utime.ticks_diff(now_ms, self._prev_adjust_time)
@@ -315,7 +319,11 @@ class ModeNextStateLogic:
         return kick_spacing_ok
 
     def _kick_guard_ok(self, inputs):
-        """"GUARD" on the chart: charger off and kicker free. PW was already checked at decode."""
-        charger_off = inputs.done_state == 0 and inputs.charge_pin_low
-        kick_guard_ok = charger_off and inputs.kicker_idle
+        """Arrow into the GUARD: done == 0 (charger not running)."""
+        # /* CHANGED: done only, as the chart and old code */
+        charger_off = inputs.done_state == 0
+        # /* END ========================== */
+        # /* CHANGED: timers already cover it, as the chart */
+        kick_guard_ok = charger_off
+        # /* END ========================== */
         return kick_guard_ok

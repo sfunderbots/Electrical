@@ -174,9 +174,9 @@ class App:
         # /* END ========================== */
         mode_inputs.HV_voltage = self.HV_voltage
         mode_inputs.done_state = board.done.value()
-        mode_inputs.charge_pin_low = not self.power.charge_on
+        # /* CHANGED: removed charge_pin_low, kicker_idle: done and the timers guard */
         mode_inputs.pwm_running = kicker.pwm_running
-        mode_inputs.kicker_idle = kicker.idle()
+        # /* END ========================== */
         mode_inputs.now_us = utime.ticks_us()
         # /* CHANGED: the queue and the rejects were app.py's, now the supervisor's */
         mode_inputs.command = supervisor.commands.pop(0) if supervisor.commands else None
@@ -271,16 +271,14 @@ class App:
                 action_ok = kicker.abort()
             elif action_type == ACT_STOP_PWM:
                 action_ok = kicker.stop_pwm()
-            elif action_type == ACT_FIRE or action_type == ACT_FIRE_REPLACING_PWM:
-                # Last line of defence: never pulse the gate while CHARGE is high
-                if self.power.charge_on:
-                    action_ok = False
-                elif action_type == ACT_FIRE:
-                    action_ok = kicker.fire(action[1])
-                else:
-                    action_ok = kicker.fire_replacing_pwm(action[1])
+            # /* CHANGED: no CHARGE check, the GUARD's done == 0 covers it */
+            elif action_type == ACT_FIRE:
+                action_ok = kicker.fire(action[1])
+            elif action_type == ACT_FIRE_REPLACING_PWM:
+                action_ok = kicker.fire_replacing_pwm(action[1])
             elif action_type == ACT_PWM_START:
-                action_ok = (not self.power.charge_on) and kicker.start_pwm(action[1], action[2], action[3])
+                action_ok = kicker.start_pwm(action[1], action[2], action[3])
+            # /* END ========================== */
             elif action_type == ACT_PWM_RENEW:
                 action_ok = kicker.renew_pwm(action[1])
             else:

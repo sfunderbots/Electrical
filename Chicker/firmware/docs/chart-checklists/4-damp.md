@@ -19,24 +19,16 @@ supervisor → mode → kick → **damp** → charge.
   - `damp_enable` (mode machine): 1 = run, and take a DAMP or AUTOKICK
   - `command` (mode machine, passed through; one per pass, `none` otherwise): Damp takes DAMP + settings (freq,
     duty, timeout, Initial Kick PW) or AUTOKICK + PW
-  - `HV` (cap voltage), `done` (LT3750 DONE pin), `CHARGE low` (charge pin)
-  - `kicker_idle`, `last pulse time` (kicker driver: any pulse, kick or damp)
-  - `kick_assigned` (Assign Kick flowchart below: the ball broke the beam while armed)
+  - `HV` (cap voltage), `done` (LT3750 DONE pin)
+  - `last pulse time` (kicker driver: any pulse, kick or damp)
+  - `beam_on` (Break-beam, page 6; read by Assign Kick below)
 - [ ] **Outputs:**
   - `damp_wants_chg_hold` (to the mode machine): 1 = please hold the charger, keep the caps
-  - `armed` (to Assign Kick): 1 = the beam may assign a kick during the damp
-  - `kicker action` (to the kicker driver): none / fire PW / start PWM / set duty / renew PWM / fire PW replacing
+  - `armed` (to the supervisor: `FL_ARMED` in STATUS): 1 = the beam may assign a kick during the damp. Assign Kick
+    below reads it too.
+  - `kicker_action` (to the kicker driver): none / fire PW / start PWM / set duty / renew PWM / fire PW replacing
     the PWM / stop PWM / abort
   - `event` (to the supervisor's CAN Send): none / `EV_KICK_FIRED` / `EV_DAMP_DONE` (Kick with PW Assigned sends both)
-- [ ] **Variables** (kept by this machine, changed only where a state says so):
-  - `new damp request`, `new kick request`: latched by Take in Command. Each stays set until a state takes it
-    (Take Damp Request / Renew Damp, Arm Kick in Damp) or De-arm Kick / Stop PWM clears it.
-  - `kick queued`: set by Arm Kick in Damp, cleared by Ready and by every state that fires or ends the damp. The loop
-    states output
-    `armed = kick queued`, so a queued kick survives the 25 ms duty updates and the renews (element 17). The other
-    way would be a second copy of the whole loop for "kick queued".
-  - the settings, the kick PW, the damp timer, the Initial Kick time, the PWM stop time, the HV-adjustment timer,
-    the start HV.
 
 ## Diagram
 
@@ -44,112 +36,150 @@ supervisor → mode → kick → **damp** → charge.
 ANY STATE 1 (except De-arm Kick / Stop PWM, Ready) ── damp_enable == 0 ──▶ De-arm Kick / Stop PWM ── (next pass) ──▶ Ready
 
 Ready
-  │ (1) damp_enable == 1 && new damp request
+  │ (1) damp_enable == 1 && new_damp_request
   ▼
-Take Damp Request ◀───── (1) new damp request ───── from Wait for Spacing and HV, Charge Hold, Wait for Settle,
+Take Damp Request ◀───── (1) new_damp_request ───── from Wait for Spacing and HV, Charge Hold, Wait for Settle,
   │ (next pass)                                     Recharge for Kick, Kick Charge Hold (a new damp starts over)
   ▼
 Wait for Spacing and HV
   │ (2) time since last pulse >= 500 ms && HV >= 180 V
   ▼
 Charge Hold
-  │ (2) GUARD: done == 0 && CHARGE low && kicker_idle
+  │ (2) GUARD: done == 0
   ▼
 Initial Kick
   │ (next pass)
   ▼
 Wait for Settle
-  │ (2) time since Initial Kick >= 4 ms && kicker_idle
+  │ (2) initial_kick_timer >= 4 ms
   ▼
 Start Damping PWM
   │ (next pass)
   ▼
-┌─────────────────────────── damp loop: armed = kick queued ───────────────────────────┐
-│ Wait ── (1) new damp request ──────────▶ Renew Damp ── (next pass) ──▶ Wait            │
-│   │ ─── (2) new kick request ──────────▶ Arm Kick in Damp ── (next pass) ──▶ Wait      │
-│   │ ─── (6) 25 ms since HV adjustment ─▶ HV Adjustment ── (next pass) ──▶ Set Duty     │
+┌─────────────────────────── damp loop: armed = kick_queued ───────────────────────────┐
+│ Wait ── (1) new_damp_request ──────────▶ Renew Damp ── (next pass) ──▶ Wait            │
+│   │ ─── (2) new_kick_request ──────────▶ Arm Kick in Damp ── (next pass) ──▶ Wait      │
+│   │ ─── (6) hv_adjust_timer >= 25 ms ──▶ HV Adjustment ── (next pass) ──▶ Set Duty     │
 │   │                                       Set Duty ── (next pass) ──▶ Wait             │
 └───┼───────────────────────────────────────────────────────────────────────────────────┘
-    ├── (3) kick_assigned == 1 && HV >= 100 V && done == 0 && CHARGE low ──▶ Kick with PW Assigned ── (next pass) ──▶ Ready
+    ├── (3) kick_assigned == 1 && HV >= 100 V && done == 0 ──▶ Kick with PW Assigned ── (next pass) ──▶ Ready
     ├── (4) kick_assigned == 1 && HV < 100 V ──▶ Stop PWM
     │                                              │ (next pass)
     │                                              ▼
     │                                            Wait After Stop
-    │                                              │ (1) time since PWM stopped >= 50 ms
+    │                                              │ (1) pwm_stop_timer >= 50 ms
     │                                              ▼
     │                                            Recharge for Kick
     │                                              │ (2) HV >= 100 V
     │                                              ▼
     │                                            Kick Charge Hold
-    │                                              │ (2) GUARD: done == 0 && CHARGE low && kicker_idle
+    │                                              │ (2) GUARD: done == 0
     │                                              ▼
     │                                            Kick after Recharge ── (next pass) ──▶ Ready
-    └── (5) time since last DAMP >= timeout || time since Initial Kick >= 6 s ──▶ Damp Done ── (next pass) ──▶ Ready
+    └── (5) damp_timer >= timeout || initial_kick_timer >= 6 s ──▶ Damp Done ── (next pass) ──▶ Ready
 ```
 
 ## States and their outputs (paste into the output blocks)
 
-| Done | State | `damp_wants_chg_hold` | `armed` | `kicker action` | `event` | Also does | Lasts |
+| Done | State | `damp_wants_chg_hold` | `armed` | `kicker_action` | `event` | Also does | Lasts |
 |---|---|---|---|---|---|---|---|
-| [ ] | Ready | 0 | 0 | none | none | `kick_assigned = 0`, `kick queued = 0` | until a request |
-| [ ] | Take Damp Request | 0 | 0 | none | none | `kick_assigned = 0`, `new damp request = 0`, take the settings | one pass |
+| [ ] | Ready | 0 | 0 | none | none | — | until a request |
+| [ ] | Take Damp Request | 0 | 0 | none | none | `kick_assigned = 0`, `kick_queued = 0`, `new_damp_request = 0`, `damp_settings = new_damp_settings` | one pass |
 | [ ] | Wait for Spacing and HV | 0 | 0 | none | none | — | until 500 ms and 180 V |
 | [ ] | Charge Hold | 1 | 0 | none | none | — | until the GUARD |
-| [ ] | Initial Kick | 1 | 0 | fire the Initial Kick PW (800 µs) | none | note the Initial Kick time | one pass |
+| [ ] | Initial Kick | 1 | 0 | fire the Initial Kick PW (800 µs) | none | restart `initial_kick_timer` | one pass |
 | [ ] | Wait for Settle | 1 | 0 | none | none | — | until 4 ms after the Initial Kick |
-| [ ] | Start Damping PWM | 1 | 0 | start PWM (freq, duty corrected for HV) | none | restart the damp timer and the HV-adjustment timer, store the start HV | one pass |
-| [ ] | Wait | 1 | `kick queued` | none (the PWM keeps running) | none | — | until an arrow |
-| [ ] | HV Adjustment | 1 | `kick queued` | none | none | compute the new duty from HV and hold time, restart the HV-adjustment timer | one pass |
-| [ ] | Set Duty | 1 | `kick queued` | set duty | none | — | one pass |
-| [ ] | Renew Damp | 1 | `kick queued` | renew PWM (settings kept, no new Initial Kick) | none | `new damp request = 0`, restart the damp timer | one pass |
-| [ ] | Arm Kick in Damp | 1 | 1 | none | none | `new kick request = 0`, take the PW, `kick_assigned = 0`, `kick queued = 1` | one pass |
-| [ ] | Kick with PW Assigned | 1 | 0 | fire PW replacing the PWM (same PIO step) | `EV_KICK_FIRED`, `EV_DAMP_DONE` | `kick_assigned = 0`, `kick queued = 0` | one pass |
-| [ ] | Stop PWM | 1 | 1 | stop PWM | `EV_DAMP_DONE` | note the PWM stop time (the kick stays assigned) | one pass |
+| [ ] | Start Damping PWM | 1 | 0 | start PWM (freq, duty corrected for HV) | none | restart `damp_timer` and `hv_adjust_timer`, `start_HV = HV` | one pass |
+| [ ] | Wait | 1 | `kick_queued` | none (the PWM keeps running) | none | — | until an arrow |
+| [ ] | HV Adjustment | 1 | `kick_queued` | none | none | `new_duty` from `damp_settings` duty, `start_HV`, HV and hold time, restart `hv_adjust_timer` | one pass |
+| [ ] | Set Duty | 1 | `kick_queued` | set duty (`new_duty`) | none | — | one pass |
+| [ ] | Renew Damp | 1 | `kick_queued` | renew PWM (settings kept, no new Initial Kick) | none | `new_damp_request = 0`, restart `damp_timer` | one pass |
+| [ ] | Arm Kick in Damp | 1 | 1 | none | none | `new_kick_request = 0`, `kick_assigned = 0`, `kick_queued = 1` | one pass |
+| [ ] | Kick with PW Assigned | 1 | 0 | fire PW replacing the PWM (same PIO step) | `EV_KICK_FIRED`, `EV_DAMP_DONE` | — | one pass |
+| [ ] | Stop PWM | 1 | 1 | stop PWM | `EV_DAMP_DONE` | restart `pwm_stop_timer` (the kick stays assigned) | one pass |
 | [ ] | Wait After Stop | 1 | 1 | none | none | — | until 50 ms after the PWM stopped |
 | [ ] | Recharge for Kick | 0 | 1 | none | none | — | until 100 V |
 | [ ] | Kick Charge Hold | 1 | 1 | none | none | — | until the GUARD |
-| [ ] | Kick after Recharge | 1 | 0 | fire PW | `EV_KICK_FIRED` | `kick_assigned = 0`, `kick queued = 0` | one pass |
-| [ ] | Damp Done | 0 | 0 | stop PWM | `EV_DAMP_DONE` | `kick_assigned = 0`, `kick queued = 0` | one pass |
-| [ ] | De-arm Kick / Stop PWM | 0 | 0 | abort (pin low now, cuts a pulse in flight) | none | `kick_assigned = 0`, `kick queued = 0`, both new requests = 0 | one pass |
+| [ ] | Kick after Recharge | 1 | 0 | fire PW | `EV_KICK_FIRED` | — | one pass |
+| [ ] | Damp Done | 0 | 0 | stop PWM | `EV_DAMP_DONE` | — | one pass |
+| [ ] | De-arm Kick / Stop PWM | 0 | 0 | abort (pin low now, cuts a pulse in flight) | none | `new_damp_request = 0`, `new_kick_request = 0` | one pass |
+
+## State boxes for the drawing (short form)
+
+In each state box: ▱ outputs ▱ (they leave the sheet; each one is 0 / none unless the box lists it), then
+(variables) in brackets (kept by this machine; each one keeps its value unless the box sets it). Put this rule in
+the legend.
+
+| Done | State | ▱ Outputs | (Variables) |
+|---|---|---|---|
+| [ ] | Ready | — | — |
+| [ ] | Take Damp Request | — | (`kick_assigned = 0`, `kick_queued = 0`, `new_damp_request = 0`, `damp_settings = new_damp_settings`) |
+| [ ] | Wait for Spacing and HV | — | — |
+| [ ] | Charge Hold | `damp_wants_chg_hold = 1` | — |
+| [ ] | Initial Kick | `damp_wants_chg_hold = 1`, `kicker_action = fire Initial Kick PW` | (restart `initial_kick_timer`) |
+| [ ] | Wait for Settle | `damp_wants_chg_hold = 1` | — |
+| [ ] | Start Damping PWM | `damp_wants_chg_hold = 1`, `kicker_action = start PWM` | (restart `damp_timer` and `hv_adjust_timer`, `start_HV = HV`) |
+| [ ] | Wait | `damp_wants_chg_hold = 1`, `armed = kick_queued` | — |
+| [ ] | HV Adjustment | `damp_wants_chg_hold = 1`, `armed = kick_queued` | (compute `new_duty`, restart `hv_adjust_timer`) |
+| [ ] | Set Duty | `damp_wants_chg_hold = 1`, `armed = kick_queued`, `kicker_action = set duty` to `new_duty` | — |
+| [ ] | Renew Damp | `damp_wants_chg_hold = 1`, `armed = kick_queued`, `kicker_action = renew PWM` | (`new_damp_request = 0`, restart `damp_timer`) |
+| [ ] | Arm Kick in Damp | `damp_wants_chg_hold = 1`, `armed = 1` | (`new_kick_request = 0`, `kick_assigned = 0`, `kick_queued = 1`) |
+| [ ] | Kick with PW Assigned | `damp_wants_chg_hold = 1`, `kicker_action = fire PW replacing the PWM`, `event = EV_KICK_FIRED, EV_DAMP_DONE` | — |
+| [ ] | Stop PWM | `damp_wants_chg_hold = 1`, `armed = 1`, `kicker_action = stop PWM`, `event = EV_DAMP_DONE` | (restart `pwm_stop_timer`) |
+| [ ] | Wait After Stop | `damp_wants_chg_hold = 1`, `armed = 1` | — |
+| [ ] | Recharge for Kick | `armed = 1` | — |
+| [ ] | Kick Charge Hold | `damp_wants_chg_hold = 1`, `armed = 1` | — |
+| [ ] | Kick after Recharge | `damp_wants_chg_hold = 1`, `kicker_action = fire PW`, `event = EV_KICK_FIRED` | — |
+| [ ] | Damp Done | `kicker_action = stop PWM`, `event = EV_DAMP_DONE` | — |
+| [ ] | De-arm Kick / Stop PWM | `kicker_action = abort` | (`new_damp_request = 0`, `new_kick_request = 0`) |
 
 ## Arrows (numbered = checked in that order)
 
 | Done | From | # | Label | To |
 |---|---|---|---|---|
 | [ ] | ANY STATE (except De-arm Kick / Stop PWM, Ready) | 1 | `damp_enable == 0` | De-arm Kick / Stop PWM |
-| [ ] | Ready | 1 | `damp_enable == 1 && new damp request` | Take Damp Request |
+| [ ] | Ready | 1 | `damp_enable == 1 && new_damp_request` | Take Damp Request |
 | [ ] | Take Damp Request | — | (next pass) | Wait for Spacing and HV |
-| [ ] | Wait for Spacing and HV | 1 | `new damp request` | Take Damp Request |
+| [ ] | Wait for Spacing and HV | 1 | `new_damp_request` | Take Damp Request |
 | [ ] | Wait for Spacing and HV | 2 | `time since last pulse >= 500 ms && HV >= DAMP_MIN_HV (180 V)` | Charge Hold |
-| [ ] | Charge Hold | 1 | `new damp request` | Take Damp Request |
-| [ ] | Charge Hold | 2 | GUARD: `done == 0 && CHARGE low && kicker_idle` | Initial Kick |
+| [ ] | Charge Hold | 1 | `new_damp_request` | Take Damp Request |
+| [ ] | Charge Hold | 2 | GUARD: `done == 0` | Initial Kick |
 | [ ] | Initial Kick | — | (next pass) | Wait for Settle |
-| [ ] | Wait for Settle | 1 | `new damp request` | Take Damp Request |
-| [ ] | Wait for Settle | 2 | `time since Initial Kick >= DAMP_SETTLE_US (5 × PW = 4 ms) && kicker_idle` | Start Damping PWM |
+| [ ] | Wait for Settle | 1 | `new_damp_request` | Take Damp Request |
+| [ ] | Wait for Settle | 2 | `initial_kick_timer >= DAMP_SETTLE_US (5 × PW = 4 ms)` | Start Damping PWM |
 | [ ] | Start Damping PWM | — | (next pass) | Wait |
-| [ ] | Wait | 1 | `new damp request` | Renew Damp |
-| [ ] | Wait | 2 | `new kick request` | Arm Kick in Damp |
-| [ ] | Wait | 3 | `kick_assigned == 1 && HV >= 100 V && done == 0 && CHARGE low` | Kick with PW Assigned |
+| [ ] | Wait | 1 | `new_damp_request` | Renew Damp |
+| [ ] | Wait | 2 | `new_kick_request` | Arm Kick in Damp |
+| [ ] | Wait | 3 | `kick_assigned == 1 && HV >= 100 V && done == 0` | Kick with PW Assigned |
 | [ ] | Wait | 4 | `kick_assigned == 1 && HV < 100 V` | Stop PWM |
-| [ ] | Wait | 5 | `time since last DAMP >= timeout \|\| time since Initial Kick >= DAMP_MAX_TOTAL_MS (6 s)` | Damp Done |
-| [ ] | Wait | 6 | `time since HV adjustment >= DAMP_ADJUST_PERIOD_MS (25 ms)` | HV Adjustment |
+| [ ] | Wait | 5 | `damp_timer >= timeout \|\| initial_kick_timer >= DAMP_MAX_TOTAL_MS (6 s)` | Damp Done |
+| [ ] | Wait | 6 | `hv_adjust_timer >= DAMP_ADJUST_PERIOD_MS (25 ms)` | HV Adjustment |
 | [ ] | HV Adjustment | — | (next pass) | Set Duty |
 | [ ] | Set Duty | — | (next pass) | Wait |
 | [ ] | Renew Damp | — | (next pass) | Wait |
 | [ ] | Arm Kick in Damp | — | (next pass) | Wait |
 | [ ] | Kick with PW Assigned | — | (next pass) | Ready |
 | [ ] | Stop PWM | — | (next pass) | Wait After Stop |
-| [ ] | Wait After Stop | 1 | `time since PWM stopped >= 50 ms` | Recharge for Kick |
-| [ ] | Recharge for Kick | 1 | `new damp request` | Take Damp Request |
+| [ ] | Wait After Stop | 1 | `pwm_stop_timer >= 50 ms` | Recharge for Kick |
+| [ ] | Recharge for Kick | 1 | `new_damp_request` | Take Damp Request |
 | [ ] | Recharge for Kick | 2 | `HV >= 100 V` | Kick Charge Hold |
-| [ ] | Kick Charge Hold | 1 | `new damp request` | Take Damp Request |
-| [ ] | Kick Charge Hold | 2 | GUARD: `done == 0 && CHARGE low && kicker_idle` | Kick after Recharge |
+| [ ] | Kick Charge Hold | 1 | `new_damp_request` | Take Damp Request |
+| [ ] | Kick Charge Hold | 2 | GUARD: `done == 0` | Kick after Recharge |
 | [ ] | Kick after Recharge | — | (next pass) | Ready |
 | [ ] | Damp Done | — | (next pass) | Ready |
 | [ ] | De-arm Kick / Stop PWM | — | (next pass) | Ready |
 
 ## Why it works this way
 
+- **Settings are capped, not rejected** (Take in Command): freq 1–40 kHz, duty 0.5–95 %, timeout up to 5 s, Initial
+  Kick PW and kick PW 100–5000 µs. A DAMP or AUTOKICK outside them still runs, at the nearest limit.
+- **`kick_assigned` and `kick_queued` are cleared only where a new damp or a new kick starts** (Take Damp Request,
+  Arm Kick in Damp): every damp loop starts with Take Damp Request, so a clear anywhere else does nothing.
+- **`armed = kick_queued` in the loop states:** a queued kick survives the 25 ms duty updates and the renews
+  (element 17). The other way would be a second copy of the whole loop.
+- **Renew Damp keeps `damp_settings`:** a repeat DAMP only restarts `damp_timer`, so Take in Command keeps the new
+  settings apart (`new_damp_settings`) until Take Damp Request takes them.
+- **One `kick_PW`:** Take in Command writes it straight away; `new_kick_request` (arrow 2 of Wait) arms it.
 - **Requests wait for a waiting state.** Only the waiting states check requests (Ready, Wait for Spacing and HV,
   Charge Hold, Wait for Settle, Wait, Recharge for Kick, Kick Charge Hold). The one-pass states (Initial Kick,
   HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Stop PWM) leave a request latched; the next waiting state
@@ -171,8 +201,8 @@ Start Damping PWM
 ( Start ) ──▶ ◇ damp_enable == 1? ◇ ── No ──▶ ( End )   (disabled: ignore)
                      │ Yes
                      ▼
-              ◇ command? ◇ ── DAMP ─────▶ ▭ new damp request = 1, keep the settings ▭ ──▶ ( End )
-                     │ ──── AUTOKICK ──▶ ▭ new kick request = 1, keep its PW ▭ ──────────▶ ( End )
+              ◇ command? ◇ ── DAMP ─────▶ ▭ new_damp_request = 1, new_damp_settings = its settings, capped ▭ ──▶ ( End )
+                     │ ──── AUTOKICK ──▶ ▭ new_kick_request = 1, kick_PW = its PW capped ▭ ────────────────────▶ ( End )
                      │ else (none, IDLE, CHARGE)
                      ▼
                   ( End )   (ignore)

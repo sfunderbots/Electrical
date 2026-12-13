@@ -176,37 +176,35 @@ and never loses one.** A start / done handshake loses a request that arrives whi
 is not used. Two signals are used instead:
 
 - **Enable:** `kick_enable = 1` only in Autokick Mode; `damp_enable = 1` only in Damp Mode. Kick and Damp each have
-  one ANY STATE box: `enable == 0` → **De-arm Kick / Stop PWM** (pin low now, cutting a pulse in flight; wants hold
+  one ANY STATE box: `enable == 0` → **De-arm Kick / Stop PWM** (Kick: **Abort Kick**) (pin low now, cutting a pulse in flight; wants hold
   = 0) → Ready. This covers IDLE / CHG commands, a switch to the other machine, and Not Ready.
 - **Command:** a state output. Autokick Mode and Damp Mode pass the input `command` through (`command = command`),
   the other states output `none`. The supervisor gives one per pass, `none` otherwise, so each command reaches Kick /
   Damp once, with no extra states. Kick
   and Damp run after the mode machine, so they read it in the same pass, with the enables already set. Their Take in
-  Command flowchart takes it only while enabled and latches it as **new request** (like `kick_assigned`); it stays
+  Command flowchart takes it only while enabled and latches it as `new_request` (like `kick_assigned`); it stays
   set until a box takes it, whatever state the machine is in.
 
-The kick and damp machines check "new request" **before** their own arrows, as the code does now.
+Damp checks its requests **before** its own arrows. Kick only reads `new_request` in Ready (renews are done by its
+Renew Command).
 
 ## Kick machine
 
-**States:** Ready, Take Kick Request, Wait for Spacing, Arm Kick, Wait for Kick, Renew Kick, Charge Hold, Kick with
-PW Assigned, Kick Timed Out, De-arm Kick / Stop PWM. Full list: `../chart-checklists/3-kick.md`.
+**States:** Ready, Wait for Spacing, Arm Kick, Wait for Kick, Charge Hold, Kick with PW Assigned, Timeout, Abort Kick,
+De-arm Kick. Full list: `../chart-checklists/3-kick.md` (redrawn 2026-12-13 to follow the old chart).
 
-| In state | New request | Goes to |
+| In state | AUTOKICK does | Goes to |
 |---|---|---|
-| Ready (nothing armed, e.g. just after a kick) | a new kick | Take Kick Request → Wait for Spacing → Arm Kick → Wait for Kick |
-| Wait for Spacing (not armed yet) | newest PW, 2 s timer restarts | Take Kick Request → Wait for Spacing |
-| Wait for Kick, Charge Hold (armed) | renew (element 23) | Renew Kick → Wait for Kick |
+| Ready (nothing armed, e.g. just after a kick) | a new kick | Wait for Spacing → Arm Kick → Wait for Kick |
+| Wait for Spacing, Arm Kick, Wait for Kick, Charge Hold | renew: newest PW, 2 s restarts, `kick_assigned` kept (element 23) | stays |
 
-- Take Kick Request (`armed = 0`) and Renew Kick (`armed = 1`) are two boxes, so each sets `armed` the same way
-  every time.
+- Renew Command does the renew itself (PW, `kick_timeout`), so there is no Renew Kick state. `new_request` is only
+  read by Ready and cleared where a kick ends.
 - The 500 ms spacing counts from the last pulse of **any** machine; the kicker driver keeps that time.
-- **After a kick:** Kick with PW Assigned → Ready. No Done state. A request that arrived during the fire is taken on
-  the next pass. The 500 ms spacing (`KICK_MIN_INTERVAL_MS`) gates the **arm**, so back-to-back requests never make
-  an oversized kick (KCK-2).
-- **A repeat AUTOKICK in the same pass as the fire** is taken first, as a renew: one kick with the newest PW, a few ms
-  later. Never a second kick. Same as today.
-- Wait for Kick → 2 s with no ball → Kick Timed Out (de-arm, EV_ARM_EXPIRED) → Ready.
+- **After a kick:** Kick with PW Assigned → De-arm Kick → Ready. No Done state. The 500 ms spacing (`KICK_MIN_INTERVAL_MS`) gates
+  the **arm**, so back-to-back requests never make an oversized kick (KCK-2).
+- **A repeat AUTOKICK in the same pass as the fire** is a renew of that kick. Never a second kick.
+- Wait for Kick → 2 s with no ball → Timeout (EV_ARM_EXPIRED) → De-arm Kick → Ready.
 
 ## Damp machine
 
@@ -245,11 +243,10 @@ Only the mode machine talks to the charge machine, with two flags:
 - Charging goes on and off inside a kick or damp. The kick / damp machine asks with `kick_wants_chg_hold` /
   `damp_wants_chg_hold`, set in each of its states; the mode machine copies it into `chg_hold_mode_ctrl`. Decided
   2026-12-12: Kick and Damp never write a charge flag, so only one machine controls charging.
-- **Delay:** the mode machine runs before Kick and Damp, so it sees a request one loop pass late. The charger is still on in
-  that pass, so no HV is lost; the time between the charger stopping and the kick is one pass, as before. Every fire
-  GUARD waits for `CHARGE low`, so a kick never fires before the hold is real.
-- A damp renew never drops the hold (Renew Damp asks for one). A kick renew in the kick's Charge Hold drops it for
-  about two passes (Renew Kick, Wait for Kick); New Charge holds CHARGE low for 50 ms, so the charger can't start.
+- **Delay:** the mode machine runs before Kick and Damp, so it sees a request one loop pass late. Every fire waits only
+  for `done == 0`, as the old code did, so a kick can fire in the pass the charger stops.
+- A damp renew never drops the hold (Renew Damp asks for one). A kick renew never drops it either: Kick stays in
+  Charge Hold.
 
 **Damp:**
 
@@ -262,7 +259,7 @@ Only the mode machine talks to the charge machine, with two flags:
 
 | Kick state | `kick_wants_chg_hold` |
 |---|---|
-| Ready, Wait for Spacing, Arm Kick, Wait for Kick, Renew Kick, Kick Timed Out, De-arm Kick / Stop PWM | 0: charging |
+| Ready, Wait for Spacing, Arm Kick, Wait for Kick, Timeout, Abort Kick, De-arm Kick | 0: charging |
 | Charge Hold, Kick with PW Assigned | 1: hold |
 
 **Charge chart changes:**
@@ -331,8 +328,8 @@ mode items are fixed there, not on the old chart.
 - Bank too low in a damp: chart Stop PWM → Enable Charging → Charge Hold; code Stop PWM → Recharge for Kick → wait
   for kick → Charge Hold.
 - Heartbeat ANY STATE: the code also skips Start BKBM and Shell Off.
-- Kick GUARD: the chart lists PW 100–5000 µs; the code checks PW at decode, and its GUARD is "charger off and kicker
-  free".
+- Kick: the arrow is `done == 0`; the GUARD is the PW 100–5000 µs cap. The code caps the PW when it takes the
+  AUTOKICK.
 - After the 2 s timeout the code also sets `mode = MODE_CHARGE` and sends ARM_EXPIRED.
 
 **Mode chart: drawing mistakes**

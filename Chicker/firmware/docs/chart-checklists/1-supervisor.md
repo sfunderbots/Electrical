@@ -51,7 +51,7 @@ process (drawn separately below).
 ```
           ( Frame arrives )
                   │
-     ◇ Valid ID, length, PW? ◇ ── No ──▶ ▭‖ Send Reject Event (Invalid frame) ‖ ──────────────────▶ ( Frame Processed )
+     ◇ Valid ID, length? ◇ ───── No ──▶ ▭‖ Send Reject Event (Invalid frame) ‖ ──────────────────▶ ( Frame Processed )
                   │ Yes                                                                                  ▲
   ◇ Is it a SHELL_MONITOR frame? ◇ ── Yes ──▶ ▭ Set shell_monitor_on ▭ ───────────▶ ┐                    │
                   │ No                                                              │                    │
@@ -67,7 +67,8 @@ process (drawn separately below).
 ```
 
 - [x] ( **Frame arrives** )
-- [x] ◇ **Valid ID, length, PW?** `protocol.decode`: known CAN id, right length, PW in range (100–5000 µs).
+- [x] ◇ **Valid ID, length?** `protocol.decode`: known CAN id, right length. The kick PW and the damp settings are
+  not checked here: Kick and Damp cap them (pages 3, 4).
   - [x] **No** → ▭‖ Send Reject Event (Invalid frame) → ( Frame Processed ). Nothing else changes; nothing is
     de-armed; the heartbeat timer is **not** restarted. An unknown CAN id (another board's frame) gets no event.
 - [x] ◇ **Is it a SHELL_MONITOR frame?** Checked **before** `ready`, so the Pi can turn the shell monitor off
@@ -79,7 +80,7 @@ process (drawn separately below).
 - [x] ◇ **Is it a command frame?** (`CMD_MODE`, `CMD_AUTOKICK`, `CMD_DAMP`)
   - [x] **No (else)** → ▭‖ Send Reject Event (Unhandled), reason `UNHANDLED` (new) → ( Frame Processed ). The
     heartbeat timer is **not** restarted: a frame the board doesn't recognise is no proof the Pi is working. "Valid
-    ID, length, PW?" only lets known kinds through, so this should never happen: if it does, a frame kind was added
+    ID, length?" only lets known kinds through, so this should never happen: if it does, a frame kind was added
     without a branch here (a firmware bug), and the Pi is told instead of the frame being ignored.
 - [x] ◇ **`ready == 1`?**
   - [x] **No** → ▭‖ Send Reject Event (Not Ready / Faulted), reason `FAULTED` when `charger_disabled == 1`, else
@@ -152,7 +153,7 @@ pass the machine enters that box, once. The rest come from a flowchart step.
 | [x] 1 | `EV_BOOT` | reset cause, firmware version (major × 100 + minor) | once at power-up (**on no page yet**) |
 | [x] 2 | `EV_KICK_FIRED` | PW µs, HV before (0.1 V), HV after (0.1 V) | on entry: Kick's Kick with PW Assigned; Damp's Kick with PW Assigned and Kick after Recharge |
 | [x] 3 | `EV_DAMP_DONE` | hold time ms, HV at start, HV at end (0.1 V) | on entry: Damp's Damp Done, Stop PWM, Kick with PW Assigned |
-| [x] 4 | `EV_ARM_EXPIRED` | PW µs | on entry: Kick's Kick Timed Out |
+| [x] 4 | `EV_ARM_EXPIRED` | PW µs | on entry: Kick's Timeout |
 | [x] 5 | `EV_FAULT` | fault code, HV (0.1 V) | on entry: the charge machine's Disabled (fault code = why). Also at power-up if the kicker self-test or CAN start fails, and when the kicker driver refuses an action (**on no page yet**) |
 | [x] 6 | `EV_CMD_REJECTED` | CAN id, reason, command kind | CAN Receive: a bad frame, or a command while `ready == 0`; at most once per 1 s for the same CAN id and reason |
 | [x] 7 | `EV_HEARTBEAT_LOST` | — | on entry: Heartbeat Lost (page 6) |
@@ -204,7 +205,7 @@ until the board reboots.
 | [x] 4 | safe charge test finished (bench mode, needs a power cycle) | charge machine (then Disabled) |
 | [x] 5 | kicker self-test failed | power-up |
 | [x] 6 | kicker pin not low after an abort / stop (readback) | kicker driver |
-| [x] 7 | kicker refused a fire or PWM start (e.g. CHARGE was high) | kicker driver |
+| [x] 7 | kicker refused a fire or PWM start (e.g. failed its boot self-test) | kicker driver |
 | [x] 8 | CAN start failed | power-up |
 
 Pi-side change 2026-12-12: every bit of byte 1 moved, and the fault codes were renumbered without gaps (old: 1, 5, 6,

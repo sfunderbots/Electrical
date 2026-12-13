@@ -95,7 +95,9 @@ class ModeOutputLogic:
             # element 21: the kick timeout counts from the command
             self._de_arm_kick()
             self._autokick_time = now_ms
-            self.kick_pulse_width_us = command.width_us
+            # /* CHANGED: capped, not rejected, so it still fires */
+            self.kick_pulse_width_us = self._capped(command.width_us, self.constants.KICK_MIN_US, self.constants.KICK_MAX_US)
+            # /* END ========================== */
             self.mode = P.MODE_AUTOKICK
         # /* END ========================== */
 
@@ -117,7 +119,9 @@ class ModeOutputLogic:
         elif self.state == RENEW_KICK:
             # element 23: "Renew kick timeout with new PW", charging untouched
             self._autokick_time = now_ms
-            self.kick_pulse_width_us = command.width_us
+            # /* CHANGED: capped, not rejected, so it still fires */
+            self.kick_pulse_width_us = self._capped(command.width_us, self.constants.KICK_MIN_US, self.constants.KICK_MAX_US)
+            # /* END ========================== */
 
         elif self.state == KICK_TIMED_OUT:
             # element 21: tell the Pi, a late ball must not be kicked
@@ -147,10 +151,13 @@ class ModeOutputLogic:
         elif self.state == SET_DAMP_MODE:
             # settings are kept, the PWM only starts after the Initial Kick
             self._de_arm_kick()
-            self._damp_freq = command.freq_hz
-            self._damp_duty_percent = command.duty
-            self._damp_timeout_ms = command.hold_ms
-            self._damp_initial_kick_us = command.init_kick_us
+            # /* CHANGED: capped, not rejected, so the damp still runs */
+            constants = self.constants
+            self._damp_freq = self._capped(command.freq_hz, constants.DAMP_FREQ_MIN, constants.DAMP_FREQ_MAX)
+            self._damp_duty_percent = self._capped(command.duty, constants.DAMP_DUTY_MIN, constants.DAMP_DUTY_MAX)
+            self._damp_timeout_ms = self._capped(command.hold_ms, 0, constants.DAMP_HOLD_MS_MAX)
+            self._damp_initial_kick_us = self._capped(command.init_kick_us, constants.KICK_MIN_US, constants.KICK_MAX_US)
+            # /* END ========================== */
             self.mode = P.MODE_DAMP
         # /* END ========================== */
 
@@ -207,7 +214,9 @@ class ModeOutputLogic:
             # element 18: no kick timeout here, the damp's own timeout ends it
             # CAUTION (note DMP-5): the held-out plunger may block the beam
             # armed last, the break-beam interrupt can assign right after it
-            self.kick_pulse_width_us = command.width_us
+            # /* CHANGED: capped, not rejected, so it still fires */
+            self.kick_pulse_width_us = self._capped(command.width_us, self.constants.KICK_MIN_US, self.constants.KICK_MAX_US)
+            # /* END ========================== */
             self.kick_assigned = 0
             self.armed = 1
 
@@ -246,6 +255,17 @@ class ModeOutputLogic:
         """"Disable Charging, discharge": stop charging and dump the caps."""
         self.chg_stop_mode_ctrl = 1
         self.chg_hold_mode_ctrl = 0
+
+    # /* NEW ========================== */
+    def _capped(self, value, lowest, highest):
+        """Cap, don't reject: an out-of-range kick or damp still runs."""
+        capped_value = value
+        if value > highest:
+            capped_value = highest
+        elif value < lowest:
+            capped_value = lowest
+        return capped_value
+    # /* END ========================== */
 
     def _send_kick_pulse(self, now_ms, kick_action, pulse_width_us):
         """Ask app.py for one pulse, and restart the spacing to the next one."""

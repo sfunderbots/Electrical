@@ -192,11 +192,10 @@ def decode(can_id, data, constants):
             command.trigger = data[0]
             command.width_us = _u16(data, 1)
             command.arm_ms = _u16(data, 3)
-            if constants.KICK_MIN_US <= command.width_us <= constants.KICK_MAX_US:
-                commands = [command]
-                reject_reason = 0
-            else:
-                reject_reason = REJ_OUT_OF_RANGE
+            # /* CHANGED: no PW reject, Kick caps it so it still fires */
+            commands = [command]
+            reject_reason = 0
+            # /* END ========================== */
 
     elif can_id == constants.CAN_ID_DAMP:
         if data_length < DAMP_FRAME_LENGTH:
@@ -208,14 +207,10 @@ def decode(can_id, data, constants):
             command.duty = _u16(data, 2) / DUTY_STEPS_PER_PERCENT
             command.hold_ms = _u16(data, 4) or constants.DAMP_HOLD_MS_DEFAULT
             command.init_kick_us = _u16(data, 6) or constants.DAMP_INITIAL_KICK_US
-            if (constants.DAMP_FREQ_MIN <= command.freq_hz <= constants.DAMP_FREQ_MAX
-                    and constants.DAMP_DUTY_MIN <= command.duty <= constants.DAMP_DUTY_MAX
-                    and command.hold_ms <= constants.DAMP_HOLD_MS_MAX
-                    and constants.KICK_MIN_US <= command.init_kick_us <= constants.KICK_MAX_US):
-                commands = [command]
-                reject_reason = 0
-            else:
-                reject_reason = REJ_OUT_OF_RANGE
+            # /* CHANGED: no settings reject, Damp caps them so it still runs */
+            commands = [command]
+            reject_reason = 0
+            # /* END ========================== */
 
     # /* CHANGED: was CAN_ID_SHELL_CHECK, CMD_SHELL_CHECK, shell_check_enabled */
     elif can_id == constants.CAN_ID_SHELL_MONITOR:

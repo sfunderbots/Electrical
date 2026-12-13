@@ -7,7 +7,7 @@ tick each `[ ]`, then the drawn `.drawio` is checked against them box by box bef
 |---|---|---|
 | `1-supervisor.md` | Supervisor: the Ready line, CAN Receive and CAN Send flowcharts (no states) | new page in the mode `.drawio` |
 | `2-mode.md` | Mode | new page in the mode `.drawio` |
-| `3-kick.md` | Kick machine + its Take in Command and Assign Kick flowcharts | new page in the mode `.drawio` |
+| `3-kick.md` | Kick machine + its Renew Command and Assign Kick flowcharts | new page in the mode `.drawio` |
 | `4-damp.md` | Damp machine + its Take in Command and Assign Kick flowcharts | new page in the mode `.drawio` |
 | `5-charge.md` | Changes to the existing charge chart | `flowcharts/chicker-charge-state-machine-v2.drawio` |
 | `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam flowcharts | new page in the mode `.drawio` |
@@ -50,7 +50,7 @@ the code, so it is drawn last.
 
 [Charge] ── charger_disabled ──▶ [Supervisor]
 
-{Kicker driver} ── pwm_running, kicker_idle, last pulse time ──▶ [Mode], [Kick], [Damp]
+{Kicker driver} ── pwm_running, last pulse time ──▶ [Mode], [Kick], [Damp]
 
 {Break-beam} ── beam_on (interrupt) ──▶ {LED}, [Supervisor] (FL_BALL_IN_BEAM), [Kick], [Damp] (Assign Kick)
 ```
