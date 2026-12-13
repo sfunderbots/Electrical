@@ -4,7 +4,7 @@
 # All multi-byte fields are little-endian. IDs live in constants.py.
 #
 # robot -> board (each frame is one of the four modes on Henry's mode chart)
-#   MODE       [mode]                                  0 = MODE_IDLE (dump), 1 = MODE_CHG (charge and hold)
+#   MODE       [mode]                                  0 = MODE_IDLE (dump), 1 = MODE_CHARGE (charge and hold)
 #   KICK       [trigger, width_us u16, arm_ms u16]     MODE_AUTOKICK: kick when the ball breaks the beam.
 #                                                      trigger must be 0 (break-beam); arm_ms is ignored:
 #                                                      an armed kick with no ball expires after a fixed 2 s
@@ -12,24 +12,30 @@
 #   DAMP       [freq_hz u16, duty u16, hold_ms u16, init_kick_us u16]
 #                                                      MODE_DAMP. duty in 0.01 % units; hold_ms = the damp
 #                                                      timeout; freq / hold_ms / init_kick_us 0 = default
-#   SHELL      [enabled]                               0 = ignore the shell switch, 1 = check it. Back to
-#                                                      SHELL_CHECK_ENABLED on a reboot or a lost heartbeat.
-#                                                      The board answers with EVENT SHELL
+# /* CHANGED: was SHELL [enabled], answered on every frame */
+#   SHELL_MONITOR [monitor_on]                         1 = monitor the shell, 0 = ignore it. Lasts until reboot.
+#                                                      The board answers with EVENT SHELL_READING when it changes
+# /* END ========================== */
 #   HEARTBEAT  [seq]                                   5 Hz keep-alive from the Pi
 #   LEGACY     [mode, value u16, duty]                 old frame, mapped onto the commands above
 #
 # decode() only returns GOOD commands (mode element 7): known ID, right length, every value in range.
 # Anything else comes back with a reject reason and must not change what the board is doing.
 # board -> robot
-#   STATUS     [mode_state, charge_state, flags, hv_dV u16, batt_dV, fault, seq]
-#   EVENT      [code, a u16, b u16, c u16, seq]
+# /* CHANGED: STATUS was 8 bytes, and both frames had a seq */
+#   STATUS     [mode_state, flags, hv_V, fault]        every 50 ms, or within 5 ms of a change
+#   EVENT      [code, a u16, b u16, c u16]
+# /* END ========================== */
 
-# The chart's modes. MODE frames carry MODE_IDLE / MODE_CHG; KICK and DAMP frames are the other two.
+# The chart's modes. MODE frames carry MODE_IDLE / MODE_CHARGE; KICK and DAMP frames are the other two.
 MODE_IDLE = 0
-MODE_CHG = 1
+# /* CHANGED: MODE_CHG was the main name, MODE_CHARGE the alias */
+MODE_CHARGE = 1
 MODE_AUTOKICK = 2
 MODE_DAMP = 3
-MODE_CHARGE = MODE_CHG      # old name, kept for the bench tools
+# old name, until the mode machine is rebuilt from page 2
+MODE_CHG = MODE_CHARGE
+# /* END ========================== */
 
 TRIGGER_BEAM = 0
 TRIGGER_NOW = 1
@@ -42,7 +48,9 @@ LEGACY_MODE_CHARGE = 3
 
 # Shortest valid frames (bytes)
 MODE_FRAME_LENGTH = 1
-SHELL_CHECK_FRAME_LENGTH = 1
+# /* CHANGED: was SHELL_CHECK_FRAME_LENGTH */
+SHELL_MONITOR_FRAME_LENGTH = 1
+# /* END ========================== */
 KICK_FRAME_LENGTH = 5
 DAMP_FRAME_LENGTH = 8
 LEGACY_FRAME_LENGTH = 4
@@ -55,11 +63,17 @@ TWO_BYTES_MAX = 0xFFFF
 DUTY_STEPS_PER_PERCENT = 100
 
 # Command kinds produced by decode()
+# /* CHANGED: were CMD_KICK and CMD_SHELL_CHECK */
 CMD_MODE = 1
-CMD_KICK = 2
+CMD_AUTOKICK = 2
 CMD_DAMP = 3
 CMD_HEARTBEAT = 4
-CMD_SHELL_CHECK = 5
+CMD_SHELL_MONITOR = 5
+# /* END ========================== */
+# /* NEW ========================== */
+# the kinds the mode machine acts on (CAN Receive's "command frame?")
+COMMAND_KINDS = (CMD_MODE, CMD_AUTOKICK, CMD_DAMP)
+# /* END ========================== */
 
 # Rejection reasons (EVENT CMD_REJECTED, field b)
 REJ_BAD_LENGTH = 1
@@ -70,21 +84,23 @@ REJ_FAULTED = 5
 REJ_UNKNOWN_ID = 6
 REJ_HV_NOT_READY = 7
 REJ_KICKER_UNAVAILABLE = 8
-REJ_NOT_READY = 9         # command before the board is ready (Wait for Bat / Start BKBM interrupt)
+# /* CHANGED: REJ_NOT_READY meant Wait for Bat / Start BKBM */
+REJ_NOT_READY = 9         # command while ready == 0
+REJ_UNHANDLED = 10        # decode passed a frame kind CAN Receive has no branch for (firmware bug)
+# /* END ========================== */
 
-# Fault codes (STATUS fault byte, EVENT FAULT)
-# Charge faults are the "Charging Disabled" reasons on the charge chart. 2, 3, 4 and 7 were faults of the
-# old HV-based charge logic (dropped in the review) and stay unused so old logs still decode.
+# /* CHANGED: renumbered without gaps, F_POWER_READBACK dropped (nothing sent it), F_INTERNAL renamed */
+# Fault codes (STATUS byte 3, EVENT FAULT a), grouped by source. Byte 3 keeps the latest one until reboot.
 F_NONE = 0
 F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / thermal shutdown (element 8)
-F_CHG_TOO_SLOW = 5        # DONE still high 4500 ms after the toggle (element 10)
-F_OVERVOLT = 6            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
-F_SAFE_CHARGE_TEST = 8    # safe_chg test finished (element 9): bench mode, needs a power cycle
-F_KICKER_SELFTEST = 10
-F_KICKER_READBACK = 11    # kick pin not low after an abort
-F_POWER_READBACK = 12     # CHARGE / ~DISCHARGE readback mismatch
-F_CAN_INIT = 13
-F_INTERNAL = 14
+F_CHG_TOO_SLOW = 2        # DONE still high 4500 ms after the toggle (element 10)
+F_OVERVOLT = 3            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
+F_SAFE_CHARGE_TEST = 4    # safe_chg test finished (element 9): bench mode, needs a power cycle
+F_KICKER_SELFTEST = 5     # kicker self-test failed at power-up
+F_KICKER_READBACK = 6     # kick pin not low after an abort / stop
+F_KICKER_REFUSED = 7      # kicker refused a fire or PWM start (e.g. CHARGE was high)
+F_CAN_INIT = 8            # CAN start failed at power-up
+# /* END ========================== */
 
 # Events
 EV_BOOT = 1               # a = reset cause, b = FW major*100 + minor
@@ -93,25 +109,29 @@ EV_DAMP_DONE = 3          # a = hold_ms actual, b = hv_start dV, c = hv_end dV
 EV_ARM_EXPIRED = 4        # a = kick width: no ball within KICK_ARM_TIMEOUT_MS of the AUTOKICK command
 EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = reason
-EV_COMMS_LOST = 7
+# /* CHANGED: were EV_COMMS_LOST and EV_SHELL */
+EV_HEARTBEAT_LOST = 7
 EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
-EV_SHELL = 9              # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = 1 if checked
+EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = shell_monitor_on
+# /* END ========================== */
 
-# STATUS flags
-FL_BEAM = 0x01            # ball present / beam broken
-FL_KICK_READY = 0x02      # HV >= KICK_MIN_HV: an armed kick would fire without waiting for charge
-FL_DAMP_READY = 0x04      # HV >= DAMP_START_V
-FL_ARMED = 0x08
-FL_CHARGING = 0x10        # CHARGE pin high
-FL_DISCHARGING = 0x20     # ~DISCHARGE low (bank dumping)
-FL_HEARTBEAT_OK = 0x40    # a frame from the Pi within HEARTBEAT_LATE_MS (early warning, note HB-1)
-FL_SHELL = 0x80           # shell not on: off or reed disconnected (averaged), EVENT SHELL says which
+# /* CHANGED: every bit moved, grouped down the chain; HV flags renamed from KICK / DAMP_READY */
+# STATUS flags (byte 1)
+FL_HEARTBEAT_OK = 0x01    # heartbeat_ok: a recognised frame from the Pi within 5 s
+FL_SHELL_FAULT = 0x02     # shell_fault: shell not on while the monitor is on. EVENT SHELL_READING says which
+FL_CHARGING = 0x04        # CHARGE pin high
+FL_DISCHARGING = 0x08     # ~DISCHARGE low (bank dumping)
+FL_HV_ABOVE_KICK_MIN = 0x10   # HV >= KICK_MIN_HV
+FL_HV_ABOVE_DAMP_MIN = 0x20   # HV >= DAMP_MIN_HV
+FL_ARMED = 0x40           # a kick is armed (AUTOKICK, or a kick during a damp)
+FL_BALL_IN_BEAM = 0x80    # the ball is in the break-beam
+# /* END ========================== */
 
 
 class Command:
     """One good command from the Pi, already checked and decoded."""
     __slots__ = ("kind", "mode", "trigger", "width_us", "arm_ms", "freq_hz",
-                 "duty", "hold_ms", "init_kick_us", "seq", "shell_check_enabled", "can_id")
+                 "duty", "hold_ms", "init_kick_us", "seq", "shell_monitor_on", "can_id")
 
     def __init__(self, kind, can_id):
         self.kind = kind
@@ -125,7 +145,9 @@ class Command:
         self.hold_ms = 0
         self.init_kick_us = 0
         self.seq = 0
-        self.shell_check_enabled = True
+        # /* CHANGED: was shell_check_enabled */
+        self.shell_monitor_on = True
+        # /* END ========================== */
 
 
 def _u16(data, start):
@@ -150,7 +172,7 @@ def decode(can_id, data, constants):
     if can_id == constants.CAN_ID_MODE:
         if data_length < MODE_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
-        elif data[0] not in (MODE_IDLE, MODE_CHG):
+        elif data[0] not in (MODE_IDLE, MODE_CHARGE):
             reject_reason = REJ_BAD_VALUE
         else:
             commands = [_mode(can_id, data[0])]
@@ -163,7 +185,9 @@ def decode(can_id, data, constants):
             # "kick now" is not on the chart, AUTOKICK only
             reject_reason = REJ_BAD_VALUE
         else:
-            command = Command(CMD_KICK, can_id)
+            # /* CHANGED: was CMD_KICK */
+            command = Command(CMD_AUTOKICK, can_id)
+            # /* END ========================== */
             command.mode = MODE_AUTOKICK
             command.trigger = data[0]
             command.width_us = _u16(data, 1)
@@ -193,16 +217,18 @@ def decode(can_id, data, constants):
             else:
                 reject_reason = REJ_OUT_OF_RANGE
 
-    elif can_id == constants.CAN_ID_SHELL_CHECK:
-        if data_length < SHELL_CHECK_FRAME_LENGTH:
+    # /* CHANGED: was CAN_ID_SHELL_CHECK, CMD_SHELL_CHECK, shell_check_enabled */
+    elif can_id == constants.CAN_ID_SHELL_MONITOR:
+        if data_length < SHELL_MONITOR_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
         elif data[0] not in (0, 1):
             reject_reason = REJ_BAD_VALUE
         else:
-            command = Command(CMD_SHELL_CHECK, can_id)
-            command.shell_check_enabled = data[0] == 1
+            command = Command(CMD_SHELL_MONITOR, can_id)
+            command.shell_monitor_on = data[0] == 1
             commands = [command]
             reject_reason = 0
+    # /* END ========================== */
 
     elif can_id == constants.CAN_ID_HEARTBEAT:
         command = Command(CMD_HEARTBEAT, can_id)
@@ -230,9 +256,11 @@ def _decode_legacy(can_id, data, constants):
             commands = [_mode(can_id, MODE_IDLE)]
         elif mode == LEGACY_MODE_CHARGE or (mode == LEGACY_MODE_AUTOKICK and value == 0):
             # an old kick with no width just keeps the caps charged
-            commands = [_mode(can_id, MODE_CHG)]
+            commands = [_mode(can_id, MODE_CHARGE)]
         elif mode == LEGACY_MODE_AUTOKICK:
-            command = Command(CMD_KICK, can_id)
+            # /* CHANGED: was CMD_KICK */
+            command = Command(CMD_AUTOKICK, can_id)
+            # /* END ========================== */
             command.mode = MODE_AUTOKICK
             command.trigger = TRIGGER_BEAM
             command.width_us = min(max(value, constants.KICK_MIN_US), constants.KICK_MAX_US)
@@ -260,7 +288,7 @@ def _le16(value):
 
 
 def encode_mode(mode):
-    """MODE frame: IDLE or CHG."""
+    """MODE frame: IDLE or CHARGE."""
     return bytes((mode,))
 
 
@@ -275,9 +303,11 @@ def encode_damp(freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
     return bytes(_le16(freq_hz) + _le16(duty_steps) + _le16(hold_ms) + _le16(init_kick_us))
 
 
-def encode_shell_check(enabled):
-    """SHELL frame: check the shell switch, or ignore it."""
-    return bytes((1 if enabled else 0,))
+# /* CHANGED: was encode_shell_check(enabled) */
+def encode_shell_monitor(monitor_on):
+    """SHELL_MONITOR frame: monitor the shell switch, or ignore it."""
+    return bytes((1 if monitor_on else 0,))
+# /* END ========================== */
 
 
 def encode_heartbeat(seq):
@@ -293,27 +323,25 @@ def encode_legacy(mode, value, duty):
 # ---------------------------------------------------------------------------
 # Board -> robot
 # ---------------------------------------------------------------------------
-def encode_status(mode_state, charge_state, flags, HV_voltage, battery_voltage, fault, seq):
-    """The STATUS frame. Voltages are sent in tenths of a volt."""
-    HV_tenths = int(HV_voltage * 10 + 0.5)
-    HV_tenths = min(max(HV_tenths, 0), TWO_BYTES_MAX)
-    battery_tenths = int(battery_voltage * 10 + 0.5)
-    battery_tenths = min(max(battery_tenths, 0), BYTE_MAX)
-    HV_low_byte, HV_high_byte = _le16(HV_tenths)
-    return bytes((mode_state, charge_state, flags, HV_low_byte, HV_high_byte, battery_tenths, fault, seq))
+# /* CHANGED: STATUS dropped charge state, battery and seq; HV was 2 bytes in 0.1 V. EVENT dropped seq */
+def encode_status(mode_state, flags, HV_voltage, fault):
+    """The 4-byte STATUS frame. HV in whole volts, rounded down."""
+    HV_whole_volts = int(HV_voltage)
+    HV_whole_volts = min(max(HV_whole_volts, 0), BYTE_MAX)
+    return bytes((mode_state, flags, HV_whole_volts, fault))
 
 
 def decode_status(data):
     """STATUS frame back to names, for the bench tools."""
-    return {"mode_state": data[0], "charge_state": data[1], "flags": data[2],
-            "hv": _u16(data, 3) / 10.0, "batt": data[5] / 10.0, "fault": data[6], "seq": data[7]}
+    return {"mode_state": data[0], "flags": data[1], "hv": data[2], "fault": data[3]}
 
 
-def encode_event(event_code, value_a=0, value_b=0, value_c=0, seq=0):
+def encode_event(event_code, value_a=0, value_b=0, value_c=0):
     """EVENT frame. What the three values mean depends on the event code."""
-    return bytes((event_code,) + _le16(value_a) + _le16(value_b) + _le16(value_c) + (seq,))
+    return bytes((event_code,) + _le16(value_a) + _le16(value_b) + _le16(value_c))
 
 
 def decode_event(data):
     """EVENT frame back to names, for the bench tools."""
-    return {"code": data[0], "a": _u16(data, 1), "b": _u16(data, 3), "c": _u16(data, 5), "seq": data[7]}
+    return {"code": data[0], "a": _u16(data, 1), "b": _u16(data, 3), "c": _u16(data, 5)}
+# /* END ========================== */

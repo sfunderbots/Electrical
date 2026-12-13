@@ -3,6 +3,7 @@
 Is the board ready, and what happens to a command from the Pi. Replaces Wait for Bat, Start BKBM interrupt,
 Heartbeat Lost, Shell Off, Locked and their ANY STATE boxes on the old mode chart. Every fault does the same thing
 (the mode machine's Not Ready), so `ready` is one line (decided 2026-12-12). The sensors are on page 6.
+Code: `rp2040firmware/supervisor.py` (built 2026-12-12).
 
 ## Legend box (text on the page)
 

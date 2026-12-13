@@ -1,12 +1,15 @@
 # Wires the board, the two state machines, the power stage and the kicker together.
 #
+# /* CHANGED: steps 2 and 7 were done here, now by the supervisor (supervisor.py, chart page 1) */
 # One main-loop pass (run_one_loop), always in this order:
 #   1. read the sensors (HV every pass, battery every 500 ms)
-#   2. read CAN frames: heartbeats refresh the heartbeat timer, good commands join the command queue
+#   2. supervisor's Ready line, then CAN Receive: recognised frames restart the heartbeat timer,
+#      commands wait for the mode machine
 #   3. Breakbeam Mini State Machine (mode element 13)
-#   4. mode machine step (one queued command per pass), then carry out its kicker requests
+#   4. mode machine step (one command per pass from the supervisor), then carry out its kicker requests
 #   5. charge machine step, then the power stage drives CHARGE / ~DISCHARGE
-#   6. report to the Pi (STATUS / EVENT frames) and the USB console, feed the watchdog
+#   6. supervisor's CAN Send (EVENT / STATUS frames), USB telemetry, feed the watchdog
+# /* END ========================== */
 #
 # This is the only place information moves between the two machines, and it only moves the agreed signals
 # (docs/reviews/COUPLED-STATE-MACHINE-REVIEW.md): chg_stop_mode_ctrl and chg_hold_mode_ctrl from the mode machine to
@@ -19,15 +22,15 @@ from hardware import sensors
 from comms import console
 from hardware.power_stage import PowerStage
 from state_machines.charge_sm import ChargeSM, ChargeInputs
+# /* NEW ========================== */
+from supervisor import Supervisor
+# /* END ========================== */
 from state_machines.mode_sm.mode_sm import ModeSM
 from state_machines.mode_sm.mode_states import (ModeInputs, ACT_ABORT, ACT_STOP_PWM, ACT_FIRE, ACT_FIRE_REPLACING_PWM,
                                                 ACT_PWM_START, ACT_PWM_RENEW, ACT_PWM_DUTY)
 
-# good commands waiting for the mode machine (one is handled per loop pass)
-COMMAND_QUEUE_MAX = 8
-
-# heartbeat age before the first frame, longer than any timeout
-NO_FRAME_YET_MS = 1 << 30
+# /* CHANGED: COMMAND_QUEUE_MAX moved to supervisor.py, NO_FRAME_YET_MS no longer needed */
+# /* END ========================== */
 
 
 class App:
@@ -42,11 +45,15 @@ class App:
         self.mode = ModeSM(constants, now_ms)
         self.battery = sensors.BatteryMonitor(constants)
         self.shell = sensors.ShellMonitor(constants, now_ms)
-        # the Pi can change this while running
-        self.shell_check_enabled = constants.SHELL_CHECK_ENABLED
+        # /* CHANGED: shell_check_enabled lived here, now supervisor.shell_monitor_on */
+        # chart page 1: ready, CAN Receive, CAN Send
+        self.supervisor = Supervisor(constants, board.can, now_ms)
+        # EV_SHELL_READING when the Pi turns the monitor on or off
+        self._prev_shell_monitor_on = self.supervisor.shell_monitor_on
+        # /* END ========================== */
         self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
         # /* NEW ========================== */
-        # EV_SHELL again when the Pi reconnects
+        # EV_SHELL_READING again when the Pi reconnects
         self._prev_heartbeat_ok = False
         # /* END ========================== */
         self.mode_inputs = ModeInputs()
@@ -59,14 +66,9 @@ class App:
         self._prev_time_batt = utime.ticks_add(now_ms, -constants.BATT_SAMPLE_MS)
         self._prev_time_shell = utime.ticks_add(now_ms, -constants.SHELL_SAMPLE_MS)
 
-        # ---- heartbeat (note HB-1): any valid frame from the Pi counts
-        self._can_rx_time = None          # None until the first valid frame
-        self._prev_heartbeat_seq = None
-        self.hb_gaps = 0                   # heartbeat sequence numbers skipped (diagnostics only)
-        self.hb_repeats = 0
-
-        # ---- good commands waiting for the mode machine, oldest first (mode element 7)
-        self._commands = []
+        # /* CHANGED: the heartbeat timer and the command queue were here */
+        # Both belong to CAN Receive, so they are in supervisor.py
+        # /* END ========================== */
 
         # ---- "done == 1, latched" (charge element 8). On a full bank DONE can pulse for less than one loop
         #      pass, so the DONE pin interrupt catches it. Reset in run_one_loop while CHARGE is low.
@@ -79,13 +81,11 @@ class App:
         board.beam.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._breakbeam_handler)
 
         # ---- reporting
-        self._status_seq = 0
-        self._event_seq = 0
-        self._prev_time_status = now_ms
-        self._prev_status = None
+        # /* CHANGED: seq numbers, STATUS timing and frames_accepted were here */
+        # CAN Send is in supervisor.py, and the seq numbers are dropped
+        # /* END ========================== */
         self.telemetry_period_ms = constants.USB_TELEMETRY_PERIOD_MS
         self._prev_time_telemetry = now_ms
-        self.frames_accepted = 0
         self.slowest_loop_us = 0
         self._slowest_loop_so_far_us = 0
 
@@ -96,13 +96,15 @@ class App:
         if constants.USB_CONSOLE_ENABLED:
             self.console = console.Console(constants, self)
 
-        self._event(P.EV_BOOT, board.reset_cause, constants.FW_VERSION_CODE, 0)
+        # /* CHANGED: sent straight away, now queued for the first CAN Send */
+        self.supervisor.queue_event(P.EV_BOOT, board.reset_cause, constants.FW_VERSION_CODE, 0)
         if not board.kicker.ok:
             # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
-            self._event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
+            self.supervisor.queue_event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
             self._log("kicker self-test failed: " + board.kicker.selftest_msg)
         if not board.can.ok:
-            self._event(P.EV_FAULT, P.F_CAN_INIT, 0, 0)
+            self.supervisor.queue_event(P.EV_FAULT, P.F_CAN_INIT, 0, 0)
+        # /* END ========================== */
             self._log("CAN: " + board.can.selftest_msg + " (USB console still works)")
 
     # ==================================================================== pin interrupts (kept tiny)
@@ -129,7 +131,23 @@ class App:
         # 1. sensors
         self._read_sensors(now_ms)
 
-        # 2. CAN (and USB console) frames
+        # /* NEW ========================== */
+        # 2. the supervisor's Ready line, before CAN Receive uses it
+        supervisor = self.supervisor
+        if supervisor.heartbeat_time is None:
+            # no recognised frame from the Pi yet
+            heartbeat_ok = False
+        else:
+            heartbeat_age_ms = utime.ticks_diff(now_ms, supervisor.heartbeat_time)
+            heartbeat_ok = heartbeat_age_ms < constants.HEARTBEAT_TIMEOUT_MS
+        shell_on = self.shell.reading == sensors.SHELL_IS_ON
+        shell_fault = supervisor.shell_monitor_on and not shell_on
+        battery_ok = self.battery.ok
+        charger_disabled = self.charge.chg_disable_chip_level == 1
+        supervisor.update_ready(battery_ok, heartbeat_ok, shell_fault, charger_disabled)
+        # /* END ========================== */
+
+        # CAN Receive (and USB console) frames
         self._poll_can()
         if self.console is not None:
             self.console.poll()
@@ -140,9 +158,13 @@ class App:
 
         # 4. mode machine
         mode_inputs = self.mode_inputs
-        mode_inputs.chg_ok = 1 if self.battery.ok else 0
+        # /* CHANGED: each input was worked out here, now once for the Ready line */
+        # the old mode machine still takes all four, until it is rebuilt from page 2
+        mode_inputs.chg_ok = 1 if battery_ok else 0
         mode_inputs.chg_disable_chip_level = self.charge.chg_disable_chip_level
-        mode_inputs.heartbeat_ok = self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_TIMEOUT_MS
+        mode_inputs.heartbeat_ok = heartbeat_ok
+        mode_inputs.shell_off = 1 if shell_fault else 0
+        # /* END ========================== */
         # /* CHANGED: used to forget the Pi's shell choice on a lost heartbeat */
         # Pi's shell choice lasts until reboot; heartbeat loss dumps anyway
         if mode_inputs.heartbeat_ok and not self._prev_heartbeat_ok:
@@ -150,24 +172,27 @@ class App:
             self._shell_event()
         self._prev_heartbeat_ok = mode_inputs.heartbeat_ok
         # /* END ========================== */
-        shell_on = self.shell.reading == sensors.SHELL_IS_ON
-        mode_inputs.shell_off = 1 if self.shell_check_enabled and not shell_on else 0
         mode_inputs.HV_voltage = self.HV_voltage
         mode_inputs.done_state = board.done.value()
         mode_inputs.charge_pin_low = not self.power.charge_on
         mode_inputs.pwm_running = kicker.pwm_running
         mode_inputs.kicker_idle = kicker.idle()
         mode_inputs.now_us = utime.ticks_us()
-        mode_inputs.command = self._commands.pop(0) if self._commands else None
+        # /* CHANGED: the queue and the rejects were app.py's, now the supervisor's */
+        mode_inputs.command = supervisor.commands.pop(0) if supervisor.commands else None
         self.mode.update_state(now_ms, mode_inputs)
+        # Until page 2 is built: the old mode machine can still refuse a command after ready
+        not_ready_reason = supervisor.not_ready_reason()
         if mode_inputs.command is not None:
             # An ANY STATE box (battery, heartbeat, Locked) went first: the command is dropped, not saved for later.
-            self._reject(mode_inputs.command, self._not_accepted_reason())
+            command = mode_inputs.command
+            supervisor.send_reject_event(command.can_id, not_ready_reason, command.kind, now_ms)
             mode_inputs.command = None
         if not self.mode.accepts_commands():
-            for command in self._commands:
-                self._reject(command, self._not_accepted_reason())
-            del self._commands[:]
+            for command in supervisor.commands:
+                supervisor.send_reject_event(command.can_id, not_ready_reason, command.kind, now_ms)
+            del supervisor.commands[:]
+        # /* END ========================== */
         self._run_kicker_actions()
         kicker.service()
 
@@ -230,66 +255,11 @@ class App:
                 can_data = None
 
     def inject_frame(self, can_id, data):
-        """Every frame, from CAN or the USB console, enters here (mode element 7, message handling)."""
+        """Every frame, from CAN or the USB console, enters here."""
         now_ms = utime.ticks_ms()
-        commands, reject_reason = P.decode(can_id, data, self.constants)
-        if reject_reason:
-            # /* CHANGED */
-            # Bad command: maybe report it, change nothing (nothing is de-armed)
-            # /* END */
-            if reject_reason != P.REJ_UNKNOWN_ID and self.constants.CAN_SEND_REJECT_EVENTS:
-                self._event(P.EV_CMD_REJECTED, can_id, reject_reason, 0)
-        else:
-            # any valid frame refreshes the heartbeat
-            self.frames_accepted += 1
-            self._can_rx_time = now_ms
-            for command in commands:
-                if command.kind == P.CMD_HEARTBEAT:
-                    # heartbeats never reach the state machine
-                    self._note_heartbeat_seq(command.seq)
-                elif command.kind == P.CMD_SHELL_CHECK:
-                    # works in every state, or the Pi couldn't leave Shell Off
-                    self.shell_check_enabled = command.shell_check_enabled
-                    self._shell_event()
-                elif not self.mode.accepts_commands():
-                    # not acted on, not saved for later
-                    self._reject(command, self._not_accepted_reason())
-                # /* NEW */
-                # Code-only guard, not on the charts: a spamming Pi can't fill memory
-                # /* END */
-                elif len(self._commands) >= COMMAND_QUEUE_MAX:
-                    self._reject(command, P.REJ_KICKER_UNAVAILABLE)
-                else:
-                    self._commands.append(command)
-
-    def _note_heartbeat_seq(self, heartbeat_seq):
-        """Diagnostics only: count skipped and repeated heartbeat numbers (packet loss), never act on them."""
-        if self._prev_heartbeat_seq is not None:
-            seq_step = (heartbeat_seq - self._prev_heartbeat_seq) & P.BYTE_MAX
-            if seq_step == 0:
-                self.hb_repeats += 1
-            elif seq_step > 1:
-                self.hb_gaps += seq_step - 1
-        self._prev_heartbeat_seq = heartbeat_seq
-
-    def _heartbeat_age_ms(self, now_ms):
-        """Time since the last valid frame from the Pi."""
-        if self._can_rx_time is None:
-            age_ms = NO_FRAME_YET_MS
-        else:
-            age_ms = utime.ticks_diff(now_ms, self._can_rx_time)
-        return age_ms
-
-    def _not_accepted_reason(self):
-        """What to tell the Pi when a command comes at a bad time."""
-        return P.REJ_FAULTED if self.charge.disabled() else P.REJ_NOT_READY
-
-    def _reject(self, command, reject_reason):
-        # /* CHANGED */
-        """Tell the Pi a command was not acted on."""
-        # /* END */
-        if self.constants.CAN_SEND_REJECT_EVENTS:
-            self._event(P.EV_CMD_REJECTED, command.can_id, reject_reason, command.kind)
+        # /* CHANGED: message handling was written out here, now the supervisor's CAN Receive */
+        self.supervisor.receive_frame(can_id, data, now_ms)
+        # /* END ========================== */
 
     # ==================================================================== kicker requests from the mode machine
     def _run_kicker_actions(self):
@@ -322,82 +292,53 @@ class App:
                 if action_type <= ACT_STOP_PWM:
                     fault = P.F_KICKER_READBACK
                 else:
-                    fault = P.F_INTERNAL
+                    # /* CHANGED: was F_INTERNAL */
+                    fault = P.F_KICKER_REFUSED
+                    # /* END ========================== */
                 self._log("kicker refused action %d" % action_type)
-                self._event(P.EV_FAULT, fault, action_type, 0)
+                # /* CHANGED: was sent straight away, now queued for CAN Send */
+                self.supervisor.queue_event(P.EV_FAULT, fault, action_type, 0)
+                # /* END ========================== */
         del self.mode.actions[:]
 
     # ==================================================================== reporting
-    def _event(self, event_code, value_a, value_b, value_c):
-        """Send one EVENT frame to the Pi and the USB console."""
-        self._event_seq = (self._event_seq + 1) & P.BYTE_MAX
-        event_frame = P.encode_event(event_code, value_a, value_b, value_c, self._event_seq)
-        self.board.can.send(self.constants.CAN_ID_EVENT, event_frame)
-        console.write("E code=%d a=%d b=%d c=%d t=%d" % (event_code, value_a, value_b, value_c, utime.ticks_ms()))
-
+    # /* CHANGED: _event, status_flags and the STATUS frame moved to supervisor.py (CAN Send) */
     def _shell_event(self):
         """Tell the Pi what the reed switch says, and whether the board acts on it."""
         shell_millivolts = int(self.shell.average_voltage * 1000)
-        check_enabled = 1 if self.shell_check_enabled else 0
-        self._event(P.EV_SHELL, self.shell.reading, shell_millivolts, check_enabled)
+        shell_monitor_on = 1 if self.supervisor.shell_monitor_on else 0
+        self.supervisor.queue_event(P.EV_SHELL_READING, self.shell.reading, shell_millivolts, shell_monitor_on)
 
     def _forward_events(self):
-        """Send what the two state machines want to tell the Pi."""
+        """Queue every machine's events for CAN Send, in page order: sensors, mode, charge."""
+        supervisor = self.supervisor
+        # sensors page: a new shell reading, or the Pi turned the monitor on or off
+        shell_reading_changed = self.shell.reading != self._prev_shell_reading
+        shell_monitor_changed = supervisor.shell_monitor_on != self._prev_shell_monitor_on
+        if shell_reading_changed or shell_monitor_changed:
+            self._prev_shell_reading = self.shell.reading
+            self._prev_shell_monitor_on = supervisor.shell_monitor_on
+            self._shell_event()
         for event_code, value_a, value_b, value_c in self.mode.events:
-            self._event(event_code, value_a, value_b, value_c)
+            supervisor.queue_event(event_code, value_a, value_b, value_c)
         del self.mode.events[:]
         for event_code, value_a, value_b, value_c in self.charge.events:
-            self._event(event_code, value_a, value_b, value_c)
+            supervisor.queue_event(event_code, value_a, value_b, value_c)
         del self.charge.events[:]
-        if self.shell.reading != self._prev_shell_reading:
-            self._prev_shell_reading = self.shell.reading
-            self._shell_event()
-
-    def status_flags(self, now_ms):
-        """The flags byte of the STATUS frame."""
-        constants = self.constants
-        flags = 0
-        if self.beam_on:
-            flags |= P.FL_BEAM
-        if self.HV_voltage >= constants.KICK_MIN_HV:
-            flags |= P.FL_KICK_READY
-        if self.HV_voltage >= constants.DAMP_START_V:
-            flags |= P.FL_DAMP_READY
-        if self.mode.armed:
-            flags |= P.FL_ARMED
-        if self.power.charge_on:
-            flags |= P.FL_CHARGING
-        if self.power.discharging:
-            flags |= P.FL_DISCHARGING
-        if self._heartbeat_age_ms(now_ms) < constants.HEARTBEAT_LATE_MS:
-            flags |= P.FL_HEARTBEAT_OK
-        # still reported when the check is off, so the Pi always knows
-        if self.shell.reading != sensors.SHELL_IS_ON:
-            flags |= P.FL_SHELL
-        return flags
 
     def _report(self, now_ms):
-        """STATUS to the Pi every STATUS_PERIOD_MS or on a change, telemetry to USB."""
-        constants = self.constants
-        flags = self.status_flags(now_ms)
-        current_status = (self.mode.state, self.charge.state, flags, self.charge.fault)
-        time_since_status = utime.ticks_diff(now_ms, self._prev_time_status)
-        status_due = time_since_status >= constants.STATUS_PERIOD_MS
-        status_changed = current_status != self._prev_status and time_since_status >= constants.STATUS_MIN_GAP_MS
-        if status_due or status_changed:
-            self._prev_time_status = now_ms
-            self._prev_status = current_status
-            self._status_seq = (self._status_seq + 1) & P.BYTE_MAX
-            # the fault byte is how Locked (mode element 5) tells the Pi to substitute
-            status_frame = P.encode_status(self.mode.state, self.charge.state, flags, self.HV_voltage,
-                                           self.battery.voltage, self.charge.fault, self._status_seq)
-            self.board.can.send(constants.CAN_ID_STATUS, status_frame)
+        """CAN Send (supervisor), then telemetry to USB."""
+        supervisor = self.supervisor
+        flags = supervisor.status_flags(self.power.charge_on, self.power.discharging, self.HV_voltage,
+                                        self.mode.armed, self.beam_on)
+        supervisor.can_send(now_ms, self.mode.state, flags, self.HV_voltage)
         time_since_telemetry = utime.ticks_diff(now_ms, self._prev_time_telemetry)
         if self.telemetry_period_ms and time_since_telemetry >= self.telemetry_period_ms:
             self._prev_time_telemetry = now_ms
             self.print_telemetry()
             self.slowest_loop_us = self._slowest_loop_so_far_us
             self._slowest_loop_so_far_us = 0
+    # /* END ========================== */
 
     def print_telemetry(self):
         """One telemetry line on USB, bench/ parses these keys."""
@@ -413,9 +354,11 @@ class App:
                           0 if self.power.discharging else 1, kicker.pin_level(),
                           mode_sm.armed, mode_sm.kick_assigned, mode_sm.adjusted_duty, self.charge.fault,
                           kicker.pulses, kicker.aborts, kicker.underruns,
-                          self.frames_accepted, self.board.can.tx_errors,
-                          self.hb_gaps, self.slowest_loop_us, self.shell.average_voltage, self.shell.reading,
-                          1 if self.shell_check_enabled else 0, self.shell.flips))
+                          # /* CHANGED: these three were app.py's, now the supervisor's */
+                          self.supervisor.frames_recognised, self.board.can.tx_errors,
+                          self.supervisor.hb_gaps, self.slowest_loop_us, self.shell.average_voltage,
+                          self.shell.reading, 1 if self.supervisor.shell_monitor_on else 0, self.shell.flips))
+                          # /* END ========================== */
 
     def print_info(self):
         """Firmware version and boot self-test results on USB."""

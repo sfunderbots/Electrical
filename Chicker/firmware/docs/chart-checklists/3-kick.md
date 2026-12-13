@@ -8,14 +8,14 @@ Every step of an AUTOKICK, its charge hold and its renews. Runs only while the m
 - [ ] **Inputs:** `kick_enable`, `kick_command` (AUTOKICK + PW, mode machine, one pass), `HV`,
   `done` (LT3750 DONE pin), `CHARGE low`, `kicker_idle`, `last pulse time` (kicker driver: any pulse, kick or
   damp), `kick_assigned` (Assign Kick flowchart).
-- [ ] **Outputs:** `kick_wants_charger_hold` (to the mode machine: 1 = please hold the charger, keep the caps), `armed`,
+- [ ] **Outputs:** `kick_wants_chg_hold` (to the mode machine: 1 = please hold the charger, keep the caps), `armed`,
   the PW in use, kicker actions, events.
 - [ ] **New request** = a latched flag, like `kick_assigned`: set by the Take in Command flowchart, cleared by Take
   Kick Request, Renew Kick and De-arm Kick / Stop PWM. It stays set until a box takes it, so none is lost.
 
 ## Boxes
 
-| Done | Box | `kick_wants_charger_hold` | `armed` | On entry |
+| Done | Box | `kick_wants_chg_hold` | `armed` | On entry |
 |---|---|---|---|---|
 | [ ] | Ready | 0 | 0 | `kick_assigned = 0` |
 | [ ] | Take Kick Request | 0 | 0 | `kick_assigned = 0`; `new request = 0`; take the new PW; restart the 2 s arm timer |
@@ -57,7 +57,7 @@ Every step of an AUTOKICK, its charge hold and its renews. Runs only while the m
   (the kicker driver keeps the time), so a kick right after a damp's Initial Kick is spaced too.
 - A renew in Charge Hold goes through Renew Kick → Wait for Kick → Charge Hold: the hold drops for about two loop
   passes. The charger can't start in that time (New Charge holds CHARGE low for 50 ms first).
-- The mode machine sees `kick_wants_charger_hold` one loop pass late; the charger is still on in that pass, so no HV is lost. The
+- The mode machine sees `kick_wants_chg_hold` one loop pass late; the charger is still on in that pass, so no HV is lost. The
   GUARD's `CHARGE low` makes the kick wait for the real hold.
 - A repeat AUTOKICK in the same pass as the GUARD is taken first (new request before the box's arrows): one kick,
   newest PW, a few ms later. Never a second kick.

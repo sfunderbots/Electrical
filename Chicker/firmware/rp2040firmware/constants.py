@@ -92,7 +92,9 @@ BEAM_ACTIVE_LOW = True           # [RC26] pin level 0 = beam broken = "Breakbeam
 # ---------------------------------------------------------------------------
 # Damping
 # ---------------------------------------------------------------------------
-DAMP_START_V = 180.0             # [Henry] damp "HV >= 180" before Charge Hold (mode element 14)
+# /* CHANGED: was DAMP_START_V, same pattern as KICK_MIN_HV */
+DAMP_MIN_HV = 180.0              # [Henry] damp "HV >= 180" before Charge Hold (mode element 14)
+# /* END ========================== */
 DAMP_INITIAL_KICK_US = 800       # [RC26] Initial Kick pulse width (mode note DMP-2)
 DAMP_SETTLE_US = 4000            # [RC26] "wait for 5 x PW = 4ms" between Initial Kick and Start Damping PWM
 DAMP_HOLD_MS_DEFAULT = 3000      # [RC26] damp timeout when the DAMP command doesn't give one
@@ -128,7 +130,9 @@ DAMP_MAX_HOLD_POWER_W = 500.0    # [BENCH] placeholder - set from the bench hold
 CAN_ID_MODE = 0x2A0              # robot -> board  [mode]
 CAN_ID_KICK = 0x2A1              # robot -> board  [trigger, width u16, arm_ms u16]
 CAN_ID_DAMP = 0x2A2              # robot -> board  [freq u16, duty_0.01% u16, hold_ms u16, init_kick_us u16]
-CAN_ID_SHELL_CHECK = 0x2A3       # robot -> board  [0 = ignore the shell, 1 = check it]
+# /* CHANGED: was CAN_ID_SHELL_CHECK */
+CAN_ID_SHELL_MONITOR = 0x2A3     # robot -> board  [1 = monitor the shell, 0 = ignore it]
+# /* END ========================== */
 CAN_ID_HEARTBEAT = 0x2A4         # robot -> board  [seq]
 CAN_ID_STATUS = 0x2A8            # board -> robot  periodic status
 CAN_ID_EVENT = 0x2A9             # board -> robot  events
@@ -143,22 +147,29 @@ CAN_TX_ENABLED = True
 CAN_LOOPBACK_SELFTEST = True
 STATUS_PERIOD_MS = 50            # 20 Hz status to the Pi
 STATUS_MIN_GAP_MS = 5            # extra status frames on changes, rate limited
-# /* NEW */
+# /* NEW ========================== */
 # Code-only switch, not on the charts: team still deciding on reject events
-# /* END */
+# /* END ========================== */
 CAN_SEND_REJECT_EVENTS = True    # [T-2, pending team] send a CMD_REJECTED event for a bad / unusable command
+# /* NEW ========================== */
+# the same reject (CAN id and reason) is sent at most once in this time
+REJECT_EVENT_GAP_MS = 1000
+# /* END ========================== */
 
-# Heartbeat (mode elements 3 and 4, note HB-1). The Pi sends one every 200 ms (5 Hz). Any valid frame from
-# the Pi counts. The board only acts on commands once a frame has arrived, and treats the link as lost after
-# HEARTBEAT_TIMEOUT_MS without one (~25 missed frames).
+# /* CHANGED: any valid frame counted; HEARTBEAT_LATE_MS (1 s STATUS warning) removed */
+# Heartbeat (sensors page). The Pi sends one every 200 ms (5 Hz). Any recognised frame from the Pi counts
+# (supervisor's CAN Receive). The board only acts on commands once a frame has arrived, and treats the link as
+# lost after HEARTBEAT_TIMEOUT_MS without one (~25 missed frames). STATUS FL_HEARTBEAT_OK uses the same 5 s.
 HEARTBEAT_TIMEOUT_MS = 5000      # [Henry]
-HEARTBEAT_LATE_MS = 1000         # [NEW] early warning only: STATUS "heartbeat OK" flag clears after this
+# /* END ========================== */
 
 # ---------------------------------------------------------------------------
 # Shell reed switch: 100k pull-up on the board (R50), 100k across the reed
 #   shell on (reed closed) 0 V, shell off (reed open) 1.65 V, reed disconnected 3.3 V
 # ---------------------------------------------------------------------------
-SHELL_CHECK_ENABLED = True       # False = ignore the shell. The Pi can change it while running (0x2A3)
+# /* CHANGED: was SHELL_CHECK_ENABLED */
+SHELL_MONITOR_ON_AT_BOOT = True  # False = ignore the shell. The Pi can change it while running (0x2A3)
+# /* END ========================== */
 SHELL_ZERO_MAX_V = 0.3           # [BENCH] the average must get below this to count as properly zero
 SHELL_ON_MAX_V = 1.2             # [BENCH] average above this = shell off (reed open ~73% of the time)
 SHELL_DISCONNECTED_MIN_V = 2.5   # [BENCH] above this the reed is not plugged in

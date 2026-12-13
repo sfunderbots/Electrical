@@ -36,7 +36,7 @@ state machine. All of this already works in `rp2040firmware/hardware/sensors.py`
 
 - 5 s = `HEARTBEAT_TIMEOUT_MS`. Any recognised frame restarts the timer (the supervisor's CAN Receive; not invalid or unhandled ones).
 - Waiting for Pi and Heartbeat Lost differ only in the event: no `EV_HEARTBEAT_LOST` at boot.
-- STATUS `FL_HEARTBEAT_OK` = `heartbeat_ok` (page 1). `HEARTBEAT_LATE_MS` (the old 1 s early warning) is no longer used.
+- STATUS `FL_HEARTBEAT_OK` = `heartbeat_ok` (page 1). `HEARTBEAT_LATE_MS` (the old 1 s early warning) is removed.
 
 ## Flowchart: Shell filter (every `SHELL_SAMPLE_MS`, 10 ms, before the Shell machine)
 
@@ -73,8 +73,10 @@ reboots; a lost heartbeat does not undo it.
 
 ## Flowchart: Break-beam (beam interrupt, plus once per loop pass)
 
-- [ ] Start the beam interrupt the first time `battery_ok == 1` (the old chart's Start BKBM interrupt, after Wait for
-  Bat).
-- [ ] Beam changed → `beam_on` → LED on / off, STATUS `FL_BALL_IN_BEAM`. No event (decision 4).
+- [ ] Start the beam interrupt at boot. Never stopped: it can only assign a kick while `armed == 1`, and stopping it
+  would freeze `beam_on` (LED and `FL_BALL_IN_BEAM` wrong while not ready). Replaces the old chart's Start BKBM
+  interrupt (decided 2026-12-12).
+- [ ] Beam changed → `beam_on` → LED on / off. The supervisor reports it in STATUS (`FL_BALL_IN_BEAM`). No event
+  (decision 4).
 - [ ] The same interrupt runs the Assign Kick flowcharts on the Kick and Damp pages.
 - [ ] Once per loop pass as well: a ball already in the beam when a kick is armed makes no interrupt.

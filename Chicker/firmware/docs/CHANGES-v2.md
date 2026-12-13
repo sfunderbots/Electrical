@@ -60,7 +60,8 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 | `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic: which state comes next, nothing else |
 | `state_machines/mode_sm/mode_output_logic.py` | its output logic: what each state does, nothing else |
 | `state_machines/sm_base.py` | shared parts both machines use: `_change_state` and the time since the state started (each machine is a switch (state) per chart state) |
-| `app.py` | one loop pass: sensors, CAN, break-beam, mode machine, kicker, charge machine, power pins, STATUS |
+| `app.py` | one loop pass: sensors, supervisor (ready, CAN Receive), break-beam, mode machine, kicker, charge machine, power pins, supervisor (CAN Send) |
+| `supervisor.py` | chart page 1 (2026-12-12): the Ready line, CAN Receive, Send Reject Event, CAN Send |
 | `hardware/power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
 | `hardware/kicker.py` | the PIO program that owns the KICK pin from boot to shutdown |
 | `comms/protocol.py` | the CAN protocol (shared with the simulator and the bench tools) |
@@ -107,14 +108,15 @@ state the fault came from (`c` is 0), the fault code already does.
 ### Mode control (`mode_sm.py`, mode review)
 
 * **Start-up:** Wait for Bat → Start BKBM interrupt → waits for the **first heartbeat** from the Pi → idle (caps dumped).
-* **Heartbeat:** any valid frame from the Pi counts; **5 s** without one → stop charging and dump, de-arm, stop the PWM,
-  back to Start BKBM interrupt until the Pi is back. STATUS shows an early "heartbeat late" warning after 1 s.
+* **Heartbeat:** any recognised frame from the Pi counts (not an invalid or unhandled one); **5 s** without one →
+  stop charging and dump, de-arm, stop the PWM, back to Start BKBM interrupt until the Pi is back. STATUS
+  `FL_HEARTBEAT_OK` uses the same 5 s (the 1 s early warning was removed 2026-12-12).
 * **Battery lost** (from any state except Locked) → abort everything, including a pulse in flight.
 * **Shell off** (average reed voltage above 1.2 V, from any state except Locked and Wait for Bat) → abort
   everything, stop charging and dump, until the shell is back on. Then Start BKBM interrupt, so nothing charges until
   the Pi asks. A full dump still takes ~7 s. The reed is read on GPIO28 (flywire from the SHELL_OFF net): 0 V = on,
   1.65 V = off, 3.3 V = disconnected. Shorted reed wires also read 0 V, so they look like "on".
-* **Ignoring the shell:** `SHELL_CHECK_ENABLED = False` in `constants.py`, or the Pi sends `0x2A3 [0]`. The Pi's choice
+* **Ignoring the shell:** `SHELL_MONITOR_ON_AT_BOOT = False` in `constants.py`, or the Pi sends `0x2A3 [0]`. The Pi's choice
   lasts until the board reboots; a lost heartbeat still dumps, but keeps the choice. The reading is still reported while it is ignored.
 * **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
   `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
@@ -168,13 +170,13 @@ Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1
 
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|
-| `0x2A0` MODE | Pi → board | `[mode]` 0 = idle, 1 = charge | MODE_IDLE, MODE_CHG |
+| `0x2A0` MODE | Pi → board | `[mode]` 0 = idle, 1 = charge | MODE_IDLE, MODE_CHARGE |
 | `0x2A1` KICK | Pi → board | `[0, width_us u16, unused u16]` (100–5000 µs) | MODE_AUTOKICK |
 | `0x2A2` DAMP | Pi → board | `[freq_hz u16, duty u16 (0.01 %), timeout_ms u16, initial_kick_us u16]` (0 = default) | MODE_DAMP |
-| `0x2A3` SHELL | Pi → board | `[enabled]` 0 = ignore the shell switch, 1 = check it. Answered with a shell EVENT | — |
+| `0x2A3` SHELL_MONITOR | Pi → board | `[monitor_on]` 1 = monitor the shell switch, 0 = ignore it. Answered with EVENT SHELL_READING when it changes | — |
 | `0x2A4` HEARTBEAT | Pi → board | `[seq]` at **5 Hz** | — |
-| `0x2A8` STATUS | board → Pi | `[mode_state, charge_state, flags, hv u16 (0.1 V), batt (0.1 V), fault, seq]` at 20 Hz | — |
-| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16, seq]`: kick fired, damp done, fault (+ reason, HV), command rejected, comms lost, shell (code 9: a = 0 on, 1 off, 2 disconnected, 3 not read yet; b = mV; c = 1 if checked) | — |
+| `0x2A8` STATUS | board → Pi | `[mode_state, flags, hv (1 V), fault]` every 50 ms, or within 5 ms of a change to bytes 0, 1 or 3 (layout: `chart-checklists/1-supervisor.md`, changed 2026-12-12) | — |
+| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: kick fired, damp done, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, shell reading (code 9: a = 0 on, 1 off, 2 disconnected, 3 not read yet; b = mV; c = shell_monitor_on) | — |
 | `0x2AA` LEGACY | Pi → board | the old `[mode, value, duty]` frame, still accepted | mapped onto the above |
 
 Changes for the Pi (mode review T-4): send a heartbeat at 5 Hz (R-1); the KICK frame is AUTOKICK only (kick when the ball breaks the beam,

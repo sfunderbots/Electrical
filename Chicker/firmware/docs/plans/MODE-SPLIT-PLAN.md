@@ -23,9 +23,9 @@ machine and its own chart page, so each chart fits on a page and every state set
      │                                                                                      │
      ├── chg_stop_mode_ctrl, chg_hold_mode_ctrl ─────▶ [Charge]                             │
      │                                                                                      │
-     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_charger_hold ───┤
+     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
      │                                                                                      │
-     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_charger_hold ───┘
+     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
 ```
 
 Commands go down one chain: supervisor → mode → charge / kick / damp. **Only the mode machine talks to Charge, Kick
@@ -46,8 +46,8 @@ Cut down 2026-12-12, so each machine only does what needs a state machine:
 |---|---|---|
 | **Supervisor** (no states) | Safety: battery, heartbeat, shell, Locked → `ready` (to the mode machine). The CAN link: every frame in, every message out. | Modes, kicks, damps, the charger |
 | **Mode** | Which mode the Pi asked for. Which of Kick / Damp runs, and passing it the command. Whether charging is wanted (`chg_stop_mode_ctrl`). The charge hold (`chg_hold_mode_ctrl`), copied from Kick's or Damp's request. Passing the supervisor's stop down (Not Ready). | Deciding what is safe, CAN, the steps of a kick or damp |
-| **Kick** | Every step of an AUTOKICK, when it needs a hold (`kick_wants_charger_hold`), its renews | Choosing the mode, the charger |
-| **Damp** | Every step of a damp, the kick during a damp, when it needs a hold (`damp_wants_charger_hold`), its renews | Choosing the mode, the charger |
+| **Kick** | Every step of an AUTOKICK, when it needs a hold (`kick_wants_chg_hold`), its renews | Choosing the mode, the charger |
+| **Damp** | Every step of a damp, the kick during a damp, when it needs a hold (`damp_wants_chg_hold`), its renews | Choosing the mode, the charger |
 | **Charge** | The charger and the dump, as now | — |
 
 Every machine sets **every one of its outputs in every state**, and writes only its own outputs.
@@ -118,8 +118,8 @@ If the bus dies, a cable comes loose or the Pi crashes, no frames arrive, and af
 The sensors page reads the beam (the interrupt, `beam_on`, the LED): it is board status, like the shell. **Assign Kick
 stays with the kick and damp machines**: the same beam interrupt runs it on both, and only the armed one sets `kick
 assigned`. The kick is assigned inside the interrupt, as now. The beam is hardware that Kick and Damp read directly,
-so the supervisor still sends them nothing. The interrupt starts the first time `battery_ok == 1`, as the old chart's
-Start BKBM interrupt did.
+so the supervisor still sends them nothing. The interrupt starts at boot and is never stopped (decided 2026-12-12):
+it can only assign a kick while `armed == 1`, so the old chart's Start BKBM interrupt is not needed.
 
 ### Messages to the Pi
 
@@ -157,8 +157,8 @@ ready == 0 (any state) ──▶ Not Ready ── ready == 1 ──▶ Idle Mode
 | Not Ready | 1 (stop + dump) | 0 | 0 | 0 | — |
 | Idle Mode | 1 (stop + dump) | 0 | 0 | 0 | — |
 | Charge Mode | 0 (charging wanted) | 0 | 0 | 0 | — |
-| Autokick Mode | 0 | = `kick_wants_charger_hold` | 1 | 0 | pass the AUTOKICK + PW to Kick (`kick_command`, this pass only) |
-| Damp Mode | 0 | = `damp_wants_charger_hold` | 0 | 1 | pass the command to Damp (`damp_command`, this pass only) |
+| Autokick Mode | 0 | = `kick_wants_chg_hold` | 1 | 0 | pass the AUTOKICK + PW to Kick (`kick_command`, this pass only) |
+| Damp Mode | 0 | = `damp_wants_chg_hold` | 0 | 1 | pass the command to Damp (`damp_command`, this pass only) |
 
 - `pwm_running` comes from the kicker driver and is only true while the damp machine holds the ball.
 - Dumping because the Pi asked is Idle Mode, a state like the others.
@@ -230,15 +230,15 @@ Only the mode machine talks to the charge machine, with two flags:
 | Flag | Set to 1 by the mode state | Effect |
 |---|---|---|
 | `chg_stop_mode_ctrl` | Idle Mode (the Pi asked), Not Ready (the supervisor's safety stop) | 1 = stop and dump |
-| `chg_hold_mode_ctrl` | Autokick Mode / Damp Mode, copied from `kick_wants_charger_hold` / `damp_wants_charger_hold` | 1 = stop, keep the caps charged |
+| `chg_hold_mode_ctrl` | Autokick Mode / Damp Mode, copied from `kick_wants_chg_hold` / `damp_wants_chg_hold` | 1 = stop, keep the caps charged |
 
 - The charge machine charges only when `chg_stop_mode_ctrl == 0` and `chg_hold_mode_ctrl == 0`.
 - The supervisor's safety stop (`ready == 0`) reaches the charge machine through the mode
   machine's Not Ready in the **same loop pass** (run order supervisor → mode → … → charge), so it is
   as fast as a direct line. Decided 2026-12-12: no supervisor line straight to Charge, Kick or Damp.
 - A hold only stops the charger. It never starts charging and never dumps (the veto rule of `chg_hold_mode_ctrl`).
-- Charging goes on and off inside a kick or damp. The kick / damp machine asks with `kick_wants_charger_hold` /
-  `damp_wants_charger_hold`, set in each of its states; the mode machine copies it into `chg_hold_mode_ctrl`. Decided
+- Charging goes on and off inside a kick or damp. The kick / damp machine asks with `kick_wants_chg_hold` /
+  `damp_wants_chg_hold`, set in each of its states; the mode machine copies it into `chg_hold_mode_ctrl`. Decided
   2026-12-12: Kick and Damp never write a charge flag, so only one machine controls charging.
 - **Delay:** the mode machine runs before Kick and Damp, so it sees a request one loop pass late. The charger is still on in
   that pass, so no HV is lost; the time between the charger stopping and the kick is one pass, as before. Every fire
@@ -248,14 +248,14 @@ Only the mode machine talks to the charge machine, with two flags:
 
 **Damp:**
 
-| Damp state | `damp_wants_charger_hold` |
+| Damp state | `damp_wants_chg_hold` |
 |---|---|
 | Ready, Wait for Spacing and HV, Recharge for Kick, Damp Done, De-arm Kick / Stop PWM | 0: charging |
 | Charge Hold, Initial Kick, Start Damping PWM, Wait, HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Stop PWM, Kick Charge Hold, Kick with PW Assigned | 1: hold |
 
 **Kick:**
 
-| Kick state | `kick_wants_charger_hold` |
+| Kick state | `kick_wants_chg_hold` |
 |---|---|
 | Ready, Wait for Spacing, Arm Kick, Wait for Kick, Renew Kick, Kick Timed Out, De-arm Kick / Stop PWM | 0: charging |
 | Charge Hold, Kick with PW Assigned | 1: hold |
@@ -288,7 +288,10 @@ Only the mode machine talks to the charge machine, with two flags:
 1. **Charts:** one page per machine in the mode `.drawio` (Supervisor, Mode, Kick, Damp, then Sensors), using the
    existing boxes. Map the review docs' element numbers to the new boxes in a table here.
 2. **Supervisor:** the `ready` line and the flowcharts replace the five ANY STATE paths, Heartbeat Lost, Shell Off
-   and Locked.
+   and Locked. Built 2026-12-12 (`supervisor.py`): Ready, CAN Receive, Send Reject Event, CAN Send, the 4-byte
+   STATUS. Until the mode machine is rebuilt from page 2, the old mode machine still takes the four inputs
+   separately and keeps its own ANY STATE paths, and app.py still rejects a command the old machine refuses.
+   The simulator (step 5) still uses the old protocol and names.
 3. **Kick and Damp machines.**
 4. **Charge chart and code:** the three layers above, and the three differences in the appendix.
 5. **Simulator:** new arrow tables (`sim/chart_arrows.py`), the existing tests, and the renew / back-to-back /

@@ -14,7 +14,8 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 |---|---|
 | `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error (must sit at the board's top level) |
 | `constants.py` | every constant (pins, timings, thresholds, limits) - nothing else |
-| `app.py` | wires everything together once per loop: sensors -> commands -> mode -> kicker -> charge -> power pins -> report |
+| `app.py` | wires everything together once per loop: sensors -> supervisor (ready, CAN Receive) -> mode -> kicker -> charge -> power pins -> supervisor (CAN Send) |
+| `supervisor.py` | chart page 1: the Ready line, CAN Receive, Send Reject Event, CAN Send (EVENT / STATUS frames) |
 | `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md`) |
 | `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/reviews/MODE-STATE-MACHINE-REVIEW.md`) |
 | `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
@@ -62,11 +63,11 @@ Close Thonny first (it holds the serial port). See the docstring in `bench/bring
 ## Deploy
 
 Copy the CONTENTS of `rp2040firmware/` to the top level of the board, keeping the folders (`main.py` must be at the
-top, that is the file MicroPython runs on boot). With Thonny, upload the three files and three folders; with mpremote,
+top, that is the file MicroPython runs on boot). With Thonny, upload the four files and three folders; with mpremote,
 from inside `rp2040firmware/`:
 
 ```
-mpremote cp -r main.py app.py constants.py state_machines hardware comms :
+mpremote cp -r main.py app.py supervisor.py constants.py state_machines hardware comms :
 ```
 
 Skip any `__pycache__` folders (the simulator makes them; the board doesn't need them). The board boots into Wait for Bat with the bank dumped, waits for

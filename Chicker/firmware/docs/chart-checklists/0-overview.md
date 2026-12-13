@@ -23,7 +23,7 @@ the code, so it is drawn last.
 - **ANY STATE boxes** list their exceptions, and are numbered in priority order (1 is checked first).
 - **One arrow per loop pass.** The first arrow whose label is true is taken.
 - **A machine writes only its own outputs.** Signals go down one chain: supervisor → mode → charge / kick / damp.
-  **Only the mode machine talks to Charge, Kick and Damp.** Read "upwards": `kick_wants_charger_hold` / `damp_wants_charger_hold`
+  **Only the mode machine talks to Charge, Kick and Damp.** Read "upwards": `kick_wants_chg_hold` / `damp_wants_chg_hold`
   (to the mode machine), `charger_disabled` (to the supervisor). Hardware (battery, beam, kicker driver) is
   read directly by whichever machine needs it.
 - Flowcharts (CAN Receive, CAN Send, Shell filter, Break-beam, Take in Command, Assign Kick) are drawn
@@ -44,13 +44,13 @@ the code, so it is drawn last.
      │                                                                                      │
      ├── chg_stop_mode_ctrl, chg_hold_mode_ctrl ─────▶ [Charge]                             │
      │                                                                                      │
-     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_charger_hold ───┤
+     ├── kick_enable, kick_command ──────────────────▶ [Kick] ── kick_wants_chg_hold ───────┤
      │                                                                                      │
-     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_charger_hold ───┘
+     └── damp_enable, damp_command ──────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
 
 [Charge] ── charger_disabled ──▶ [Supervisor]
 
 {Kicker driver} ── pwm_running, kicker_idle, last pulse time ──▶ [Mode], [Kick], [Damp]
 
-{Break-beam} ── beam_on (interrupt) ──▶ [Supervisor] (LED, FL_BALL_IN_BEAM), [Kick], [Damp] (Assign Kick)
+{Break-beam} ── beam_on (interrupt) ──▶ {LED}, [Supervisor] (FL_BALL_IN_BEAM), [Kick], [Damp] (Assign Kick)
 ```

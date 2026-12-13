@@ -48,7 +48,9 @@ class ModeOutputLogic:
             self._disable_charging_and_discharge()
             self._de_arm_kick()
             self._stop_damp_pwm()
-            self.events.append((P.EV_COMMS_LOST, 0, 0, 0))
+            # /* CHANGED: was EV_COMMS_LOST */
+            self.events.append((P.EV_HEARTBEAT_LOST, 0, 0, 0))
+            # /* END ========================== */
 
         elif self.state == SHELL_OFF:
             # abort even cuts a kick already in flight

@@ -8,7 +8,7 @@ Mode (`damp_enable == 1`).
 - [ ] **Inputs:** `damp_enable`, `damp_command` (mode machine, one pass: DAMP + settings (freq, duty, timeout,
   Initial Kick PW), or AUTOKICK + PW), `HV`, `done`, `CHARGE low`,
   `kicker_idle`, `last pulse time` (kicker driver), `kick_assigned` (Assign Kick flowchart).
-- [ ] **Outputs:** `damp_wants_charger_hold` (to the mode machine: 1 = please hold the charger, keep the caps), `armed` (the
+- [ ] **Outputs:** `damp_wants_chg_hold` (to the mode machine: 1 = please hold the charger, keep the caps), `armed` (the
   damp's own, for a kick during the damp), kicker actions, events.
 - [ ] **New damp request** and **new kick request** = latched flags, set by the Take in Command flowchart. Each
   stays set until a box takes it (Take Damp Request / Renew Damp, Arm Kick in Damp) or De-arm Kick / Stop PWM
@@ -16,7 +16,7 @@ Mode (`damp_enable == 1`).
 
 ## Boxes
 
-| Done | Box | `damp_wants_charger_hold` | `armed` | PWM | On entry |
+| Done | Box | `damp_wants_chg_hold` | `armed` | PWM | On entry |
 |---|---|---|---|---|---|
 | [ ] | Ready | 0 | 0 | off | `kick_assigned = 0` |
 | [ ] | Take Damp Request | 0 | 0 | off | `kick_assigned = 0`; `new damp request = 0`; take the settings |

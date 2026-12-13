@@ -220,8 +220,10 @@ class ModeNextStateLogic:
 
         elif self.state == DAMP_ENABLE_CHARGING:
             # the hold needs a nearly full bank to last
-            if self._kick_spacing_ok(now_ms) and inputs.HV_voltage >= constants.DAMP_START_V:
+            # /* CHANGED: was DAMP_START_V */
+            if self._kick_spacing_ok(now_ms) and inputs.HV_voltage >= constants.DAMP_MIN_HV:
                 next_state = DAMP_CHARGE_HOLD
+            # /* END ========================== */
 
         elif self.state == DAMP_CHARGE_HOLD:
             # never kick while the charger is running
