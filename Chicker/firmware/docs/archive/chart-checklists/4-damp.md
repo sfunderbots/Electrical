@@ -4,7 +4,7 @@ Code: `rp2040firmware/state_machines/damp_sm/` (built 2026-12-14).
 
 Every step of a damp: the Initial Kick, the damping PWM, its renews, and a kick during the damp (with its own charge
 hold). A kick during a damp is armed by the AUTOKICK and fires on the beam, as on the Kick page. The version that
-fires without the beam is kept as a fallback in `4-damp-kick-now.md`. Runs only while the mode machine is in Damp Mode (`damp_enable == 1`). Run order each pass:
+fires without the beam is kept as a fallback in `../../chart-checklists/4-damp-kick-now.md`. Runs only while the mode machine is in Damp Mode (`damp_enable == 1`). Run order each pass:
 supervisor → mode → kick → **damp** → charge.
 
 **How to read this page (same rules as the mode and kick pages):**
@@ -280,7 +280,7 @@ the legend.
 - **Why the beam can be trusted here (DMP-5):** while the PWM holds the plunger out, the beam can't see the ball.
   **Assumption:** the Pi sends AUTOKICK during a damp only when the robot wants to kick and the ball has pushed the
   plunger back in, so the beam works again. A ball already in the beam when the kick is armed makes no interrupt;
-  the per-pass check on page 6 assigns it. If the beam still can't be trusted, use `4-damp-kick-now.md`. Test on the
+  the per-pass check on page 6 assigns it. If the beam still can't be trusted, use `../../chart-checklists/4-damp-kick-now.md`. Test on the
   bench.
 - **The kick is armed `DAMP_BEAM_BLANK_MS` after the AUTOKICK:** the plunger can bounce after the ball hits it
   and flicker the beam. A debounce doesn't help (each flicker can look like a real ball), so Wait's arrow (2) waits

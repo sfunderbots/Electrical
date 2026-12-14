@@ -16,7 +16,9 @@ def raw_to_volts(constants, raw_u16, divider, gain=1.0, offset=0.0):
 
 def hv_volts(constants, raw_u16):
     """Capacitor bank voltage."""
-    return raw_to_volts(constants, raw_u16, constants.HV_DIVIDER, constants.HV_GAIN_TRIM, constants.HV_OFFSET_TRIM_V)
+    # /* CHANGED: scale worked out once in constants.py, this runs every pass */
+    return raw_u16 * constants.HV_VOLTS_PER_COUNT + constants.HV_OFFSET_TRIM_V
+    # /* END ========================== */
 
 
 def batt_volts(constants, raw_u16):

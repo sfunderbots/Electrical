@@ -1,5 +1,5 @@
 # /* NEW ========================== */
-# Kick machine, chart page 3 (flowcharts/kick-sm.drawio, docs/chart-checklists/3-kick.md).
+# Kick machine, chart page 3 (flowcharts/kick-sm.drawio, docs/archive/chart-checklists/3-kick.md).
 
 from micropython import const
 from comms import protocol as P

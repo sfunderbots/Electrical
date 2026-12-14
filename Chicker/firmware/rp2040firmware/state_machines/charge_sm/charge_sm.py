@@ -1,5 +1,5 @@
 # /* CHANGED: was one file, state_machines/charge_sm.py */
-# Charge machine, chart page 5 (flowcharts/charge-sm.drawio, docs/chart-checklists/5-charge.md).
+# Charge machine, chart page 5 (flowcharts/charge-sm.drawio, docs/archive/chart-checklists/5-charge.md).
 # /* END ========================== */
 
 from micropython import const

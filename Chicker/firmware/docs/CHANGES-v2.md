@@ -18,7 +18,7 @@ MicroPython.
 | Document | What it is |
 |---|---|
 | `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sm`, `damp-sm`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5 |
-| `docs/chart-checklists/` | every box and arrow of each page in text, one file per page (0 overview, 1 supervisor, 2 mode, 3 kick, 4 damp, 5 charge, 6 sensors, 7 hardware). Pages 6 and 7 describe drivers that already work; they are drawn last |
+| `docs/chart-checklists/` | every box and arrow of each page in text, one file per page: 0 overview, 6 sensors, 7 hardware (drivers that already work, drawn last). Pages 1–5 are drawn; their checklists are in `docs/archive/chart-checklists/` |
 | `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the old mode machine into supervisor, mode, kick and damp (built 2026-12-14) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
 | `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
@@ -212,7 +212,7 @@ power stage below it enforces the dead time on its own.
 ## CAN protocol (what the Pi side must know)
 
 Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1). Little-endian. Every table (events,
-STATUS bytes, flags, fault codes) is in `docs/chart-checklists/1-supervisor.md` and `comms/protocol.py`.
+STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `docs/archive/chart-checklists/1-supervisor.md`.
 
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|
@@ -257,6 +257,10 @@ they are listed so they can be confirmed or removed:
 | MCP2515 SPI driver: no 50 µs wait at each chip-select edge (the chip needs 50 ns), and one reused buffer each way instead of new objects per byte | `comms/canbus/internal/spi/spi.py`, `internal/can/mcp2515.py` | **agreed** (2026-12-14) |
 | STATUS change check compares mode, flags and fault one by one, no tuple per pass | `supervisor.py` | **agreed** (2026-12-14) |
 | CPU at 200 MHz (`CPU_FREQ_HZ`, rated by Raspberry Pi), set in `Board.__init__` after the power-stage pins and before the PIO kicker and CAN read the clock: ~1.6x faster loop and garbage collection | `constants.py`, `board.py` | **agreed** (2026-12-14). **Open:** KICK pulse widths on the scope (plan step 6); MicroPython may not raise the core voltage as the SDK does, so watch for lock-ups |
+| CAN receive skips the SPI read while the MCP2515's INT pin (GPIO 20) is high. Used only once the boot loopback self-test sees INT go low for its frame, else the SPI read every pass as before. `info` shows `int=` | `board.py`, `app.py` | **agreed** (2026-12-14). **Open:** `int=True` on the board, then frames from the Pi |
+| MCP2515 INT now only for received frames: ERRIF and MERRF taken off it. Nothing cleared them, so after the first unACKed send INT stayed low. The INT LED (D9) lights while INT is high (idle), so it now stays lit and goes out only while a received frame waits | `internal/can/mcp2515.py` | **agreed** (2026-12-14) |
+| Hot loop functions compiled to native code (`@micropython.native`): **tried and taken back out** (2026-12-14). Only ~150 µs a pass (~7 %): MicroPython still looks up every attribute at run time. It cost ~15 KB of RAM, a ~1 ms longer garbage collection, error line numbers, and the board's own compiler refuses long functions (the damp's 19-state switches) that mpy-cross passes | – | **removed** (2026-12-14) |
+| HV scale worked out once (`HV_VOLTS_PER_COUNT`): one multiply a pass instead of four | `constants.py`, `sensors.py` | **agreed** (2026-12-14) |
 | MCP2515 boot loopback self-test and hardware ID filter | `board.py` | from the earlier design |
 | Legacy `0x2AA` frame | `protocol.py` | from the earlier design |
 | Damping duty caps besides the 95 % maximum: predicted hold-power cap (`DAMP_MAX_HOLD_POWER_W`, placeholder) and per-period on-time cap (`DAMP_MAX_ON_US`) | `kicker.py` | **to confirm**: both rest on the solenoid model, which isn't trustworthy |

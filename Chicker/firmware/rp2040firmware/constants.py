@@ -49,6 +49,9 @@ V5_DIVIDER = (30.0 + 51.0) / 51.0        # [SCH per RF] disputed vs old firmware
 HV_OVERSAMPLE = 4
 HV_GAIN_TRIM = 1.0                       # [BENCH] multimeter calibration
 HV_OFFSET_TRIM_V = 0.0                   # [BENCH]
+# /* NEW: one multiply a pass instead of four */
+HV_VOLTS_PER_COUNT = ADC_VREF / ADC_FULL_SCALE * HV_DIVIDER * HV_GAIN_TRIM
+# /* END ========================== */
 BATT_GAIN_TRIM = 1.0                     # [BENCH]
 
 # ---------------------------------------------------------------------------

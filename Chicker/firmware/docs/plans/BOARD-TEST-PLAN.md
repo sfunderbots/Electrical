@@ -168,13 +168,16 @@ is 8 frames on (~267 ms) every 0.50 s, which is 250 ms at 2 Hz within one frame.
 
 **INT LED (D9):** the CAN LED's glow spills into it, so its readings during the damps are not its own. On its own it
 lit for 1–2 frames at about 1.9, 9.7, 26.0, 31.5 and 114.3 s. Each scenario opens with two events
-(`E code=1`, `E code=9`), and events go out as CAN frames. The driver enables only `RX0IF`, `RX1IF`, `ERRIF` and
-`MERRF`, not the transmit-done interrupts, so INT lights because each send fails: nothing on the bus ACKs it.
+(`E code=1`, `E code=9`), and events go out as CAN frames. The driver enabled `RX0IF`, `RX1IF`, `ERRIF` and
+`MERRF`, not the transmit-done interrupts.
 
-- With the Pi on the bus, sends succeed and don't light INT. INT then flashes for each frame received (the 5 Hz
-  heartbeat).
-- Nothing calls `clearMERR()` or `clearERRIF()`, so after a failed send INT should stay low until the next chip
-  reset. **Open:** why it flashes instead.
+- **D9 lights when INT is high, i.e. idle** (`RP2040.kicad_sch`: INT → R40 510 Ω → D9 → GND; INT is active low).
+  Found 2026-12-14.
+- So the flashes: each scenario starts a new board, which resets the MCP2515: INT goes high and D9 lights. The
+  scenario's first event fails to send (nothing on the bus ACKs it), `MERRF` pulls INT low and D9 goes out. Nothing
+  called `clearMERR()` or `clearERRIF()`, so it stayed out until the next scenario's reset.
+- Since C24 (error flags off INT) D9 stays lit on the bench. With the Pi on the bus it goes out briefly for each
+  frame received (the 5 Hz heartbeat), until the loop reads it.
 - The MCP2515 retries an un-ACKed frame forever. After three events all three TX buffers are busy and every later
   send returns `ERROR_ALLTXBUSY` (counted in `tx_errors`). Expected with no Pi.
 
@@ -213,8 +216,23 @@ lit for 1–2 frames at about 1.9, 9.7, 26.0, 31.5 and 114.3 s. Each scenario op
    200000000, a garbage collection 11.4 ms (was 18.6), average pass ~2.4 ms (was ~4.2), slowest pass 14–16 ms (a
    scheduled collection plus a pass, inside the 25 ms PWM queue), beam to kick 6 ms (was 9), 79 checks, 0 failed,
    no lock-ups. **Open:** the KICK pulse widths on the scope at 200 MHz (step 6).
-4. Watch INT once with the Pi connected.
+4. Watch INT once with the Pi connected. Since C24 INT only means "a frame is waiting" (error flags taken off it),
+   so on the bench with no Pi the INT LED (D9, lit when INT is high) stays lit. Seen 2026-12-14, and the boot
+   self-test reported `int_pin_works = True`.
 5. Steps 5–7 (demo, scope on the KICK pin, loop time without the test harness).
+6. Next speed round (C23–C26, 2026-12-14): CAN receive gated by INT (`info` must show `int=True`, else it falls back
+   to the SPI read), INT for received frames only, 32 hot functions native (a trial), the HV scale worked out once.
+   Run `run_profile(False)` and `run_all(False)`: compare with the 200 MHz run above (average ~2.4 ms, CAN poll
+   ~250 µs) and the RAM free line (native code costs ~20 KB). Native stays only with a clear gain.
+   Results (2026-12-14): `int_pin_works = True`, D9 stays lit (idle). Profile: CAN poll 249 → 55 µs, report
+   380 → 325, charge 329 → 298, events 119 → 87, the rest within ~10 %; average pass ~2.4 → 2.09 ms. `run_all`:
+   79 checks, 0 failed, no PWM underruns, average pass 1.92–2.00 ms, slowest pass 14.8–17.3 ms (was 14–16), beam to
+   kick 5 ms (was 6), RAM ~96–107 KB free (the first run had ~119–126 KB). C23 is the clear win (~200 µs);
+   native gives ~150 µs (~7 %) for ~15 KB of RAM and a slightly longer garbage collection, so it was taken back
+   out (C27). Run without native (2026-12-14): 79 checks, 0 failed, no PWM underruns, average pass 2.07–2.16 ms,
+   slowest pass 14.4–16.8 ms, beam to kick 5 ms, RAM 110–120 KB free.
+7. Step 7: the real firmware prints telemetry every 100 ms (`USB_TELEMETRY_PERIOD_MS`), 27 fields with floats. Likely
+   its slowest pass, measure it there.
 <!-- END -->
 
 ## Session 2: Suite 2, real hardware with the battery (Henry runs it)
@@ -230,6 +248,9 @@ before each. Claude prepares the script, rehearses it on the simulator, and read
 * Bench measurements on the list (`CHANGES-v2.md` "Not done yet"): break-beam polarity and flicker; the break-beam during a damp
   (DMP-5); DONE pulse on a full bank (charge N-2); dump curve (~7 s); damp HV-adjustment duty and how fast a hold
   drains the bank (DMP-3); full-charge time (tighten `CHARGE_TIMEOUT_MS` if always < 3 s); kick spacing tuning.
+* **Damp beam blank** (from the archived page 4 checklist): the 100 ms blank (`DAMP_BEAM_BLANK_MS`) starts when the
+  AUTOKICK arrives, not at the plunger bounce. A late AUTOKICK is harmless (the bounce is over), an early one lets the
+  bounce land after the blank ends. Scope the beam pin, the CAN line and the kicker pin during a damp.
 * **HV ball-hit captures** (`to-test/damp-impact-capture/README.md`): noise floor → charged → hold without ball → hold
   with ball → bounces. Needs `rp2.DMA` (checked in Session 1) and the midplate with the two feedback resistors on its
   5 V buck.

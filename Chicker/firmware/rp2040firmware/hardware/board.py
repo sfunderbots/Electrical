@@ -13,6 +13,9 @@ CAN_FILTER_COUNT = 6
 # Boot self-test: how long to wait for a frame, and an ID the filter must block
 SELFTEST_REPLY_MS = 20
 SELFTEST_BLOCKED_MS = 10
+# /* NEW: a loopback frame is in well within this */
+SELFTEST_INT_WAIT_MS = 2
+# /* END ========================== */
 SELFTEST_BLOCKED_ID = 0x123
 
 
@@ -26,6 +29,12 @@ class CanPort:
         self.ok = False
         self.selftest_msg = "not run"
         self.tx_errors = 0
+
+        # /* NEW ========================== */
+        # MCP2515 INT, low while a frame waits. Trusted only once the boot self-test sees it work
+        self._int_pin = Pin(constants.PIN_CAN_INT, Pin.IN, Pin.PULL_UP)
+        self.int_pin_works = False
+        # /* END ========================== */
 
         # None = CAN off, recv and send then do nothing
         self._can = None
@@ -73,7 +82,12 @@ class CanPort:
                 can.recv()
 
             test_data = b"CHKR"
+            # /* CHANGED: INT high before the frame, low once it is in: then recv can trust it */
+            int_high_before = self._int_pin.value() == 1
             can.send(self._CanMsg(self.constants.CAN_ID_SELFTEST, test_data))
+            utime.sleep_ms(SELFTEST_INT_WAIT_MS)
+            self.int_pin_works = int_high_before and self._int_pin.value() == 0
+            # /* END ========================== */
             received_frame = self._wait_frame(can, SELFTEST_REPLY_MS)
             frame_came_back = (received_frame is not None
                                and received_frame.can_id == self.constants.CAN_ID_SELFTEST
@@ -109,7 +123,10 @@ class CanPort:
     def recv(self):
         """Return (can_id, data) or None."""
         frame = None
-        if self._can is not None and self._can.checkReceive():
+        # /* CHANGED: INT high = nothing waiting, so no SPI read this pass */
+        frame_may_wait = not self.int_pin_works or self._int_pin.value() == 0
+        if self._can is not None and frame_may_wait and self._can.checkReceive():
+        # /* END ========================== */
             can_error, can_message = self._can.recv()
 
             # a driver error gives no message

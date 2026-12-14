@@ -456,9 +456,12 @@ class App:
     def print_info(self):
         """Firmware version and boot self-test results on USB."""
         board = self.board
-        self._log("fw=%s reset_cause=%d kicker=%s (%s) can=%s (%s) sys_hz=%d wdt=%s" % (
+        # /* CHANGED: int= shows whether CAN receive uses the INT pin */
+        self._log("fw=%s reset_cause=%d kicker=%s (%s) can=%s (%s) int=%s sys_hz=%d wdt=%s" % (
             self.constants.FW_VERSION, board.reset_cause, board.kicker.ok, board.kicker.selftest_msg,
-            board.can.ok, board.can.selftest_msg, board.kicker.sys_hz, self.wdt is not None))
+            board.can.ok, board.can.selftest_msg, board.can.int_pin_works, board.kicker.sys_hz,
+            self.wdt is not None))
+        # /* END ========================== */
 
     def _log(self, message):
         """One log line on USB."""

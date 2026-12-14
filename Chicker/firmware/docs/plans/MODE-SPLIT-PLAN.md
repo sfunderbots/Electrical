@@ -191,7 +191,7 @@ Renew Command).
 ## Kick machine
 
 **States:** Ready, Wait for Spacing, Arm Kick, Wait for Kick, Charge Hold, Kick with PW Assigned, Timeout, Abort Kick,
-De-arm Kick. Full list: `../chart-checklists/3-kick.md` (redrawn 2026-12-13 to follow the old chart).
+De-arm Kick. Full list: `../archive/chart-checklists/3-kick.md` (redrawn 2026-12-13 to follow the old chart).
 
 | In state | AUTOKICK does | Goes to |
 |---|---|---|
@@ -211,7 +211,7 @@ De-arm Kick. Full list: `../chart-checklists/3-kick.md` (redrawn 2026-12-13 to f
 **States:** Ready, Wait for Spacing and HV, Charge Hold, Initial Kick, Wait for Settle, Start Damping PWM, Wait,
 HV Duty Adjustment, Renew Damp, Arm Kick, Kick with PW Assigned, Stop PWM, Coil Off Wait, Recharge for
 Kick, Kick Charge Hold, Damp Done, Arm Expired, Abort Damp, De-arm Damp. One state per chart box. Full list:
-`../chart-checklists/4-damp.md`.
+`../archive/chart-checklists/4-damp.md`.
 
 - A kick during a damp always stops the PWM first, for safety (Stop PWM → Coil Off Wait), at any HV; under 100 V it recharges
   first. Both share Kick Charge Hold → Kick with PW Assigned (fire PW), so there is no "fire PW replacing the PWM"
@@ -275,7 +275,7 @@ Only the mode machine talks to the charge machine, with two flags:
 - no new input: the Inhibited arrow stays `chg_stop_mode_ctrl == 1`. The charger can't start before the Pi is there,
   because the mode machine sits in Not Ready (`chg_stop_mode_ctrl = 1`) until then;
 - `battery_ok == 1` is dropped from the start / restart labels, because `chg_stop_mode_ctrl == 0` already means a battery
-  (details: `../chart-checklists/5-charge.md`).
+  (details: `../archive/chart-checklists/5-charge.md`).
 
 ## Not decided yet (my recommendation for each)
 

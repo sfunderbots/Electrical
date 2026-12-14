@@ -1,5 +1,5 @@
 # /* CHANGED: rebuilt from chart page 2, was the old 30-state mode machine in mode_sm/ */
-# Mode machine, chart page 2 (flowcharts/mode-sm.drawio, docs/chart-checklists/2-mode.md).
+# Mode machine, chart page 2 (flowcharts/mode-sm.drawio, docs/archive/chart-checklists/2-mode.md).
 # The state number is STATUS byte 0, so the Pi sees its command took effect.
 
 from micropython import const
