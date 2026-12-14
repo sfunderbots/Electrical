@@ -86,8 +86,8 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
 <!-- NEW 2026-12-14 -->
 ### How Session 1 runs (decided 2026-12-14)
 
-Steps 7a and 7b are built as three files in `bench/onboard/`. Nothing in `rp2040firmware/` changes for them, and
-nothing is stored on the board.
+Steps 7a and 7b are built as three files in `bench/onboard/`. Nothing in `rp2040firmware/` changes for them. They run
+from the board's flash next to the firmware, with no `main.py` on the board.
 
 | File | What it does |
 |---|---|
@@ -106,9 +106,12 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
 3. **Watch it in slow motion.** The kicker timings are stretched (60 ms kicks, 2 Hz damp PWM, 1 s coil off wait and
    beam blank) so the CAN LED shows every pulse and hold. Only allowed with the kicker on the LED: `FakeBoard` refuses
    to start otherwise.
-   `mpremote mount . exec "import sys; sys.path.insert(0, '/remote/bench/onboard'); import scenarios; scenarios.run_all(True)"`
-4. **Scenarios at the real timings,** PASS / FAIL with every gap measured:
-   `mpremote mount . run bench/onboard/scenarios.py`
+   Copy the contents of `rp2040firmware/` except `main.py` to the board's root and `bench/onboard/` to `/onboard`,
+   delete the board's `main.py`, then in the Thonny shell:
+   `import sys; sys.path.insert(0, '/onboard'); import scenarios; scenarios.run_all(True)`
+   Not over `mpremote mount`: there the CAN driver's import runs out of RAM (results below).
+4. **Scenarios at the real timings,** PASS / FAIL with every gap measured: Stop/Restart in Thonny, then the same
+   lines with `scenarios.run_all(False)`.
 5. **Demo:** `mpremote mount . run bench/onboard/fake_plant.py`, then type `charge`, `kick 500`, `damp 30000 12`, `idle`.
    Check first that typed commands still reach the console while `mpremote mount` is running (mount uses the same USB
    line). If they don't, run the demo from Thonny with the files copied into a test folder, and delete it after.
@@ -116,14 +119,72 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
    µs widths on its own, so only the scope shows them: the 500 µs kick, the 800 µs Initial Kick, and the damp PWM
    period and duty at 30 kHz. Also on the analyzer: CHARGE, ~DISCHARGE and DONE, to see the 50 ms dead time on the
    real pins.
-7. **Loop time:** copy the firmware to the board (README Deploy) and repeat step 4. The mounted run reads its files
-   over USB at import, so the loop time is only final from flash.
+7. **Loop time without the test harness:** add v2 `main.py` (README Deploy) and read the loop time from the
+   telemetry. Steps 3 and 4 time the firmware with the fake plant and the recording around it. The watchdog starts
+   3 s after boot.
 
 Run from `Chicker/firmware`. Leave the `__pycache__` folders off the board (desktop Python's, of no use there).
 
 **Checked on the PC before the board:** the three files ran on desktop Python with stand-ins for the RP2040 modules
 (not the simulator): 77 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
 PIO, CAN and timing are what the board run adds.
+
+### Board run results (2026-12-14)
+
+Board on USB, battery unplugged, COM7, MicroPython v1.25.0. Video of the flash run:
+https://photos.app.goo.gl/5yyfVq6PTK6GXwEe9 (`onboard_tests_fake_sm.MOV`, 3:07 at 30 fps, slow motion, the
+19-scenario `scenarios.py`).
+
+**Over `mpremote mount` (slow motion):** the charge scenarios passed (`charge_cycle` 2003 / 64 / 4516 / 5015 / 53 ms,
+`charge_spacing` 54 / 510 / 378 ms, `uvlo_fault` 59 ms, `too_slow` 4511 ms). CAN failed to start in every scenario:
+`MemoryError('memory allocation failed, allocating 1280 bytes')` while compiling the CAN driver, which
+`CanPort.__init__` imports after the rest of the firmware (fault 8, `F_CAN_INIT`). The chip was never reached.
+Slowest firmware pass 20.7 ms, slowest cycle 24 ms.
+
+**From flash (Thonny, slow motion): 65 checks, 0 failed.**
+
+- CAN starts: no fault 8 in any scenario, so `mount` caused the MemoryError.
+- RAM after each scenario: about 92 KB free, 153 KB used, the same in every scenario (no leak).
+- Slowest firmware pass 29–34 ms, slowest cycle 32–40 ms: slower than over `mount`. CAN being on is the one change.
+  The damp PWM refills every 25 ms at real speed, so this must come down before a real damp.
+- The damp PWM read back from the pin: `kick LED` 0 / 1 every ~250 ms (2 Hz, 50 %), `HVDutyAdjustment` every
+  ~500 ms, renew timeout 4007 ms (want 4000–4070).
+
+**CAN LED (the kicker) from the video,** measured in all 5630 frames: the 3V3 LED tracked as the reference, red minus
+green read at D13. Every blink matches its scenario, and the LED is off everywhere else.
+
+| Video time | The LED | Scenario | Matches |
+|---|---|---|---|
+| 81.9 s | 2 frames on (~67 ms) | `autokick` | one 60 ms kick |
+| 103.8 s | 3 frames on | `kick_spacing` | one kick, the second arms with no ball |
+| 124.0 s | kick, then 8 PWM blinks over 4.0 s | `damp` | 4000 ms timeout |
+| 138.4 s | kick, then 13 PWM blinks over 6.0 s | `damp_renew` | renew at 2 s, plus 4 s |
+| 154.6 s | kick, 2 PWM blinks, stop, kick at 157.0 s | `kick_during_damp` | 1 s coil off wait, then the fire |
+| 167.1 s | kick, 2 PWM blinks, stop, kick at 169.7 s | `recharge_for_kick` | recharge, then the fire |
+| 179.5 s | kick, one frame of PWM | `damp_low_hv` | ends straight away |
+
+Each damp's Initial Kick is followed by the PWM 0.37 s later (Wait for Settle, 6 × 60 ms = 360 ms). Each PWM blink
+is 8 frames on (~267 ms) every 0.50 s, which is 250 ms at 2 Hz within one frame.
+
+**INT LED (D9):** the CAN LED's glow spills into it, so its readings during the damps are not its own. On its own it
+lit for 1–2 frames at about 1.9, 9.7, 26.0, 31.5 and 114.3 s. Each scenario opens with two events
+(`E code=1`, `E code=9`), and events go out as CAN frames. The driver enables only `RX0IF`, `RX1IF`, `ERRIF` and
+`MERRF`, not the transmit-done interrupts, so INT lights because each send fails: nothing on the bus ACKs it.
+
+- With the Pi on the bus, sends succeed and don't light INT. INT then flashes for each frame received (the 5 Hz
+  heartbeat).
+- Nothing calls `clearMERR()` or `clearERRIF()`, so after a failed send INT should stay low until the next chip
+  reset. **Open:** why it flashes instead.
+- The MCP2515 retries an un-ACKed frame forever. After three events all three TX buffers are busy and every later
+  send returns `ERROR_ALLTXBUSY` (counted in `tx_errors`). Expected with no Pi.
+
+**Open after this run:**
+
+1. Re-run with the 21-scenario `scenarios.py` (77 checks), which adds `idle_aborts_damp` and `damp_arm_timeout`.
+2. `scenarios.run_all(False)` for the loop times at the real timings.
+3. Find where the ~30 ms pass goes, now that CAN is on.
+4. Watch INT once with the Pi connected.
+5. Steps 5–7 (demo, scope on the KICK pin, loop time without the test harness).
 <!-- END -->
 
 ## Session 2: Suite 2, real hardware with the battery (Henry runs it)

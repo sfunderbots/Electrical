@@ -79,3 +79,5 @@ STATUS byte 0 numbers (above), `EV_ARM_EXPIRED` b, `EV_SAFE_CHG_DONE = 10`, faul
 2. Decide item 2.
 3. Simulator (plan step 5): new arrow tables and tests. Telemetry now prints `mode=`, `kick=`, `damp=` state names,
    so `bench/bring_up.py`'s `mode == "Idle"` check needs `IdleMode`.
+4. First board run done (65 checks, 0 failed from flash). Results, the video link and the open items are in
+   `BOARD-TEST-PLAN.md`, "Board run results (2026-12-14)".
