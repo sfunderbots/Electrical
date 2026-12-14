@@ -3,7 +3,7 @@
 
 The board prints one line per message (console.write in the firmware):
     T key=value ...      telemetry, every "tlm <ms>"
-    E code=.. a=.. ...   events (kick fired, damp done, fault, ...)
+    E NAME words | code=.. a=.. ...   events (kick fired, damp done, fault, ...), numbers after the |
     L ...                log lines
     C ...                console replies
 Commands are the console's typed lines (comms/console.py): "hb", "idle", "charge", "dry kick 500", ...

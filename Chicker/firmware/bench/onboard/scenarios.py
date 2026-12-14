@@ -44,6 +44,15 @@ SHORT_WAIT_MS = 200
 UNKNOWN_CAN_ID = 0x123
 COMMANDS_FOR_SPAM = 10
 
+# /* NEW: the pass profile (run_profile) */
+# long enough for ~100 passes, short enough to fit in a damp
+PROFILE_WINDOW_MS = 500
+# /* CHANGED: 300 ms, the per-pass heap reads slow each pass down */
+# collection off this long, well inside the free heap
+BYTES_WINDOW_MS = 300
+# /* END ========================== */
+# /* END ========================== */
+
 
 class Bench:
     """
@@ -95,6 +104,15 @@ class Bench:
         self.slowest_cycle_ms = 0
         self._prev_cycle_start_us = None
 
+        # /* NEW: the average tells spikes from a slow loop */
+        self.total_loop_us = 0
+        self.pass_count = 0
+        # /* END ========================== */
+
+        # /* NEW: True only inside print_pass_bytes */
+        self.measuring_bytes = False
+        # /* END ========================== */
+
         # every event on its way to CAN Send
         queue_event_in_supervisor = self.app.supervisor.queue_event
 
@@ -131,11 +149,30 @@ class Bench:
             self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
             self.app.inject_frame(self.constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
 
+        # /* NEW: the firmware's own bytes, while print_pass_bytes measures */
+        if self.measuring_bytes:
+            bytes_before_loop = gc.mem_alloc()
+        # /* END ========================== */
+
         # the main loop alone, as the firmware times itself
         loop_start_us = utime.ticks_us()
         self.app.run_one_loop()
         loop_us = utime.ticks_diff(utime.ticks_us(), loop_start_us)
         self.slowest_loop_us = max(self.slowest_loop_us, loop_us)
+
+        # /* NEW: a scheduled collection frees memory, so that pass is skipped */
+        if self.measuring_bytes:
+            loop_bytes = gc.mem_alloc() - bytes_before_loop
+            if loop_bytes >= 0:
+                self.measured_loop_bytes += loop_bytes
+                self.measured_passes += 1
+        # /* END ========================== */
+
+        # /* NEW: summed for the average pass */
+        self.total_loop_us += loop_us
+        self.pass_count += 1
+        # /* END ========================== */
+
         self._record_changes(pass_start_ms)
 
     def run_for(self, duration_ms):
@@ -317,14 +354,134 @@ class Bench:
     def finish(self):
         """Every pin safe before the next scenario builds a new board."""
         self.board.safe_shutdown(self.constants.CHG_DISCHARGE_DEADTIME_MS)
-        print("  loop: slowest pass %d us, slowest cycle with the plant %d ms" % (
-            self.slowest_loop_us, self.slowest_cycle_ms))
+        # /* CHANGED: the average pass printed beside the slowest */
+        average_loop_us = 0
+        if self.pass_count > 0:
+            average_loop_us = self.total_loop_us // self.pass_count
+
+        print("  loop: slowest pass %d us, average pass %d us over %d passes, slowest cycle with the plant %d ms" % (
+            self.slowest_loop_us, average_loop_us, self.pass_count, self.slowest_cycle_ms))
+        # /* END ========================== */
 
         # /* NEW: shows how close to full the heap is */
         # collect first, so only live objects count
         gc.collect()
         print("  ram: %d bytes free, %d used" % (gc.mem_free(), gc.mem_alloc()))
         # /* END ========================== */
+
+    # /* NEW: where a pass spends its time, and the memory it makes */
+    # ==================================================================== profile of one pass
+    def start_profile(self):
+        """Time each part of the pass, until print_profile. Timers only, so passes run at normal speed."""
+        app = self.app
+
+        # every call run_one_loop makes, in its order
+        self.profile_owners = (
+            ("sensors", app, "_read_sensors"),
+            ("CAN poll", app, "_poll_can"),
+            ("supervisor", app.supervisor, "update_ready"),
+            ("break-beam", app, "_breakbeam_handler"),
+            ("mode", app.mode, "update_state"),
+            ("kick", app.kick, "update_state"),
+            ("damp", app.damp, "update_state"),
+            ("kicker actions", app, "_run_kicker_action"),
+            ("kicker service", self.board.kicker, "service"),
+            ("charge", app.charge, "update_state"),
+            ("power stage", app.power, "apply"),
+            ("events to CAN", app, "_forward_events"),
+            ("report", app, "_report"),
+            ("watchdog", app, "_watchdog"))
+
+        # one [name, total us, calls, slowest us] per part
+        self.profile_parts = []
+        for part_name, owner, method_name in self.profile_owners:
+            part_totals = [part_name, 0, 0, 0]
+            self.profile_parts.append(part_totals)
+
+            # on the instance, so del puts the class's method back
+            setattr(owner, method_name, self._timed(getattr(owner, method_name), part_totals))
+
+        self.profile_start_count = self.pass_count
+        self.profile_start_loop_us = self.total_loop_us
+
+    @staticmethod
+    def _timed(original_method, part_totals):
+        """original_method, with its time added to part_totals."""
+        def timed_method(*args):
+            start_us = utime.ticks_us()
+            result = original_method(*args)
+            elapsed_us = utime.ticks_diff(utime.ticks_us(), start_us)
+            part_totals[1] += elapsed_us
+            part_totals[2] += 1
+
+            # a collection shows up as one very slow call
+            if elapsed_us > part_totals[3]:
+                part_totals[3] = elapsed_us
+
+            return result
+
+        return timed_method
+
+    def print_profile(self, title):
+        """The table since start_profile, then the parts' own methods back."""
+        passes = self.pass_count - self.profile_start_count
+        print("  profile: %s, %d passes" % (title, passes))
+        print("    %-15s %8s %12s %7s" % ("part", "avg us", "slowest us", "calls"))
+
+        parts_us_per_pass = 0
+        for part_name, total_us, calls, slowest_us in self.profile_parts:
+            average_us = 0
+            if calls > 0:
+                average_us = total_us // calls
+
+            # per pass, as kicker actions runs twice a pass
+            if passes > 0:
+                parts_us_per_pass += total_us // passes
+
+            print("    %-15s %8d %12d %7d" % (part_name, average_us, slowest_us, calls))
+
+        if passes > 0:
+            loop_us = (self.total_loop_us - self.profile_start_loop_us) // passes
+            print("    parts add up to %d us a pass, the whole pass %d us" % (parts_us_per_pass, loop_us))
+
+        # back to the class's own methods
+        for part_name, owner, method_name in self.profile_owners:
+            delattr(owner, method_name)
+
+    def print_pass_bytes(self, title):
+        """New memory the firmware's pass makes, the test's own left out."""
+        # start clean, so the window can't run out
+        gc.collect()
+        free_bytes = gc.mem_free()
+        self.measured_loop_bytes = 0
+        self.measured_passes = 0
+        passes_before = self.pass_count
+        loop_us_before = self.total_loop_us
+
+        # /* CHANGED: counted around run_one_loop only, the fake plant and recording left out */
+        self.measuring_bytes = True
+        gc.disable()
+        try:
+            self.run_for(BYTES_WINDOW_MS)
+        finally:
+            # collection back on, even after an error
+            gc.enable()
+            self.measuring_bytes = False
+
+        passes = self.pass_count - passes_before
+        if passes > 0 and self.measured_passes > 0:
+            bytes_per_pass = self.measured_loop_bytes // self.measured_passes
+            average_loop_us = (self.total_loop_us - loop_us_before) // passes
+
+            if bytes_per_pass > 0:
+                # at this rate, how long until the free heap is full and a collection must run
+                fill_ms = free_bytes * average_loop_us // (bytes_per_pass * 1000)
+                print("  memory: %s, %d bytes a pass over %d passes, %d bytes free fills in %d ms" % (
+                    title, bytes_per_pass, self.measured_passes, free_bytes, fill_ms))
+            else:
+                print("  memory: %s, 0 bytes a pass over %d passes" % (title, self.measured_passes))
+        # /* END ========================== */
+    # /* END ========================== */
 
 
 # ---------------------------------------------------------------------------------------- scenarios
@@ -545,10 +702,17 @@ def scenario_autokick(bench):
     bench.check("kick armed", bench.app.kick.armed == 1, "armed=%d" % bench.app.kick.armed)
 
     # the ball breaks the beam: the interrupt assigns the kick
+    # /* CHANGED: beam time kept, for the beam to kick delay */
+    beam_ms = utime.ticks_ms()
     bench.board.set_beam(True)
     bench.wait_for_state("kick", "ChargeHold", SHORT_WAIT_MS)
-    bench.wait_for_state("kick", "KickWithPWAssigned", SHORT_WAIT_MS)
+    fire_ms = bench.wait_for_state("kick", "KickWithPWAssigned", SHORT_WAIT_MS)
     bench.check("one pulse fired", kicker.pulses == pulses_before + 1, "%d" % (kicker.pulses - pulses_before))
+
+    # the loop fires the pulse, so this grows with the pass time
+    if fire_ms is not None:
+        print("  info  beam to kick pulse: %d ms" % utime.ticks_diff(fire_ms, beam_ms))
+    # /* END ========================== */
 
     # the ball leaves
     bench.board.set_beam(False)
@@ -666,6 +830,11 @@ def scenario_damp(bench):
     bench.check("PWM stopped", not bench.board.kicker.pwm_running, "")
     bench.check_pin("kick LED", 0)
 
+    # /* NEW: a pass longer than a segment empties the PWM queue */
+    underruns = bench.board.kicker.underruns
+    bench.check("no PWM underruns", underruns == 0, "%d" % underruns)
+    # /* END ========================== */
+
 
 def scenario_damp_renew(bench):
     """A repeat DAMP during the hold: Renew Damp, the timeout counts from the renew."""
@@ -679,6 +848,11 @@ def scenario_damp_renew(bench):
     bench.wait_for_state("damp", "RenewDamp", SHORT_WAIT_MS)
     damp_done_ms = bench.wait_for_state("damp", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("timeout restarted by the renew", damp_sent_ms, damp_done_ms, constants.TEST_DAMP_TIMEOUT_MS)
+
+    # /* NEW: the longest hold, so the likeliest to run dry */
+    underruns = bench.board.kicker.underruns
+    bench.check("no PWM underruns", underruns == 0, "%d" % underruns)
+    # /* END ========================== */
 
 
 def scenario_kick_during_damp(bench):
@@ -819,6 +993,37 @@ SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing
 # /* END ========================== */
 
 
+# /* NEW: not a test, so kept out of run_all */
+def run_profile(slow_motion):
+    """Where a pass spends its time and memory: charged in Charge Mode, then during a damp hold."""
+    test_constants = make_test_constants(slow_motion)
+    results = []
+    bench = Bench(test_constants, results)
+    try:
+        bench.wait_until_ready()
+        bench.charge_until_full()
+
+        # most of a match: charged, nothing to do
+        bench.start_profile()
+        bench.run_for(PROFILE_WINDOW_MS)
+        bench.print_profile("charged, Charge Mode")
+        bench.print_pass_bytes("charged, Charge Mode")
+
+        # the pass the damp PWM depends on
+        bench.send_damp()
+        hold_timeout_ms = test_constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS
+        bench.wait_for_state("damp", "Wait", hold_timeout_ms)
+        bench.start_profile()
+        bench.run_for(PROFILE_WINDOW_MS)
+        bench.print_profile("damp hold")
+        bench.print_pass_bytes("damp hold")
+    except Exception as error:      # noqa - pins safe and the error shown
+        sys.print_exception(error)
+    finally:
+        bench.finish()
+
+
+# /* END ========================== */
 def run_all(slow_motion):
     """Every scenario on a fresh board, then the PASS / FAIL count."""
     test_constants = make_test_constants(slow_motion)

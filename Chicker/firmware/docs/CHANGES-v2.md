@@ -252,6 +252,11 @@ they are listed so they can be confirmed or removed:
 | Hardware watchdog, 1 s, started 3 s after boot (window to stop `main.py` from Thonny), fed only while the loop is healthy | `app.py` | from the earlier design (Henry: run it all the time) |
 | USB serial console (`charge`, `kick 1000`, `damp 30000 12`, `hb`, `status`, ...) through the same decoder as CAN | `console.py` | from the earlier design (no USB-CAN adapter on the bench) |
 | Bench "dry fire" (fire the kicker with the bank empty) | `app.py`, `console.py` | from the earlier design |
+| USB event lines in words before the numbers (`E KICK_FIRED width=500us hv_before=208.5V \| code=2 a=500 ...`). The CAN frame is unchanged; the bench parses the numbers after the `\|` | `protocol.py` (`describe_event`), `supervisor.py` | **agreed** (2026-12-14) |
+| Garbage collection only while Kick and Damp are idle and no PWM runs, every `GC_QUIET_PERIOD_MS` (250 ms). MicroPython's own collection stays on as the floor. The ~19 ms pause can then only land in a hold if the hold outlasts the free heap | `app.py`, `constants.py` | **agreed** (2026-12-14) |
+| MCP2515 SPI driver: no 50 µs wait at each chip-select edge (the chip needs 50 ns), and one reused buffer each way instead of new objects per byte | `comms/canbus/internal/spi/spi.py`, `internal/can/mcp2515.py` | **agreed** (2026-12-14) |
+| STATUS change check compares mode, flags and fault one by one, no tuple per pass | `supervisor.py` | **agreed** (2026-12-14) |
+| CPU at 200 MHz (`CPU_FREQ_HZ`, rated by Raspberry Pi), set in `Board.__init__` after the power-stage pins and before the PIO kicker and CAN read the clock: ~1.6x faster loop and garbage collection | `constants.py`, `board.py` | **agreed** (2026-12-14). **Open:** KICK pulse widths on the scope (plan step 6); MicroPython may not raise the core voltage as the SDK does, so watch for lock-ups |
 | MCP2515 boot loopback self-test and hardware ID filter | `board.py` | from the earlier design |
 | Legacy `0x2AA` frame | `protocol.py` | from the earlier design |
 | Damping duty caps besides the 95 % maximum: predicted hold-power cap (`DAMP_MAX_HOLD_POWER_W`, placeholder) and per-period on-time cap (`DAMP_MAX_ON_US`) | `kicker.py` | **to confirm**: both rest on the solenoid model, which isn't trustworthy |

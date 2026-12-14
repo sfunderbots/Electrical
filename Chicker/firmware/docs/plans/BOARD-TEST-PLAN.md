@@ -126,7 +126,7 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
 Run from `Chicker/firmware`. Leave the `__pycache__` folders off the board (desktop Python's, of no use there).
 
 **Checked on the PC before the board:** the three files ran on desktop Python with stand-ins for the RP2040 modules
-(not the simulator): 77 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
+(not the simulator): 79 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
 PIO, CAN and timing are what the board run adds.
 
 ### Board run results (2026-12-14)
@@ -178,11 +178,41 @@ lit for 1–2 frames at about 1.9, 9.7, 26.0, 31.5 and 114.3 s. Each scenario op
 - The MCP2515 retries an un-ACKed frame forever. After three events all three TX buffers are busy and every later
   send returns `ERROR_ALLTXBUSY` (counted in `tx_errors`). Expected with no Pi.
 
+**From flash at the real timings (`run_all(False)`, 21 scenarios): 79 checks, 1 failed.**
+
+- Every timed arrow passed, e.g. New Charge from Bat 2005 ms, Charge Started 4513 ms, top-off 5019 ms, dump wait
+  56 ms, charge spacing 517 ms, arm timeout 2004 ms, kick spacing 506 ms, damp timeout 1002 ms, renew 1013 ms,
+  Coil Off Wait 54 ms, beam blank 103 ms, duty adjusted every 25 ms (35 adjustments).
+- Both new damp scenarios passed (`idle_aborts_damp`, `damp_arm_timeout`).
+- Average firmware pass about 4.1–4.2 ms in every scenario. Slowest pass 24.6–28.5 ms, nearly the same in every
+  scenario (even `no_battery`, with no damp and few events): a regular spike, not a slow loop.
+- Beam to kick pulse: 9 ms (two passes).
+- RAM after each scenario: about 119–126 KB free, 120–128 KB used.
+- **FAIL: `damp_renew`, 1 PWM underrun.** The PIO holds the running segment plus one waiting (25 ms each). A pass
+  longer than 25 ms at the wrong moment empties the queue and the pin goes LOW until the next refill (fail-safe, but
+  the hold drops). That scenario's slowest pass was 28.1 ms. `damp` (26.9 ms slowest) had none.
+
 **Open after this run:**
 
-1. Re-run with the 21-scenario `scenarios.py` (77 checks), which adds `idle_aborts_damp` and `damp_arm_timeout`.
-2. `scenarios.run_all(False)` for the loop times at the real timings.
-3. Find where the ~30 ms pass goes, now that CAN is on.
+1. The ~26 ms spike is garbage collection: one `gc.collect()` timed in the Thonny shell after the run took
+   18 555 µs. It is inherent to MicroPython (one stop-the-world pass over the whole heap), so the fix makes sure it
+   can't land during a hold or an armed kick. Fixed in MicroPython (decided 2026-12-14), in this order:
+   - Profile a pass: `scenarios.run_profile(False)` prints the µs of each part of the pass and the firmware's own
+     bytes a pass, charged in Charge Mode and during a damp hold (test only). First run: ~4.2 ms a pass; report
+     ~0.8 ms (3.2 ms when STATUS goes), sensors ~0.7 ms (fake ADCs), CAN poll ~0.67 ms, charge ~0.5 ms; the heap
+     filled in ~0.7 s (test harness included).
+   - Done (C17): `gc.collect()` every 250 ms while Kick and Damp are idle and no PWM runs. MicroPython's own
+     collection stays on as the floor (no MemoryError, at worst one PWM glitch). Also done: the CAN SPI driver's
+     50 µs waits and per-byte objects (C18), the STATUS tuple per pass (C20).
+   - Whole numbers instead of floats in the hold path, so a hold creates close to nothing, sized by the profile.
+   - Then `run_all(False)` again: `no PWM underruns` must pass.
+2. The firmware alone has less live data than with the test harness (no recorded changes, no fake plant), so its
+   collection may be shorter: measure it in step 7.
+3. Done: the CAN driver's SPI (C18, CAN poll 670 → 390 µs) and the CPU at 200 MHz (C22). After C18 and C17: 79
+   checks, 0 failed, no PWM underruns in the 1.0 s and 1.5 s damps. 200 MHz run (2026-12-14): `machine.freq()`
+   200000000, a garbage collection 11.4 ms (was 18.6), average pass ~2.4 ms (was ~4.2), slowest pass 14–16 ms (a
+   scheduled collection plus a pass, inside the 25 ms PWM queue), beam to kick 6 ms (was 9), 79 checks, 0 failed,
+   no lock-ups. **Open:** the KICK pulse widths on the scope at 200 MHz (step 6).
 4. Watch INT once with the Pi connected.
 5. Steps 5–7 (demo, scope on the KICK pin, loop time without the test harness).
 <!-- END -->

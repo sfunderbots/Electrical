@@ -141,6 +141,10 @@ class Board:
         self.charge = Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
         self.not_discharge = Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
 
+        # /* NEW: pins safe first, then the clock, before the PIO, SPI and ADC read it */
+        machine.freq(constants.CPU_FREQ_HZ)
+        # /* END ========================== */
+
         # the chip is never fired, held low
         self.chip = Pin(constants.PIN_CHIP, Pin.OUT, value=0)
 

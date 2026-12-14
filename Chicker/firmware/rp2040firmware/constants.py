@@ -32,6 +32,13 @@ KICK_OUTPUT_PIN = PIN_KICK
 KICK_PIO_SM = 0          # PIO0 state machine 0
 
 # ---------------------------------------------------------------------------
+# CPU
+# ---------------------------------------------------------------------------
+# /* NEW: 1.6x faster loop and garbage collection, Raspberry Pi rates the RP2040 for 200 MHz */
+CPU_FREQ_HZ = 200_000_000
+# /* END ========================== */
+
+# ---------------------------------------------------------------------------
 # ADC scaling
 # ---------------------------------------------------------------------------
 ADC_VREF = 3.3
@@ -197,6 +204,13 @@ SHELL_ON_WAIT_MS = 3000          # properly zero this long before the board may 
 WATCHDOG_MS = 1000               # 0 disables
 WATCHDOG_START_DELAY_MS = 3000   # window to stop main.py from Thonny before it starts
 HV_STALE_MS = 50                 # loop is unhealthy if the HV reading is older than this
+
+# ---------------------------------------------------------------------------
+# Garbage collection
+# ---------------------------------------------------------------------------
+# /* NEW: MicroPython pauses ~19 ms to collect, so never during a hold */
+GC_QUIET_PERIOD_MS = 250         # collect this often while Kick and Damp are idle
+# /* END ========================== */
 
 # ---------------------------------------------------------------------------
 # USB console / telemetry

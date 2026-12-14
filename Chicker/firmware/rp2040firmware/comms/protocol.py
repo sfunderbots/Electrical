@@ -123,6 +123,62 @@ EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet
 EV_SAFE_CHG_DONE = 10     # a = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
 # /* END ========================== */
 
+# /* NEW: USB only, so a person can read the E lines without the tables */
+EVENT_NAMES = ("NONE", "BOOT", "KICK_FIRED", "DAMP_DONE", "ARM_EXPIRED", "FAULT", "CMD_REJECTED",
+               "HEARTBEAT_LOST", "DAMP_ABORTED", "SHELL_READING", "SAFE_CHG_DONE")
+# index = F_* code, 4 is unused
+FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "OVERVOLT", "UNUSED_4", "KICKER_SELFTEST",
+               "KICKER_READBACK", "KICKER_REFUSED", "CAN_INIT")
+# index = REJ_* code
+REJECT_NAMES = ("NONE", "BAD_LENGTH", "BAD_VALUE", "OUT_OF_RANGE", "NOT_CHARGING", "FAULTED", "UNKNOWN_ID",
+                "HV_NOT_READY", "KICKER_UNAVAILABLE", "NOT_READY", "UNHANDLED")
+# index = EV_SHELL_READING a
+SHELL_READING_NAMES = ("ON", "OFF", "REED_DISCONNECTED", "NOT_READ_YET")
+
+
+def _name(names, code):
+    """The code's name, or its number if the table has none."""
+    name = str(code)
+    if 0 <= code < len(names):
+        name = names[code]
+
+    return name
+
+
+def _decivolts(tenths):
+    """A dV value as volts text, whole-number maths only."""
+    return "%d.%dV" % (tenths // 10, tenths % 10)
+
+
+def describe_event(event_code, value_a, value_b, value_c):
+    """An event in words for the USB E line. The Pi gets only the numbers."""
+    if event_code == EV_BOOT:
+        details = "reset_cause=%d fw=v%d.%02d" % (value_a, value_b // 100, value_b % 100)
+    elif event_code == EV_KICK_FIRED:
+        details = "width=%dus hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+    elif event_code == EV_DAMP_DONE:
+        details = "held=%dms hv_start=%s hv_end=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+    elif event_code == EV_ARM_EXPIRED:
+        # b: 1 = armed and no ball came, 0 = asked but the damp ended first
+        details = "width=%dus armed=%s" % (value_a, "yes" if value_b == 1 else "no")
+    elif event_code == EV_FAULT:
+        details = "fault=%s hv=%s" % (_name(FAULT_NAMES, value_a), _decivolts(value_b))
+    elif event_code == EV_CMD_REJECTED:
+        details = "can_id=0x%X reason=%s" % (value_a, _name(REJECT_NAMES, value_b))
+    elif event_code == EV_DAMP_ABORTED:
+        details = "reason=%s" % _name(REJECT_NAMES, value_a)
+    elif event_code == EV_SHELL_READING:
+        details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
+                                                        "on" if value_c == 1 else "off")
+    elif event_code == EV_SAFE_CHG_DONE:
+        details = "hv=%s" % _decivolts(value_a)
+    else:
+        # EV_HEARTBEAT_LOST carries no values
+        details = ""
+
+    return _name(EVENT_NAMES, event_code) + " " + details
+# /* END ========================== */
+
 # /* CHANGED: every bit moved, grouped down the chain; HV flags renamed from KICK / DAMP_READY */
 # STATUS flags (byte 1)
 FL_HEARTBEAT_OK = 0x01    # heartbeat_ok: a recognised frame from the Pi within 5 s

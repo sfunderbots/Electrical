@@ -13,6 +13,7 @@
 # The only place signals move between machines, only those in the overview. No machine touches a pin.
 # /* END ========================== */
 
+import gc
 import utime
 from machine import Pin
 from comms import protocol as P
@@ -27,8 +28,10 @@ from supervisor import Supervisor
 # /* END ========================== */
 # /* CHANGED: the old mode machine and its ACT_ actions */
 from state_machines.mode_sm import ModeSM, ModeInputs, NOT_READY, IDLE_MODE
-from state_machines.kick_sm.kick_sm import KickSM, KickInputs
-from state_machines.damp_sm.damp_sm import DampSM, DampInputs
+# /* CHANGED: idle states added, for the garbage collection timing */
+from state_machines.kick_sm.kick_sm import KickSM, KickInputs, DE_ARM_KICK, READY as KICK_READY
+from state_machines.damp_sm.damp_sm import DampSM, DampInputs, DE_ARM_DAMP, READY as DAMP_READY
+# /* END ========================== */
 from hardware.kicker import (ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM,
                              ACT_ABORT)
 # /* END ========================== */
@@ -109,6 +112,10 @@ class App:
 
         self.telemetry_period_ms = constants.USB_TELEMETRY_PERIOD_MS
         self._prev_time_telemetry = now_ms
+
+        # /* NEW: when the last scheduled garbage collection ran */
+        self._prev_time_gc = now_ms
+        # /* END ========================== */
         self.slowest_loop_us = 0
         self._slowest_loop_so_far_us = 0
 
@@ -265,6 +272,10 @@ class App:
         self._forward_events()
         self._report(now_ms)
         self._watchdog(now_ms)
+
+        # /* NEW: the collection pause only lands while the kicker is quiet */
+        self._collect_garbage_if_quiet(now_ms)
+        # /* END ========================== */
 
         # the slowest pass is reported in the telemetry
         loop_time_us = utime.ticks_diff(utime.ticks_us(), loop_start_us)
@@ -452,6 +463,23 @@ class App:
     def _log(self, message):
         """One log line on USB."""
         console.write("L " + message)
+
+    # /* NEW ========================== */
+    # ==================================================================== garbage collection
+    def _collect_garbage_if_quiet(self, now_ms):
+        """gc.collect() every GC_QUIET_PERIOD_MS while Kick and Damp are idle."""
+        kick_idle = self.kick.state == DE_ARM_KICK or self.kick.state == KICK_READY
+        damp_idle = self.damp.state == DE_ARM_DAMP or self.damp.state == DAMP_READY
+        kicker_quiet = kick_idle and damp_idle and not self.board.kicker.pwm_running
+        time_since_gc = utime.ticks_diff(now_ms, self._prev_time_gc)
+
+        # MicroPython's own collection stays on, the floor if a hold runs long
+        if kicker_quiet and time_since_gc >= self.constants.GC_QUIET_PERIOD_MS:
+            gc.collect()
+
+            # timed from the end, so the pause isn't counted in the period
+            self._prev_time_gc = utime.ticks_ms()
+    # /* END ========================== */
 
     # ==================================================================== watchdog
     def _watchdog(self, now_ms):

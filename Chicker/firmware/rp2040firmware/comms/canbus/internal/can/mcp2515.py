@@ -7,7 +7,7 @@ import sys
 import time
 import collections
 
-from ..spi import SPI_HOLD_US
+# /* CHANGED: SPI_HOLD_US wait removed */
 from . import (
     CAN_CFGS,
     CAN_CLKOUT,
@@ -205,8 +205,9 @@ class CAN:
         if not spifastend:
             self.SPI.end()
         else:
+            # /* CHANGED: no 50 us wait, as in spi.py */
             self.SPI._SPICS.value(1)
-            time.sleep_us(SPI_HOLD_US)  # type: ignore
+            # /* END ========================== */
 
     def getStatus(self) -> int:
         self.SPI.start()
