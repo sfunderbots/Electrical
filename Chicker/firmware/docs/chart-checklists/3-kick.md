@@ -1,5 +1,7 @@
 # Page 3: Kick machine
 
+Code: `rp2040firmware/state_machines/kick_sm/` (built 2026-12-14).
+
 Every step of an AUTOKICK: wait for the spacing, arm, wait for the ball, hold the charger, fire. Also its renews and
 its 2 s timeout. Runs only while the mode machine is in Autokick Mode (`kick_enable == 1`). Run order each pass:
 supervisor → mode → **kick** → damp → charge, so Kick sees `kick_enable` and `command` from the mode machine in the

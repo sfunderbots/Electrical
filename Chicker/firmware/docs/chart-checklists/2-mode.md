@@ -1,5 +1,7 @@
 # Page 2: Mode
 
+Code: `rp2040firmware/state_machines/mode_sm.py` (built 2026-12-14).
+
 Which mode the Pi asked for. **The referee**: only one of Kick / Damp runs at a time, and it is the only machine that
 writes to Charge, Kick and Damp. No Command Received box, no Wait for Message box: each mode is a state, and the
 commands are the arrows. Five states (decided 2026-12-12).

@@ -11,10 +11,11 @@ tick each `[ ]`, then the drawn `.drawio` is checked against them box by box bef
 | `4-damp.md` | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | `flowcharts/damp-sm.drawio` |
 | `4-damp-kick-now.md` | Fallback, not built: a kick during a damp fires when asked, without the beam (DMP-5) | a separate page, kept |
 | `5-charge.md` | Changes to the existing charge chart | `flowcharts/charge-sm.drawio` |
-| `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam flowcharts | new page in the mode `.drawio` |
+| `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam, HV reading, DONE latch flowcharts | new page in the mode `.drawio` |
+| `7-hardware.md` | Power Stage machine, kicker actions, Run kicker actions, Watchdog, Crash flowcharts | `flowcharts/hardware.drawio` (new) |
 
-Order: 1 → 2 → 3 → 4 → 5, then 6. Signals go down the pages; page 6 is the sensors under page 1, already working in
-the code, so it is drawn last.
+Order: 1 → 2 → 3 → 4 → 5, then 6 and 7. Signals go down the pages; pages 6 (sensors) and 7 (hardware) already work
+in the code, so they are drawn last.
 
 ## Rules for every page
 
@@ -25,7 +26,7 @@ the code, so it is drawn last.
 - **One arrow per loop pass.** The first arrow whose label is true is taken.
 - **A machine writes only its own outputs.** Signals go down one chain: supervisor → mode → charge / kick / damp.
   **Only the mode machine talks to Charge, Kick and Damp.** Read "upwards": `kick_wants_chg_hold` / `damp_wants_chg_hold`
-  (to the mode machine), `charger_disabled` (to the supervisor). Hardware (battery, beam, kicker driver) is
+  (to the mode machine), `charger_disabled` (to the supervisor). Hardware (battery, beam, kicker driver, power stage) is
   read directly by whichever machine needs it.
 - Flowcharts (CAN Receive, CAN Send, Shell filter, Break-beam, Renew Command, Assign Kick) are drawn
   as flowcharts, not states: they run to the end each time they are triggered.
@@ -50,6 +51,8 @@ the code, so it is drawn last.
      └── damp_enable, command ───────────────────────▶ [Damp] ── damp_wants_chg_hold ───────┘
 
 [Charge] ── charger_disabled ──▶ [Supervisor]
+
+[Charge] ── charge_req, discharge_req ──▶ {Power stage} ── charge_on (time since last chg) ──▶ [Charge]
 
 {Kicker driver} ── pwm_running, last pulse time ──▶ [Mode], [Kick], [Damp]
 

@@ -1,31 +1,31 @@
 # Chicker firmware v2: what changed and why
 
 For: Akhil, Steven, Matthew, and anyone picking up the chicker firmware.
-Branch: `chicker-fw-v2-sim`. Status: complete in the simulator (all tests pass), **not yet run on a real board**.
+Branch: `chicker-fw-v2-sim`. Status (2026-12-14): every state machine is built from Henry's charts, **not yet run on a
+real board**. The simulator is out of date (see Testing).
 
 ## In one paragraph
 
-The firmware was rebuilt from the ground up from Henry's two state-machine charts (charge, and mode control).
-Each chart was reviewed element by element and every change was agreed before any code was written. The result
-is two small state machines that do exactly what the charts say, a kicker driver that can no longer glitch, a power
-stage that can never charge into the dump resistors, and a simulator that runs the real firmware (real CAN frames
-in, real pin timings out) with 90 tests. The board still runs MicroPython.
+The firmware was rebuilt from the ground up from Henry's state-machine charts. Every box and arrow was agreed
+before any code was written, and each chart page has a checklist the code was built from, box by box. The board
+runs a short chain of small machines: a supervisor that decides whether the board is ready, a mode machine that
+picks which job runs, and one machine each for kicking, damping and charging. Below them sit a kicker driver that
+can no longer glitch and a power stage that can never charge into the dump resistors. The board still runs
+MicroPython.
 
 ## Where the specification lives
 
 | Document | What it is |
 |---|---|
-| `flowcharts/chicker-charge-state-machine-v2.drawio` / `.png` | Henry's updated charge chart |
-| `flowcharts/chicker-mode-control-state-machine-v2.drawio` / `.png` | Henry's updated mode control chart |
-| `docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md` | every charge chart element, what was agreed, and why |
-| `docs/reviews/MODE-STATE-MACHINE-REVIEW.md` | every mode chart element, message handling, team items (T-1 to T-4) |
-| `docs/reviews/COUPLED-STATE-MACHINE-REVIEW.md` | the signals between the two machines: who writes each one, who reads it |
-| `docs/plans/BOARD-TEST-PLAN.md` | status, the board and bench test plan, decisions waiting |
-| `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the mode machine (not built yet) |
-| `docs/chart-checklists/` | every box and arrow to draw for the split, one file per chart page |
+| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sm`, `damp-sm`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5 |
+| `docs/chart-checklists/` | every box and arrow of each page in text, one file per page (0 overview, 1 supervisor, 2 mode, 3 kick, 4 damp, 5 charge, 6 sensors, 7 hardware). Pages 6 and 7 describe drivers that already work; they are drawn last |
+| `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the old mode machine into supervisor, mode, kick and damp (built 2026-12-14) |
+| `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
+| `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
+| `docs/archive/flowcharts-v1/` | the earlier charts (one charge chart, one mode control chart), replaced by the pages above |
 
-The code comments point to these ("element 17", "note KCK-2"), so any line of the state machines can be traced back
-to the chart and to the decision behind it.
+The code comments point to the chart pages and box names, so any line of the state machines can be traced back to
+the chart and to the decision behind it.
 
 ## What we started from
 
@@ -54,104 +54,148 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 |---|---|
 | `main.py` | drives the power pins safe before anything else, runs the loop, lands safe on any exception |
 | `constants.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
-| `state_machines/charge_sm.py` | the charge state machine (Henry's charge chart) |
-| `state_machines/mode_sm/mode_sm.py` | the mode control state machine (Henry's mode chart, including the break-beam mini machine) |
-| `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
-| `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic: which state comes next, nothing else |
-| `state_machines/mode_sm/mode_output_logic.py` | its output logic: what each state does, nothing else |
-| `state_machines/sm_base.py` | shared parts both machines use: `_change_state` and the time since the state started (each machine is a switch (state) per chart state) |
-| `app.py` | one loop pass: sensors, supervisor (ready, CAN Receive), break-beam, mode machine, kicker, charge machine, power pins, supervisor (CAN Send) |
-| `supervisor.py` | chart page 1 (2026-12-12): the Ready line, CAN Receive, Send Reject Event, CAN Send |
+| `app.py` | one loop pass, in this order: sensors, supervisor (Ready line, CAN Receive), break-beam, mode, kick, damp, kicker actions, charge, power pins, supervisor (CAN Send). The only place signals move between machines |
+| `supervisor.py` | chart page 1: the Ready line, CAN Receive, Send Reject Event, CAN Send |
+| `state_machines/mode_sm.py` | the mode machine (chart page 2): 5 states, the referee between Kick and Damp |
+| `state_machines/kick_sm/` | the kick machine (chart page 3): `kick_sm.py` (states, inputs, its two flowcharts), next state logic, output logic |
+| `state_machines/damp_sm/` | the damp machine (chart page 4): `damp_sm.py` (states, inputs, its two flowcharts), next state logic, output logic |
+| `state_machines/charge_sm/` | the charge machine (chart page 5): `charge_sm.py` (states, inputs), next state logic, output logic |
+| `state_machines/sm_base.py` | shared parts every machine uses: `_change_state`, the time since the state started, `capped` |
 | `hardware/power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
-| `hardware/kicker.py` | the PIO program that owns the KICK pin from boot to shutdown |
+| `hardware/kicker.py` | the PIO program that owns the KICK pin from boot to shutdown, its actions, and the last pulse time |
 | `comms/protocol.py` | the CAN protocol (shared with the simulator and the bench tools) |
-| `hardware/board.py`, `hardware/sensors.py`, `comms/console.py` | pins / ADC / MCP2515 setup, ADC conversions, USB serial console |
+| `hardware/board.py`, `hardware/sensors.py`, `comms/console.py` | pins / ADC / MCP2515 setup, ADC conversions and the battery / shell readings, USB serial console |
 
-## How the two state machines work together
+Each machine is written the same way: next state logic and output logic in separate parts, one branch per chart box,
+every output set in every state, one arrow per loop pass.
 
-Each machine only writes its own outputs (the "authorship rule"). The mode machine controls charging through exactly
-two flags, and the charge machine tells the mode machine about a fault through exactly one:
+## How the machines work together
+
+Signals go down one chain, and a machine writes only its own outputs (the "authorship rule"):
+
+```
+[Supervisor] ── ready, command ──▶ [Mode] ── chg_stop_mode_ctrl, chg_hold_mode_ctrl ──▶ [Charge] ──▶ {Power stage}
+                                     │
+                                     ├── kick_enable, command ──▶ [Kick] ──┐
+                                     └── damp_enable, command ──▶ [Damp] ──┴── kicker actions ──▶ {Kicker driver}
+```
+
+**Only the mode machine talks to Charge, Kick and Damp.** Three signals go back up:
 
 | Signal | Written by | Read by | Meaning |
 |---|---|---|---|
-| `chg_stop_mode_ctrl` | mode | charge | 1 = stop charging **and dump** the caps (charge state Inhibited) |
-| `chg_hold_mode_ctrl` | mode | charge | 1 = stop charging, **keep** the charge (charge state Not Charging). A veto: it can never start charging |
-| `chg_disable_chip_level` | charge | mode, Pi | 1 = charging disabled for good (charge state Disabled) → mode state Locked |
+| `kick_wants_chg_hold` / `damp_wants_chg_hold` | Kick / Damp | mode | 1 = please hold the charger (keep the caps, no new cycle) before a pulse. Mode copies it into `chg_hold_mode_ctrl` |
+| `charger_disabled` | charge | supervisor | 1 = charging disabled for good (a charger fault) → `ready = 0` |
 
-No combination of the two mode flags can ask for charging while dumping. Only the charge machine decides the pins,
-and the power stage below it enforces the dead time on its own.
+The mode machine controls charging through exactly two flags:
 
-**One state per chart box (2026-12-11).** The mode machine went from 12 to 30 states: each action box on the chart is
-now done by a state, and the state alone decides the outputs. The list is in `docs/reviews/MODE-STATE-MACHINE-REVIEW.md`, "States in the
-code". In STATUS, `mode_state` 0-11 mean the same as before, 12-29 are new.
-The charge machine got one state per fault (overvoltage, UVLO / thermal, too slow, `safe_chg` test done), each goes
-straight to Disabled. `charge_state` 0-13 mean the same as before, 14-17 are new. The FAULT event no longer says which
-state the fault came from (`c` is 0), the fault code already does.
+| Signal | Meaning |
+|---|---|
+| `chg_stop_mode_ctrl` | 1 = stop charging **and dump** the caps (charge state Inhibited) |
+| `chg_hold_mode_ctrl` | 1 = stop charging, **keep** the charge (charge state Not Charging). A veto: it can never start charging |
+
+No combination of the two can ask for charging while dumping. Only the charge machine decides the pins, and the
+power stage below it enforces the dead time on its own.
 
 ## Behaviour changes
 
-### Charging (`charge_sm.py`, charge review)
+### Supervisor (`supervisor.py`, chart page 1)
+
+* **One Ready line** replaces the old Wait for Bat, Start BKBM, Heartbeat Lost, Shell Off and Locked states:
+  `ready = battery_ok && heartbeat_ok && !shell_fault && !charger_disabled`. Every fault does the same thing: the
+  mode machine goes to Not Ready, which stops charging, dumps the caps, aborts any kick (even a pulse in flight) and
+  stops the damping PWM, all in the same loop pass.
+* **Heartbeat:** any recognised frame from the Pi counts (not an invalid or unhandled one); **5 s** without one →
+  `ready = 0` and one `EV_HEARTBEAT_LOST` event. STATUS `FL_HEARTBEAT_OK` uses the same 5 s. The board doesn't act on
+  commands until the first frame arrives.
+* **Battery:** OK above **14.4 V** (up to 17.0 V); low again at **14.0 V** or below, or above **17.0 V**. The gap
+  stops it flickering while a charge sags the pack. 3 readings in a row before it flips.
+* **Shell off** (average reed voltage above 1.2 V) → `ready = 0`, only while the shell monitor is on. The reed is read
+  on GPIO28 (flywire from the SHELL_OFF net): 0 V = on, 1.65 V = off, 3.3 V = disconnected. Shorted reed wires also
+  read 0 V, so they look like "on". A full dump still takes ~7 s.
+* **Ignoring the shell:** `SHELL_MONITOR_ON_AT_BOOT = False` in `constants.py`, or the Pi sends `0x2A3 [0]` (taken
+  even while the shell holds `ready = 0`, so the Pi can always get out). The Pi's choice lasts until the board
+  reboots. The reading is still reported while it is ignored.
+* **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
+  `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
+  the average properly at zero (< 0.3 V) for 3 s (`SHELL_ON_WAIT_MS`), also after a reboot.
+* **When `ready` comes back**, the board goes to Idle (caps dumped), so nothing charges until the Pi asks.
+* **Commands:** only good frames (known ID, right length) are acted on. A command while `ready == 0` is rejected
+  (`NOT_READY`, or `FAULTED` once the charger is disabled), not saved for later. Commands wait in the supervisor in
+  the order they arrived, one handed to the mode machine per loop pass (up to 8 waiting; more are rejected). The same
+  reject (CAN id and reason) is sent at most once a second. A bad frame changes nothing.
+
+### Mode (`mode_sm.py`, chart page 2)
+
+* **Five states:** Not Ready, Idle Mode, Charge Mode, Autokick Mode, Damp Mode. Each Pi command picks the state; the
+  state is what STATUS byte 0 reports.
+* **Idle:** stop charging and dump. **Charge:** charge and keep the caps full, nothing armed.
+* **Autokick Mode** enables Kick and **Damp Mode** enables Damp. Only one runs at a time. Changing mode disables the
+  one that was running at once: armed drops, a kick pulse in flight is cut, the damping PWM stops.
+* **An AUTOKICK while a damp holds the ball** stays in Damp Mode: the damp machine takes the kick (below).
+* The mode stays where the Pi put it after a kick, a timeout or the end of a damp, until a different command arrives.
+
+### Kick (`kick_sm/`, chart page 3)
+
+* **AUTOKICK** → wait until the last pulse (any kind, kick or damp) was ≥ **500 ms** ago → arm → when the ball breaks
+  the beam and HV ≥ **100 V**: hold the charge (no dump), wait for DONE low → kick → recharge. 100 V is on purpose:
+  the kick still reaches full power there.
+* **One kick per AUTOKICK.** A ball already in the beam when the kick is armed is kicked straight away (the beam is
+  also checked once per loop pass, not only by its interrupt).
+* **No ball within 2 s → the kick is de-armed** (as at RoboCup), and the Pi gets `EV_ARM_EXPIRED`.
+* **Repeating AUTOKICK renews it** (newest PW, 2 s restarts) without de-arming or touching charging, so the Pi keeps a
+  kick armed by repeating AUTOKICK and it dies ~2 s after the Pi stops asking. An AUTOKICK after the fire starts a
+  new arm, never a second fire from the same one.
+* The PW is capped to **100–5000 µs**, not rejected: an AUTOKICK outside it still fires, at the nearest limit.
+
+### Damp (`damp_sm/`, chart page 4)
+
+* **DAMP** → once the last pulse was ≥ 500 ms ago and HV ≥ **180 V**: hold the charge → wait for DONE low → Initial
+  Kick (from the command, default 800 µs) → **5 × PW** after it ends (4 ms at 800 µs, a placeholder to tune) → PWM
+  hold with the RoboCup HV adjustment every **25 ms**.
+* **The damp ends** at its timeout (from the command, default 3 s, counted from the PWM start or the last DAMP) or
+  when HV falls to **30 V** (the plunger can't hold the ball below that, so the Pi is told it failed; to tune if it
+  causes false failures). Either way the Pi gets `EV_DAMP_DONE`, and charging comes back on.
+* **Renew:** a DAMP while damping restarts the timeout (its new timeout and duty are used; the running PWM keeps its
+  frequency). No new Initial Kick, and an armed kick stays armed.
+* **Kick during a damp:** an AUTOKICK while the PWM holds the ball arms a kick inside the damp, 100 ms after the
+  AUTOKICK (`DAMP_BEAM_BLANK_MS`, so plunger bounce can't trip the beam). The PWM keeps holding until the ball
+  breaks the beam, then: stop the PWM (`EV_DAMP_DONE`) → wait **50 ms** for the solenoid current to die down → kick
+  (`EV_KICK_FIRED`). The ball isn't held during the 50 ms, so it may be cut to 0 or removed after bench tests. If the
+  bank is below 100 V by then: recharge to 100 V first, then kick. A kick that never gets a ball ends with the damp
+  (`EV_ARM_EXPIRED`). An AUTOKICK before the PWM starts goes to Autokick Mode instead.
+  **Caution:** the held-out plunger may block the break-beam during a damp; to test (mode review note DMP-5).
+* Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–5000 µs.
+
+### Charging (`charge_sm/`, chart page 5)
 
 * Every decision is made on **timers and the DONE pin**, never on the HV reading (review note N-0).
 * **DONE rising edge is latched** by a pin interrupt: 50 ms after CHARGE rises, "the charger started" means "DONE rose
-  at any point", so a short top-off pulse that is already over still counts. No edge → Disabled (UVLO / thermal).
-* At **4500 ms** after the toggle: DONE low → Assuming Charged; DONE still high → Disabled (too slow).
-* Top-off every **5 s** (Charge Toggle: CHARGE low 50 ms, then a new cycle), as at RoboCup.
+  at any point", so a short top-off pulse that is already over still counts. No edge → fault (UVLO / thermal).
+* At **4500 ms** after the toggle: DONE low → Assuming Charged; DONE still high → fault (too slow).
+* Top-off every **5 s** (Charge Toggle: CHARGE low for one loop pass, then a new cycle), as at RoboCup.
 * New cycles never start closer than **500 ms** apart, measured from the real CHARGE edge.
-* **2 s** wait after the battery appears before the first charge.
-* **Overvoltage:** HV ≥ **225 V** on 3 readings in a row → Disabled. This is the only HV-based rule.
-* **Disabled is one-way** (until a power cycle): CHARGE low, caps dumped, the reason sent to the Pi.
-* `safe_chg` bench test (charge to ~50 V once, then Disabled) kept behind `SAFE_CHARGE = 0`.
+* **2 s** wait after the battery appears before the first charge; **50 ms** with CHARGE low before a new charge.
+* **Overvoltage:** HV ≥ **225 V** on 3 readings in a row → fault. This is the only HV-based rule.
+* **Every fault ends in Disabled, which is one-way** (until a power cycle): CHARGE low, caps dumped, `EV_FAULT` with
+  the reason, `charger_disabled = 1` (so `ready = 0`). RoboCup retried after 30 s; v2 doesn't, on purpose.
+* `safe_chg` bench test (charge to ~50 V once, then Disabled) kept behind `SAFE_CHARGE = 0`. Its end is
+  `EV_SAFE_CHG_DONE`, not a fault.
 * Removed: `CHARGE_ALREADY_FULL_HV`, the HV-based "no progress" / "not regulating" / "early DONE" faults, the
   "pack dropped" retry (the board is powered by the battery, so a dropped pack turns it off anyway).
 
-### Mode control (`mode_sm.py`, mode review)
-
-* **Start-up:** Wait for Bat → Start BKBM interrupt → waits for the **first heartbeat** from the Pi → idle (caps dumped).
-* **Heartbeat:** any recognised frame from the Pi counts (not an invalid or unhandled one); **5 s** without one →
-  stop charging and dump, de-arm, stop the PWM, back to Start BKBM interrupt until the Pi is back. STATUS
-  `FL_HEARTBEAT_OK` uses the same 5 s (the 1 s early warning was removed 2026-12-12).
-* **Battery lost** (from any state except Locked) → abort everything, including a pulse in flight.
-* **Shell off** (average reed voltage above 1.2 V, from any state except Locked and Wait for Bat) → abort
-  everything, stop charging and dump, until the shell is back on. Then Start BKBM interrupt, so nothing charges until
-  the Pi asks. A full dump still takes ~7 s. The reed is read on GPIO28 (flywire from the SHELL_OFF net): 0 V = on,
-  1.65 V = off, 3.3 V = disconnected. Shorted reed wires also read 0 V, so they look like "on".
-* **Ignoring the shell:** `SHELL_MONITOR_ON_AT_BOOT = False` in `constants.py`, or the Pi sends `0x2A3 [0]`. The Pi's choice
-  lasts until the board reboots; a lost heartbeat still dumps, but keeps the choice. The reading is still reported while it is ignored.
-* **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
-  `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
-  the average properly at zero (< 0.3 V) for 3 s (`SHELL_ON_WAIT_MS`), also after a reboot. `shflip` in the USB `status` line counts how often the reading changed since boot, reported only.
-* **Locked** (charge machine disabled itself) → stop everything on the kicker side and tell the Pi (fault in every
-  STATUS frame). Nothing leaves Locked.
-* **AUTOKICK:** enable charging → arm once the last kick was ≥ `KICK_MIN_INTERVAL_MS` (500 ms) ago → when the ball
-  breaks the beam and HV ≥ **100 V**: hold the charge (no dump), wait for DONE low → kick → recharge. **One kick per
-  AUTOKICK command.** A ball that is already in the beam when the kick is armed is kicked straight away. **No ball
-  within 2 s → the kick is de-armed** (as at RoboCup), and the Pi gets an ARM_EXPIRED event (not during a damp).
-  **Repeating AUTOKICK while a kick is armed renews it** (2 s timer restarts, newest PW) without de-arming or touching
-  charging, so the Pi keeps a kick armed by repeating AUTOKICK and it dies ~2 s after the Pi stops asking.
-* **DAMP:** enable charging → once the last kick was ≥ 500 ms ago and HV ≥ **180 V**: hold the charge → wait for DONE
-  low → Initial Kick (800 µs) → **4 ms** → PWM hold with the RoboCup HV adjustment every **25 ms** → ends at the
-  timeout (from the command, default 3 s).
-  * **Renew:** a DAMP while the PWM is running restarts the timeout (no new Initial Kick), up to a hard **6 s** maximum
-    from the Initial Kick.
-  * **Kick during a damp:** AUTOKICK while the PWM runs arms the kick inside the damp. The PWM keeps holding until the
-    ball breaks the beam, then stops in the same PIO step as the kick pulse. If the bank is below 100 V by then:
-    stop the PWM, wait 50 ms, recharge to 100 V, then kick. A kick that never gets a ball ends with the damp.
-    **Caution:** the held-out plunger probably blocks the break-beam during a damp, so this may not work on the
-    board; to test (mode review notes DMP-5, DMP-6).
-* **Messages:** only good commands (known ID, right length, every value in range) are acted on, one per loop pass, in
-  the order they arrived; nothing is dropped. A bad frame changes nothing. Every good command de-arms the kick,
-  except the two renews (DAMP while damping, AUTOKICK while armed). Commands before the board is ready, or in Locked, are rejected, not saved for later.
-
-### Kicker (`kicker.py`)
+### Kicker (`kicker.py`, chart page 7)
 
 * **One PIO state machine owns the KICK pin from boot to shutdown** and drives it on every instruction, so it is low
   everywhere except the on-time, including while it waits. Kicks and the damping PWM are the same PIO program.
   This removes the PWM / PIO glitch: the pin never changes function.
 * A damping hold is a stream of 25 ms segments: duty changes land on period boundaries, and if the main loop ever
-  stalls the pin goes low by itself within 50 ms.
+  stalls the pin goes low by itself within 50 ms. A hold runs for its timeout + 50 ms and then stops by itself.
 * Abort forces the pin low within one PIO cycle. Boot self-test checks the PIO program before anything can fire.
-* Driver backstop: one damping hold never runs longer than `DAMP_MAX_TOTAL_MS` (6 s), however often it is renewed.
+* **Last pulse time:** the driver remembers when the last pulse went out (a kick, or each pass of a damping hold).
+  Kick and Damp time their waits from it (500 ms spacing, the settle after the Initial Kick, the 50 ms coil wait).
+* Kick and Damp only ask for actions (fire, start / renew / stop PWM, set duty, abort); `app.py` runs them after
+  both machines, and an action the driver refuses is sent to the Pi as a fault.
 
 ### Power stage (`power_stage.py`, review X-5)
 
@@ -161,12 +205,14 @@ state the fault came from (`c` is 0), the fault code already does.
 
 ### Break-beam
 
-* The pin interrupt assigns an armed kick itself, as at RoboCup (no debounce, so a flicker can fire an armed kick: check on the bench). "ON" = ball present; which pin
-  level that is lives in `constants.py` (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
+* The pin interrupt assigns an armed kick itself, as at RoboCup, in Kick and in Damp (no debounce, so a flicker can
+  fire an armed kick: check on the bench). "ON" = ball present; which pin level that is lives in `constants.py`
+  (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
 
 ## CAN protocol (what the Pi side must know)
 
-Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1). Little-endian.
+Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1). Little-endian. Every table (events,
+STATUS bytes, flags, fault codes) is in `docs/chart-checklists/1-supervisor.md` and `comms/protocol.py`.
 
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|
@@ -175,26 +221,34 @@ Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1
 | `0x2A2` DAMP | Pi → board | `[freq_hz u16, duty u16 (0.01 %), timeout_ms u16, initial_kick_us u16]` (0 = default) | MODE_DAMP |
 | `0x2A3` SHELL_MONITOR | Pi → board | `[monitor_on]` 1 = monitor the shell switch, 0 = ignore it. Answered with EVENT SHELL_READING when it changes | — |
 | `0x2A4` HEARTBEAT | Pi → board | `[seq]` at **5 Hz** | — |
-| `0x2A8` STATUS | board → Pi | `[mode_state, flags, hv (1 V), fault]` every 50 ms, or within 5 ms of a change to bytes 0, 1 or 3 (layout: `chart-checklists/1-supervisor.md`, changed 2026-12-12) | — |
-| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: kick fired, damp done, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, shell reading (code 9: a = 0 on, 1 off, 2 disconnected, 3 not read yet; b = mV; c = shell_monitor_on) | — |
+| `0x2A8` STATUS | board → Pi | `[mode_state, flags, hv (1 V), fault]` every 50 ms, or within 5 ms of a change to bytes 0, 1 or 3. `mode_state`: 0 Not Ready, 1 Idle, 2 Charge, 3 Autokick, 4 Damp | — |
+| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: boot, kick fired, damp done, arm expired, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, shell reading, safe charge test done | — |
 | `0x2AA` LEGACY | Pi → board | the old `[mode, value, duty]` frame, still accepted | mapped onto the above |
 
-Changes for the Pi (mode review T-4): send a heartbeat at 5 Hz (R-1); the KICK frame is AUTOKICK only (kick when the ball breaks the beam,
-as at RoboCup; trigger byte must be 0, there is no immediate kick); an armed kick still
-expires after 2 s without a ball (fixed, `arm_ms` is ignored); the board needs a heartbeat before it acts on any command; commands before it is ready are rejected; one kick per
-AUTOKICK. Still to decide with the team: reject messages on the bus (T-2), command sequence numbers echoed in STATUS
-(T-3).
+Changes for the Pi (mode review T-4):
+* send a heartbeat at 5 Hz (R-1); the board needs one before it acts on any command, and commands before it is ready
+  are rejected;
+* the KICK frame is AUTOKICK only (kick when the ball breaks the beam, as at RoboCup; trigger byte must be 0, there is
+  no immediate kick); an armed kick still expires after 2 s without a ball (fixed, `arm_ms` is ignored); one kick per
+  AUTOKICK;
+* STATUS (2026-12-12/14): byte 0 is the mode state 0–4 above (whether it should show the running kick / damp state
+  instead is still open); every flag in byte 1 moved; HV is one byte in 1 V steps; the charge state, battery voltage
+  and sequence numbers were removed;
+* fault codes renumbered (1–8, code 4 unused); `EV_ARM_EXPIRED` b = 1 armed with no ball, 0 asked but never armed;
+  new `EV_SAFE_CHG_DONE` (10).
+
+Still to decide with the team: reject messages on the bus (T-2), command sequence numbers echoed in STATUS (T-3).
 
 ## Kept from before the review (not on the charts)
 
-These parts of the code were written before the chart review restarted and are not part of either chart. They are
-listed so they can be confirmed or removed:
+These parts of the code were written before the chart review and aren't on pages 1–5. Pages 6 and 7 describe them;
+they are listed so they can be confirmed or removed:
 
 | Item | Where | Status |
 |---|---|---|
 | Power-stage dead time + pin readback (X-5) | `power_stage.py` | **agreed** |
 | Kicker boot self-test (failure: Pi told, every pulse refused) | `kicker.py`, `app.py` | **agreed** |
-| Battery window with hysteresis (on above 14.7 V, off below 14.3 V, off above 17.0 V) | `sensors.py` | **agreed** |
+| Battery window with hysteresis (on above 14.4 V, off at 14.0 V or below, off above 17.0 V) | `sensors.py` | **agreed** |
 | Hardware watchdog, 1 s, started 3 s after boot (window to stop `main.py` from Thonny), fed only while the loop is healthy | `app.py` | from the earlier design (Henry: run it all the time) |
 | USB serial console (`charge`, `kick 1000`, `damp 30000 12`, `hb`, `status`, ...) through the same decoder as CAN | `console.py` | from the earlier design (no USB-CAN adapter on the bench) |
 | Bench "dry fire" (fire the kicker with the bank empty) | `app.py`, `console.py` | from the earlier design |
@@ -212,29 +266,39 @@ python -m sim.run_tests             # ~13 minutes, everything (includes the ever
 The simulator replaces `machine`, `rp2`, `utime` and `canbus`, emulates the PIO program cycle by cycle, and models the
 LT3750, the bank, the dump resistors and the battery. Commands go in as real CAN frames. A monitor checks safety rules
 on every pin change (never charging while dumping, the 50 ms dead time both ways, never kicking while charging,
-pulse length, no kick while idle / Locked, ...).
+pulse length, no kick while idle, ...).
 
-* **Last full run: 2026-10-26, 90 tests passed** (`sim/results/test-run-2026-10-26.txt`), every arrow of both
-  charts exercised. That was before the 2026-12-04 state-machine rewrite (the mode machine now has 30 states);
-  not re-run since.
-* Tests are grouped by level: protocol and sensors, kicker maths, PIO waveforms, power stage, charge (one test per
-  charge review element), modes (one test per mode review element), **every event in every state** (every mode and
-  charge state × 14 events: no exception, no safety violation, the board still answers), system
-  (STATUS, console, clock wrap-around, crash → safe state, watchdog), random soak.
-* Bugs the simulator found during the rebuild: the 500 ms GUARD was timed from the request instead of the real CHARGE
-  edge; the power-stage dead time could come out at 49.99 ms; a damp kept running after the charge machine disabled
-  itself (now Locked stops everything).
+* **The simulator is out of date.** Its last full run (2026-10-26, 90 tests passed, `sim/results/test-run-2026-10-26.txt`)
+  was on the October two-machine design. Its arrow tables and tests are rewritten for the new machines next
+  (`MODE-SPLIT-PLAN.md`, step 5).
+* The December code was checked against the chart checklists by reading, and with a short script that steps the real
+  `app.py` on a stubbed board: boot, charge, a kick, a 2 s timeout, a damp with a renew, a kick during a damp, Idle
+  and a lost heartbeat.
+* Bugs the simulator found during the October rebuild: the 500 ms GUARD was timed from the request instead of the
+  real CHARGE edge; the power-stage dead time could come out at 49.99 ms; a damp kept running after the charge machine
+  disabled itself (now `ready = 0` stops everything).
 * **Limit:** the solenoid model is not trustworthy (its inductance really changes with plunger position and air gap).
   The simulator checks the logic; kick strength, damping force and how fast a hold drains the bank come from the bench.
 
 ## Not done yet
 
-* `bench/bring_up.py` (the staged hardware bring-up) still uses the old charge ceiling and an immediate-kick option from an early protocol draft; its tests are
-  skipped. It is rewritten once the bench charge ceiling / `safe_chg` question is decided (charge review element 9).
+* The simulator, for the new machines (above).
+* `bench/bring_up.py` (the staged hardware bring-up) still uses the old charge ceiling, an immediate-kick option from
+  an early protocol draft and the old mode names (telemetry now prints `mode=IdleMode`); its tests are skipped. It is
+  rewritten once the bench charge ceiling / `safe_chg` question is decided (charge review element 9).
 * Bench measurements: break-beam polarity, DONE pulse on a full bank (charge N-2), dump curve (~7 s for a full dump),
-  damping duty and drain, full-charge time (tighten the 4500 ms check if a charge always takes < 3 s), kick spacing.
-* Team items T-1 to T-4 and the Pi heartbeat (R-1).
+  damping duty and drain, full-charge time (tighten the 4500 ms check if a charge always takes < 3 s), kick spacing,
+  the settle after the Initial Kick, the 50 ms coil wait during a damp, the 30 V damp floor, the 100 ms beam blanking.
+* Drawing chart pages 6 (sensors) and 7 (hardware).
+* Team items T-1 to T-4 and the Pi heartbeat (R-1); STATUS byte 0 (above).
 * Ball detection during a damp (mode review DMP-5).
+
+## History
+
+An earlier v2 (October 2026, commit `52fbe01`) had two machines built from the first two charts: a 30-state mode
+machine with Locked and Start BKBM states, and the charge machine. It only ran in the simulator. The mode machine was
+then split into the supervisor, mode, kick and damp machines above (`MODE-SPLIT-PLAN.md`, December 2026); nothing
+from it ran on a board, so this is still v2.
 
 ## Background facts kept from the earlier notes
 

@@ -1,4 +1,4 @@
-# Shared parts of the chicker state machines (charge_sm.py, mode_sm/).
+# Shared parts of the chicker state machines (mode_sm.py, kick_sm/, damp_sm/, charge_sm/).
 #
 # Each machine is written like a C switch (state) { case ...: }, one branch per chart state:
 #
@@ -15,13 +15,17 @@
 #   3. _output_logic()       sets the outputs from the new state alone
 # One arrow at most per loop pass, or the other machine can miss a flag.
 # The chart's ANY STATE boxes are checked before the per-state branches, so they always win.
+# /* CHANGED: outputs were set once on entry */
+# Outputs hold for the whole state (chart rule), so _output_logic runs every pass.
+# A one-time action sits in a one-pass state, so it still happens once.
+# /* END ========================== */
 
 import utime
 
 
 class StateMachine:
     """
-    What the charge and mode machines share.
+    What every machine shares (charge, mode, kick, damp).
 
     Functions:
       1. _change_state: goes to the next state
@@ -47,3 +51,15 @@ class StateMachine:
     def state_name(self):
         """The current state as text, for telemetry."""
         return self.names[self.state]
+
+
+# /* NEW: moved from the old mode machine, Kick and Damp both cap */
+def capped(value, lowest, highest):
+    """Cap, don't reject: an out-of-range kick or damp still runs."""
+    capped_value = value
+    if value > highest:
+        capped_value = highest
+    elif value < lowest:
+        capped_value = lowest
+    return capped_value
+# /* END ========================== */

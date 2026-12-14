@@ -139,6 +139,33 @@ reboots; a lost heartbeat does not undo it.
 - [ ] Both Assign Kicks are the same (`beam_on && armed`). Damp waits out the plunger bounce (100 ms) before it
   arms (page 4, Wait's arrow (2)).
 
+## Flowchart: HV reading (every pass, first)
+
+```
+( Start ) ──▶ ▱ read the HV ADC ▱ ──▶ ▭ HV = reading × divider, then the bench trims ▭ ──▶ ▭ remember the time ▭ ──▶ ( End )
+```
+
+- [ ] Read the HV ADC every pass → volts: divider (13 k + 990 k) / 13 k (`HV_DIVIDER`), then `HV_GAIN_TRIM` and
+  `HV_OFFSET_TRIM_V` from the multimeter calibration.
+- [ ] Remember the time: the watchdog is only fed while the HV reading is under 50 ms old (page 7).
+- [ ] `HV` goes to Mode, Kick, Damp, Charge (overvoltage only) and STATUS (byte 2).
+
+## Flowchart: DONE latch (DONE pin interrupt, plus once per pass before the charge machine)
+
+```
+( DONE rising edge ) ──▶ ▭ done_latched = 1 ▭ ──▶ ( End )
+
+( once per pass ) ──▶ ◇ CHARGE pin low? ◇ ── Yes ──▶ ▭ done_latched = 0 ▭ ──▶ ( End )
+                              │ No
+                              ▼
+                           ( End )
+```
+
+- [ ] DONE rising → `done_latched = 1`. On a nearly full bank DONE can pulse for less than one loop pass, so only
+  an interrupt catches it.
+- [ ] Each pass, before the charge machine: CHARGE low (`charge_on == 0`, page 7) → `done_latched = 0`, so a new
+  cycle (CHARGE rising) starts with a clean latch. This is "done == 1, latched" on the charge chart (page 5).
+
 ## Open (decide before drawing)
 
 **Open 1: the ⚠ events are sent once on entry, but their states last many passes.** With outputs held for the whole
@@ -154,5 +181,5 @@ small report flowchart after each machine, the same way as the Shell monitor rep
 
 Heartbeat: into Heartbeat OK → `EV_SHELL_READING`, into Heartbeat Lost → `EV_HEARTBEAT_LOST`. Shell: into any of
 Shell On / Shell Off / Reed Disconnected → `EV_SHELL_READING`. app.py already does this for `EV_SHELL_READING`
-(it compares with the previous pass). `EV_HEARTBEAT_LOST` still comes from the old mode machine and moves here when
-Mode is rebuilt.
+(it compares with the previous pass). Since 2026-12-14 `EV_HEARTBEAT_LOST` is sent the same way (app.py
+`_forward_events`: `heartbeat_ok` went 1 → 0), not by the old mode machine, so this Open is only about the drawing.

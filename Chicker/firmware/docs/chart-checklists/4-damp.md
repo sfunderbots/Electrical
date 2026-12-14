@@ -1,5 +1,7 @@
 # Page 4: Damp machine
 
+Code: `rp2040firmware/state_machines/damp_sm/` (built 2026-12-14).
+
 Every step of a damp: the Initial Kick, the damping PWM, its renews, and a kick during the damp (with its own charge
 hold). A kick during a damp is armed by the AUTOKICK and fires on the beam, as on the Kick page. The version that
 fires without the beam is kept as a fallback in `4-damp-kick-now.md`. Runs only while the mode machine is in Damp Mode (`damp_enable == 1`). Run order each pass:
@@ -145,7 +147,7 @@ Coil Off Wait
 | [x] | Charge Hold | 1 | 0 | none | none | — | until done == 0 |
 | [x] | Initial Kick | 1 | 0 | fire the Initial Kick PW (800 µs) | none | — | one pass |
 | [x] | Wait for Settle | 1 | 0 | none | none | — | until 4 ms after the Initial Kick |
-| [x] | Start Damping PWM | 1 | 0 | start PWM (freq, duty corrected for HV) | none | — | one pass |
+| [x] | Start Damping PWM | 1 | 0 | start PWM (freq, duty corrected for HV) | none | restart `damp_timer` | one pass |
 | [x] | Wait | 1 | `kick_armed` | none (the PWM keeps running) | none | — | until an arrow |
 | [x] | Renew Damp | 1 | `kick_armed` | renew PWM (no new Initial Kick) | none | `new_damp_request = 0` | one pass |
 | [x] | Arm Kick | 1 | 1 | none | none | `kick_armed = 1`, `new_kick_request = 0` | one pass |
@@ -173,7 +175,7 @@ the legend.
 | [x] | Charge Hold | `damp_wants_chg_hold = 1` | — |
 | [x] | Initial Kick | `damp_wants_chg_hold = 1`, `kicker_action = fire Initial Kick PW` | — |
 | [x] | Wait for Settle | `damp_wants_chg_hold = 1` | — |
-| [x] | Start Damping PWM | `damp_wants_chg_hold = 1`, `kicker_action = start PWM` | — |
+| [x] | Start Damping PWM | `damp_wants_chg_hold = 1`, `kicker_action = start PWM` | restart `damp_timer` |
 | [x] | Wait | `damp_wants_chg_hold = 1`, `armed = kick_armed` | — |
 | [x] | Renew Damp | `damp_wants_chg_hold = 1`, `armed = kick_armed`, `kicker_action = renew PWM` | (`new_damp_request = 0`) |
 | [x] | Arm Kick | `damp_wants_chg_hold = 1`, `armed = 1` | (`kick_armed = 1`, `new_kick_request = 0`) |
@@ -196,7 +198,7 @@ the legend.
 | [x] | Wait for Spacing and HV | 1 | `time since last pulse >= 500 ms && HV >= DAMP_MIN_HV (180 V)` | Charge Hold |
 | [x] | Charge Hold | 1 | `done == 0` | Initial Kick |
 | [x] | Initial Kick | — | (next pass) | Wait for Settle |
-| [x] | Wait for Settle | 1 | `time since last pulse >= DAMP_SETTLE_US (5 × PW = 4 ms)` | Start Damping PWM |
+| [x] | Wait for Settle | 1 | `time since last pulse >= DAMP_SETTLE_US (5 × PW = 4 ms)` (code: `DAMP_SETTLE_PW_MULTIPLE` × PW after the Initial Kick ends, a placeholder to tune) | Start Damping PWM |
 | [x] | Start Damping PWM | — | (next pass) | Wait |
 | [x] | Wait | 1 | `new_damp_request` | Renew Damp |
 | [x] | Wait | 2 | `new_kick_request == 1 && kick_blank_timer >= DAMP_BEAM_BLANK_MS (100 ms)` | Arm Kick |
@@ -221,8 +223,9 @@ the legend.
 ## Why it works this way
 
 - **Few variables, as on the Kick page:** the waits after a pulse use the kicker driver's `last pulse time` (Wait for
-  Settle, Coil Off Wait), `damp_timer` counts from the last DAMP (restarted only in Renew Command, the original
-  chart's "time since last DAMP"), and HV Adjustment + Set Duty are one state (HV Duty Adjustment). The code also keeps the
+  Settle, Coil Off Wait), `damp_timer` counts from the last DAMP (Renew Command, the original
+  chart's "time since last DAMP") and restarts in Start Damping PWM, so the wait before the PWM doesn't use up the
+  timeout (as RoboCup and the old v2 code), and HV Adjustment + Set Duty are one state (HV Duty Adjustment). The code also keeps the
   HV and time at the start of the PWM, for the duty formula (mode 1, catch boost) and the `EV_DAMP_DONE` payload; they
   aren't on the chart.
 - **Settings are capped, not rejected** (Renew Command): freq 1–40 kHz, duty 0.5–95 %, timeout up to 5 s, Initial

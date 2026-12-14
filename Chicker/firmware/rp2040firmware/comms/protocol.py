@@ -33,8 +33,8 @@ MODE_IDLE = 0
 MODE_CHARGE = 1
 MODE_AUTOKICK = 2
 MODE_DAMP = 3
-# old name, until the mode machine is rebuilt from page 2
-MODE_CHG = MODE_CHARGE
+# /* END ========================== */
+# /* CHANGED: the MODE_CHG alias went with the old mode machine */
 # /* END ========================== */
 
 TRIGGER_BEAM = 0
@@ -95,10 +95,13 @@ F_NONE = 0
 F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / thermal shutdown (element 8)
 F_CHG_TOO_SLOW = 2        # DONE still high 4500 ms after the toggle (element 10)
 F_OVERVOLT = 3            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
-F_SAFE_CHARGE_TEST = 4    # safe_chg test finished (element 9): bench mode, needs a power cycle
+# /* CHANGED: 4 was F_SAFE_CHARGE_TEST, now EV_SAFE_CHG_DONE (not a fault). 4 unused, the rest keep their numbers */
+# /* END ========================== */
 F_KICKER_SELFTEST = 5     # kicker self-test failed at power-up
 F_KICKER_READBACK = 6     # kick pin not low after an abort / stop
-F_KICKER_REFUSED = 7      # kicker refused a fire or PWM start (e.g. CHARGE was high)
+# /* CHANGED: was "e.g. CHARGE was high", the driver no longer checks CHARGE */
+F_KICKER_REFUSED = 7      # kicker refused a fire or PWM start (e.g. failed its boot self-test)
+# /* END ========================== */
 F_CAN_INIT = 8            # CAN start failed at power-up
 # /* END ========================== */
 
@@ -106,13 +109,18 @@ F_CAN_INIT = 8            # CAN start failed at power-up
 EV_BOOT = 1               # a = reset cause, b = FW major*100 + minor
 EV_KICK_FIRED = 2         # a = width_us, b = hv_before dV, c = hv_after dV
 EV_DAMP_DONE = 3          # a = hold_ms actual, b = hv_start dV, c = hv_end dV
-EV_ARM_EXPIRED = 4        # a = kick width: no ball within KICK_ARM_TIMEOUT_MS of the AUTOKICK command
+# /* CHANGED: b added (decided 2026-12-13) */
+EV_ARM_EXPIRED = 4        # a = kick width, b = 1 armed, no ball; 0 asked, never armed (damp ended in the 100 ms)
+# /* END ========================== */
 EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = reason
 # /* CHANGED: were EV_COMMS_LOST and EV_SHELL */
 EV_HEARTBEAT_LOST = 7
 EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
 EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = shell_monitor_on
+# /* END ========================== */
+# /* NEW ========================== */
+EV_SAFE_CHG_DONE = 10     # a = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
 # /* END ========================== */
 
 # /* CHANGED: every bit moved, grouped down the chain; HV flags renamed from KICK / DAMP_READY */

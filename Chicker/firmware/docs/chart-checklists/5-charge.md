@@ -1,5 +1,7 @@
 # Page 5: Charge chart changes
 
+Code: `rp2040firmware/state_machines/charge_sm/` (brought in line 2026-12-14).
+
 `flowcharts/charge-sm.drawio`. This page holds only what is on the drawing and what has been
 decided. Everything else is in **Open** at the bottom, to talk about before it goes on the chart or stays in the
 code. Run order each pass: supervisor → mode → kick → damp → **charge**.
@@ -38,23 +40,23 @@ Faults
 ```
 
 Decided 2026-12-13:
-- Startup removed: the 500 ms GUARD always passed on the battery path anyway. Code to do: remove Startup and
+- Startup removed: the 500 ms GUARD always passed on the battery path anyway. Done in code 2026-12-14: remove Startup and
   `first_cycle`.
-- Charge Toggle Reset from Bat removed: New Charge from Bat goes to Charge Toggle Reset (it was a copy). Code to do:
+- Charge Toggle Reset from Bat removed: New Charge from Bat goes to Charge Toggle Reset (it was a copy). Done in code 2026-12-14:
   remove `CHARGE_TOGGLE_RESET_FROM_BAT`.
 - The battery path stays separate from the mode-machine path. Its 2 s wait before charging is a safety feature, not
   the battery debounce. Charge reads `battery_ok`, not the supervisor's `ready`.
 - `battery_ok == 1` stays on the arrows into New Charge from Bat and Not Charging, as a fallback (the mode machine's
-  stop covers it too). Code to do: check `battery_ok` there as drawn.
+  stop covers it too). Done in code 2026-12-14: check `battery_ok` there as drawn.
 - Charge Toggle and New Charge stay separate: New Charge is the wait after a hold ends; Charge Toggle is the
   top-off toggle. Charge Toggle → Charge Toggle Wait has no label, so CHARGE is low for one pass (the LT3750 needs
-  20 µs), as in the old firmware. Code to do: remove the 50 ms `CHARGE_TOGGLE_LOW_MS` wait (code only, not in the
+  20 µs), as in the old firmware. Done in code 2026-12-14: remove the 50 ms `CHARGE_TOGGLE_LOW_MS` wait (code only, not in the
   old firmware).
 - Stop or hold during the 2 s battery wait is not handled: not a realistic case (the machine charges
   through the mode-machine path then).
 - Overvoltage: `HV >= 225` for 3 readings in a row, so one noisy reading cannot lock the board out (as in the code).
 - No charge events, no cycle counter: STATUS already shows each toggle (`FL_CHARGING` changes send an extra STATUS
-  within 5 ms). Code to do: remove `cycles` from `charge_sm.py`; the simulator test counts trips to Assuming
+  within 5 ms). Done in code 2026-12-14: remove `cycles` from `charge_sm.py`; the simulator test counts trips to Assuming
   Charged itself.
 
 ## Legend box
@@ -89,10 +91,10 @@ Decided 2026-12-13:
 - Only Wait for Bat, Inhibited and Disabled discharge (decided 2026-12-13). The fault states and Safe Charge Test
   Done last one pass, and the power stage's 50 ms dead time comes first anyway, so Disabled dumps just as soon.
 - `EV_FAULT` (decided 2026-12-13) is sent from the three fault states: each lasts one pass, so it goes once. Its
-  fields: a = which fault, b = HV. The supervisor keeps a in STATUS byte 3 until reboot. Code to do: send it from
+  fields: a = which fault, b = HV. The supervisor keeps a in STATUS byte 3 until reboot. Done in code 2026-12-14: send it from
   the fault states, not from Disabled; remove `self.fault` from `charge_sm.py`.
 - Safe Charge Test Done (decided 2026-12-13): the end of a bench test is not a fault. It sends `EV_SAFE_CHG_DONE`
-  (a = HV) once, then goes to Disabled so it cannot charge again until a power cycle. Code to do: add
+  (a = HV) once, then goes to Disabled so it cannot charge again until a power cycle. Done in code 2026-12-14: add
   `EV_SAFE_CHG_DONE = 10` to `comms/protocol.py`, remove `F_SAFE_CHARGE_TEST`.
 
 ## Also on the drawing

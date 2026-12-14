@@ -152,19 +152,20 @@ pass the machine enters that box, once. The rest come from a flowchart step.
 |---|---|---|---|
 | [x] 1 | `EV_BOOT` | reset cause, firmware version (major × 100 + minor) | once at power-up (**on no page yet**) |
 | [x] 2 | `EV_KICK_FIRED` | PW µs, HV before (0.1 V), HV after (0.1 V) | on entry: Kick's Kick with PW Assigned; Damp's Kick with PW Assigned |
-| [x] 3 | `EV_DAMP_DONE` | hold time ms, HV at start, HV at end (0.1 V) | on entry: Damp's Damp Done, Stop PWM, Kick with PW Assigned |
-| [ ] 4 | `EV_ARM_EXPIRED` | PW µs, was armed (b: 1 = armed, no ball; 0 = asked, never armed) | on entry: Kick's Timeout (b = 1); Damp's Arm Expired (b = `kick_armed`). **Open:** b not in `comms/protocol.py` yet (decided 2026-12-13) |
-| [x] 5 | `EV_FAULT` | fault code, HV (0.1 V) | on entry: the charge machine's Disabled (fault code = why). Also at power-up if the kicker self-test or CAN start fails, and when the kicker driver refuses an action (**on no page yet**) |
+| [x] 3 | `EV_DAMP_DONE` | hold time ms, HV at start, HV at end (0.1 V) | on entry: Damp's Damp Done, Stop PWM (page 4) |
+| [x] 4 | `EV_ARM_EXPIRED` | PW µs, was armed (b: 1 = armed, no ball; 0 = asked, never armed) | on entry: Kick's Timeout (b = 1); Damp's Arm Expired (b = `kick_armed`). In `comms/protocol.py` (2026-12-14) |
+| [x] 5 | `EV_FAULT` | fault code, HV (0.1 V) | on entry: the charge machine's three fault states (page 5). Also at power-up if the kicker self-test or CAN start fails, and from Run kicker actions when an action fails (page 7) |
 | [x] 6 | `EV_CMD_REJECTED` | CAN id, reason, command kind | CAN Receive: a bad frame, or a command while `ready == 0`; at most once per 1 s for the same CAN id and reason |
 | [x] 7 | `EV_HEARTBEAT_LOST` | — | on entry: Heartbeat Lost (page 6) |
 | [x] 8 | `EV_DAMP_ABORTED` | reason | nothing sends it today (in the protocol only) |
 | [x] 9 | `EV_SHELL_READING` | reading (0 on, 1 off, 2 disconnected, 3 not read yet), mV, `shell_monitor_on` | page 6: on entry to every Shell state and Heartbeat OK, and when `shell_monitor_on` changes |
+| [x] 10 | `EV_SAFE_CHG_DONE` | HV (0.1 V) | on entry: the charge machine's Safe Charge Test Done (page 5). The end of a bench test, not a fault |
 
 **STATUS frame:**
 
 | Byte | Field | Comes from |
 |---|---|---|
-| [x] 0 | state | the mode machine's state, so the Pi sees its command took effect (decision 3: or the running kick / damp state) |
+| [x] 0 | state | the mode machine's state, so the Pi sees its command took effect: 0 Not Ready, 1 Idle, 2 Charge, 3 Autokick, 4 Damp (code 2026-12-14). Decision 3 (or the running kick / damp state) still open |
 | [x] 1 | flags | the bits below |
 | [x] 2 | HV | cap voltage in 1 V steps, rounded down: `min(HV, 255)`. For the Pi and logs only; the board decides everything on its own 0.1 V reading |
 | [x] 3 | fault | the fault code below: the latest fault from any source, so a dropped `EV_FAULT` can't hide it. Not 0 = the Pi should substitute the robot |
@@ -202,7 +203,7 @@ until the board reboots.
 | [x] 1 | charger UVLO / thermal: no DONE rising edge after a toggle | charge machine (then Disabled) |
 | [x] 2 | charging too slow: DONE still high 4500 ms after the toggle | charge machine (then Disabled) |
 | [x] 3 | overvoltage: `HV >= 225 V` for 3 readings in a row | charge machine (then Disabled) |
-| [x] 4 | safe charge test finished (bench mode, needs a power cycle) | charge machine (then Disabled) |
+| [x] 4 | unused: was the safe charge test, now `EV_SAFE_CHG_DONE` (page 5, 2026-12-13). The other codes keep their numbers | — |
 | [x] 5 | kicker self-test failed | power-up |
 | [x] 6 | kicker pin not low after an abort / stop (readback) | kicker driver |
 | [x] 7 | kicker refused a fire or PWM start (e.g. failed its boot self-test) | kicker driver |

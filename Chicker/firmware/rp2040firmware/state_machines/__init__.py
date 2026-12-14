@@ -1,1 +1,1 @@
-# Charge and mode state machines (Henry's charts).
+# Mode, kick, damp and charge state machines (Henry's charts).

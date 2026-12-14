@@ -4,7 +4,7 @@
 # SAME decoder and mode machine as a real CAN frame. Only the transport differs.
 #
 #   can <id> <b0> [b1 ...]        raw frame, hex (e.g. "can 2A1 00 E8 03 00 00")
-#   idle | charge                 MODE frames (MODE_IDLE / MODE_CHG)
+#   idle | charge                 MODE frames (MODE_IDLE / MODE_CHARGE)
 #   kick <us>                     KICK frame = MODE_AUTOKICK: kick with this pulse width when the ball breaks the beam
 #   damp <hz> <duty%> [timeout_ms] [init_kick_us]     MODE_DAMP
 #   shell <0|1>                   0 = ignore the shell switch, 1 = check it

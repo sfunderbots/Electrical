@@ -114,15 +114,17 @@ def _charge_to(board, power, target_v):
 
 
 def _capture_kick_and_hold(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick):
-    """DMA records in the background: start recording, 20 ms of plain bank as a reference, Initial Kick, 4 ms,
-    then the PWM hold, feeding the kicker's PIO until the capture is full."""
+    """DMA records in the background: start recording, 20 ms of plain bank as a reference, Initial Kick, 5 x PW
+    after it ends, then the PWM hold, feeding the kicker's PIO until the capture is full."""
     t0 = utime.ticks_us()
     cap.start()
     utime.sleep_ms(20)
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
         meta["kick_at_sample"] = _sample_at(t0, cap.rate_hz)
-        utime.sleep_us(constants.DAMP_SETTLE_US)
+        # /* CHANGED: was DAMP_SETTLE_US, the pulse plays first, then 5 x PW */
+        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
+        # /* END ========================== */
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = _sample_at(t0, cap.rate_hz)
@@ -136,7 +138,9 @@ def _hold_then_poll(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick)
     _say("no rp2.DMA: polling capture (slower, uneven); the hold starts before the capture")
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
-        utime.sleep_us(constants.DAMP_SETTLE_US)
+        # /* CHANGED: was DAMP_SETTLE_US, the pulse plays first, then 5 x PW */
+        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
+        # /* END ========================== */
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = 0

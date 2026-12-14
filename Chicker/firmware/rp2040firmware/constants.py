@@ -47,7 +47,7 @@ BATT_GAIN_TRIM = 1.0                     # [BENCH]
 # ---------------------------------------------------------------------------
 # Battery (4S pack)
 # ---------------------------------------------------------------------------
-BATT_SAMPLE_MS = 500          # [Henry] chg_ok: battery read every 500 ms (charge element 1)
+BATT_SAMPLE_MS = 500          # [Henry] battery_ok: battery read every 500 ms (charge element 1)
 # /* CHANGED: were 14.7 / 14.3 V, lowered 2026-12-13 */
 BATT_ON_MIN_V = 14.4          # [Henry] charging allowed above this (3.6 V/cell)...
 BATT_OFF_MIN_V = 14.0         # [Henry] ...and down to this (3.5 V/cell, hysteresis)
@@ -71,8 +71,9 @@ CHARGE_SPACING_MS = 500          # [Henry] GUARD "time since last chg >= 500ms" 
 CHARGE_START_CHECK_MS = 50       # [RC26] "Charge Toggle Wait: wait for 50ms", then check the DONE edge latch
 CHARGE_TIMEOUT_MS = 4500         # [Henry] GUARD "time since last chg >= 4500ms": done still 1 = too slow
 TOPOFF_PERIOD_MS = 5000          # [Henry] GUARD "time since last chg >= 5000ms": toggle CHARGE to top off
-CHARGE_TOGGLE_LOW_MS = 50        # [RC26] "Charge Toggle": CHARGE low this long (datasheet needs 20 us)
-SAFE_CHARGE = 0                  # [Henry] safe_chg branch: 1 = charge to ~50 V once, then Disabled (bench)
+# /* CHANGED: CHARGE_TOGGLE_LOW_MS (50 ms) removed, Charge Toggle is one pass as in the old firmware */
+# /* END ========================== */
+SAFE_CHARGE = 0                 # [Henry] safe_chg branch: 1 = charge to ~50 V once, then Disabled (bench)
 SAFE_CHARGE_MS = 236             # [Henry] GUARD "time since last chg >= 236ms" (~50 V)
 SAFE_CHARGE_WAIT_MS = 5000       # [Henry] "Charged to ~50V: wait 5s"
 OVERVOLT_V = 225.0               # [Henry] X-1: ANY STATE HV >= 225 V -> Disabled (10 V above Steven's 214.9 V)
@@ -83,7 +84,7 @@ OVERVOLT_SAMPLES = 3             # [Henry] X-1 trips after this many readings in
 # ---------------------------------------------------------------------------
 KICK_MIN_US = 100                # [Henry] kick GUARD "PW >= 100 us"
 KICK_MAX_US = 5000               # [Henry] kick GUARD "PW <= 5000 us"
-KICK_MIN_HV = 100.0              # [Henry] Arm Kick: "HV >= 100V && kick assigned" (mode element 10)
+KICK_MIN_HV = 100.0              # [Henry] Wait for Kick: "HV >= 100V && kick_assigned" (page 3); damp kick (page 4)
 KICK_ARM_TIMEOUT_MS = 2000       # [RC26] AUTOKICK_EXPIRE_THRESH_MS: an armed kick with no ball expires after this
                                  #        (Henry: "definitely include the 2s timeout, it's dangerous otherwise")
 KICK_MIN_INTERVAL_MS = 500       # [Henry] "last kick >= 500ms": two pulses closer than this combine into one
@@ -98,12 +99,23 @@ BEAM_ACTIVE_LOW = True           # [RC26] pin level 0 = beam broken = "Breakbeam
 DAMP_MIN_HV = 180.0              # [Henry] damp "HV >= 180" before Charge Hold (mode element 14)
 # /* END ========================== */
 DAMP_INITIAL_KICK_US = 800       # [RC26] Initial Kick pulse width (mode note DMP-2)
-DAMP_SETTLE_US = 4000            # [RC26] "wait for 5 x PW = 4ms" between Initial Kick and Start Damping PWM
+# /* CHANGED: was DAMP_SETTLE_US = 4000, now scales with the Initial Kick PW */
+DAMP_SETTLE_PW_MULTIPLE = 5      # [RC26] Wait for Settle: "5 x PW" after the Initial Kick ends (800 us -> 4 ms).
+                                 #        Placeholder for coarse tuning
+# /* END ========================== */
 DAMP_HOLD_MS_DEFAULT = 3000      # [RC26] damp timeout when the DAMP command doesn't give one
 DAMP_HOLD_MS_MAX = 5000          # largest timeout a DAMP command may ask for
-DAMP_MAX_TOTAL_MS = 6000         # [Henry] "max hold": a damp never runs longer than this from its Initial Kick,
-                                 #         however often it is renewed. A backstop, not a heating limit
-DAMP_LOW_HV_STOP_WAIT_MS = 50    # [Henry] low-bank kick: "Stop PWM -> wait 50ms -> Enable Charging"
+# /* CHANGED: DAMP_MAX_TOTAL_MS (6 s max hold) removed, Wait ends on HV <= DAMP_MIN_HOLD_HV instead */
+# /* END ========================== */
+# /* CHANGED: was DAMP_LOW_HV_STOP_WAIT_MS, now every kick in a damp waits it (Coil Off Wait) */
+DAMP_COIL_OFF_WAIT_MS = 50       # [Henry] Coil Off Wait: "time since last pulse >= 50 ms" for the solenoid
+                                 #         current to die down before the fire. Tune on the bench
+                                 #         The ball isn't held during it: may cut to 0 or remove
+# /* END ========================== */
+# /* NEW ========================== */
+DAMP_MIN_HOLD_HV = 30.0          # [BENCH] Wait: "HV <= 30 V" ends the damp, the hold doesn't work below it
+DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_blank_timer >= 100 ms" before Arm Kick, plunger bounce
+# /* END ========================== */
 DAMP_FREQ_DEFAULT = 30000        # [RC26]
 DAMP_FREQ_MIN = 1000
 DAMP_FREQ_MAX = 40000            # [RC26] ">37 kHz is pushing it"
@@ -111,9 +123,9 @@ DAMP_DUTY_DEFAULT = 12.0         # [RC26] percent
 DAMP_DUTY_MIN = 0.5              # percent
 DAMP_DUTY_MAX = 95.0             # [RC26]
 DAMP_MAX_ON_US = 200             # [NEW] per-period on-time cap
-DAMP_ADJUST_PERIOD_MS = 25       # [RC26] "time since last HV adjustment >= DAMP_ADJUST_PERIOD_MS"
+DAMP_ADJUST_PERIOD_MS = 25       # [RC26] Wait: "hv_adjust_timer >= DAMP_ADJUST_PERIOD_MS"
 DAMP_SEGMENT_MS = DAMP_ADJUST_PERIOD_MS   # PIO segment length: a new duty lands on the next segment
-DAMP_MIN_V = 60.0                # [RC26] lower clamp on HV inside the duty formula (not a stop, mode element 16)
+DAMP_MIN_V = 60.0                # [RC26] lower clamp on HV inside the duty formula (not a stop, see DAMP_MIN_HOLD_HV)
 # HV compensation: 0 = off, 1 = hold force (D0 * V_start / V), 2 = RoboCup 2026 formula (agreed, DMP-3:
 # kept exactly as RoboCup ran it, whole-% rounding included; validate the real duty / power on the bench)
 DAMP_COMP_MODE = 2

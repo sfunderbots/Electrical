@@ -561,7 +561,7 @@
         <mxCell id="A3htsW44rAr4JhN800JS-108" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#fff2cc;strokeColor=#d6b656;" value="event" vertex="1">
           <mxGeometry height="30" width="85" x="1282.75" y="375" as="geometry" />
         </mxCell>
-        <mxCell id="A3htsW44rAr4JhN800JS-61" parent="0" value="Outputs" visible="0" />
+        <mxCell id="A3htsW44rAr4JhN800JS-61" parent="0" value="Outputs" />
         <mxCell id="A3htsW44rAr4JhN800JS-65" edge="1" parent="A3htsW44rAr4JhN800JS-61" source="A3htsW44rAr4JhN800JS-50" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;endArrow=none;endFill=0;" target="bCuR9wGmhKMRtSNuR9Xp-89" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
@@ -680,6 +680,9 @@
         </mxCell>
         <mxCell id="bCuR9wGmhKMRtSNuR9Xp-71" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="** outputs are 0/none unless otherwise specified **&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="40" width="310" x="918.75" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="A3htsW44rAr4JhN800JS-110" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=14;" value="(restart damp_timer)" vertex="1">
+          <mxGeometry height="30" width="168.75" x="1068.75" y="1010" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

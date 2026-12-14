@@ -14,17 +14,16 @@ Everything that goes on the board is in `rp2040firmware/`. Everything else is a 
 |---|---|
 | `main.py` | entry point: drives the power pins safe, runs the loop, safe state on any error (must sit at the board's top level) |
 | `constants.py` | every constant (pins, timings, thresholds, limits) - nothing else |
-| `app.py` | wires everything together once per loop: sensors -> supervisor (ready, CAN Receive) -> mode -> kicker -> charge -> power pins -> supervisor (CAN Send) |
+| `app.py` | wires everything together once per loop: sensors -> supervisor (ready, CAN Receive) -> break-beam -> mode -> kick -> damp -> kicker actions -> charge -> power pins -> supervisor (CAN Send) |
 | `supervisor.py` | chart page 1: the Ready line, CAN Receive, Send Reject Event, CAN Send (EVENT / STATUS frames) |
-| `state_machines/charge_sm.py` | charge state machine, Henry's charge chart (`docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md`) |
-| `state_machines/mode_sm/mode_sm.py` | mode control state machine, Henry's mode chart (`docs/reviews/MODE-STATE-MACHINE-REVIEW.md`) |
-| `state_machines/mode_sm/mode_states.py` | its states, names and inputs |
-| `state_machines/mode_sm/mode_next_state_logic.py` | its next state logic |
-| `state_machines/mode_sm/mode_output_logic.py` | its output logic |
-| `state_machines/sm_base.py` | shared state-machine parts (`_change_state`, the time since the state started); each machine is a switch (state) per chart state |
+| `state_machines/mode_sm.py` | chart page 2, mode machine: 5 states, the only machine that talks to Charge, Kick and Damp |
+| `state_machines/kick_sm/` | chart page 3, kick machine: `kick_sm.py` (states, inputs, Renew Command, Assign Kick), `kick_next_state_logic.py`, `kick_output_logic.py` |
+| `state_machines/damp_sm/` | chart page 4, damp machine: `damp_sm.py` (states, inputs, Renew Command, Assign Kick), `damp_next_state_logic.py`, `damp_output_logic.py` |
+| `state_machines/charge_sm/` | chart page 5, charge machine: `charge_sm.py` (states, inputs), `charge_next_state_logic.py`, `charge_output_logic.py` |
+| `state_machines/sm_base.py` | shared state-machine parts (`_change_state`, the time since the state started, `capped`); each machine is a switch (state) per chart state |
 | `hardware/board.py` | pins, ADCs, PIO, MCP2515 setup and self-tests |
 | `hardware/power_stage.py` | the only code that writes CHARGE and ~DISCHARGE (50 ms dead time both ways, readback) |
-| `hardware/kicker.py` | the RP2040 PIO program (`@rp2.asm_pio`) that owns the KICK pin, plus its pure maths |
+| `hardware/kicker.py` | the RP2040 PIO program (`@rp2.asm_pio`) that owns the KICK pin, its actions (`ACT_*`), the last pulse time, plus its pure maths |
 | `hardware/sensors.py` | ADC conversions, battery window |
 | `comms/protocol.py` | CAN protocol (shared with the simulator and bench tools) |
 | `comms/console.py` | USB serial commands (same decoder as CAN) |
