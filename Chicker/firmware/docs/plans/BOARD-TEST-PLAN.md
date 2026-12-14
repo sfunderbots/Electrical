@@ -96,7 +96,7 @@ before each. Claude prepares the script, rehearses it on the simulator, and read
 * Bench measurements on the list (`CHANGES-v2.md` "Not done yet"): break-beam polarity and flicker; the break-beam during a damp
   (DMP-5); DONE pulse on a full bank (charge N-2); dump curve (~7 s); damp HV-adjustment duty and how fast a hold
   drains the bank (DMP-3); full-charge time (tighten `CHARGE_TIMEOUT_MS` if always < 3 s); kick spacing tuning.
-* **HV ball-hit captures** (`to-test/hv-current-sensing/README.md`): noise floor → charged → hold without ball → hold
+* **HV ball-hit captures** (`to-test/damp-impact-capture/README.md`): noise floor → charged → hold without ball → hold
   with ball → bounces. Needs `rp2.DMA` (checked in Session 1) and the midplate with the two feedback resistors on its
   5 V buck.
 

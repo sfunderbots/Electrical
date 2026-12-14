@@ -1,4 +1,6 @@
-# Seeing the ball hit the plunger from the HV reading
+# How the HV ball-hit detection works
+
+Background for `README.md` in this folder (moved here from `to-test/hv-current-sensing/`, 2026-12-14).
 
 Goal: during a damping hold, tell when the ball hits the held-out plunger using only the bank-voltage (HV) reading,
 because the break-beam is blocked by the plunger during a damp (mode review note DMP-5). Later this could let the
@@ -7,17 +9,6 @@ board kick the moment the ball arrives (if the robot is already aimed), instead 
 Status: **research + test code, not part of the firmware.** The detector is checked on synthetic data; the real
 signal size and shape must be measured on the bench (Henry has the parts once the midplate's 5 V buck has its two
 feedback resistors).
-
-## Files
-
-| File | Runs on | What it does |
-|---|---|---|
-| `impact_detector.py` | board and PC | the detector (same code in both places) |
-| `test_impact_detector.py` | PC | checks the detector on synthetic traces: `python test_impact_detector.py` |
-| `hv_dma_capture.py` | board | records HV fast: ADC free-running, DMA into a buffer (MicroPython 1.22+; slower polling fallback otherwise) |
-| `bench_impact_capture.py` | board | charge, hold the plunger with the damping PWM, record while the ball is rolled in, dump; prints the capture |
-| `host_analyse.py` | PC | reads saved captures, prints noise / hold current / impacts, optional plots |
-| `claude-current-fromHV.txt` | – | the earlier sketch (current from the HV slope on the second core); superseded by the files above |
 
 ## The sense chain (from `Project Files/HV-feedback.kicad_sch`)
 
@@ -71,7 +62,10 @@ What the synthetic tests show (50 kS/s capture averaged ×20, real sense-chain m
 No false triggers in 50 s of hold without a ball, none from slow changes in the hold current, at most one from a
 lasting step in it (e.g. a duty change), and a bounce shows up as two hits. The hit is reported ~3 ms after it starts.
 
-## Test plan (bench)
+## Low-voltage runs (`bench_impact_capture.py`)
+
+The first version of the capture: it drives the kicker directly (manual charge to 60–205 V, constant duty), without the state machines.
+Use it for the first hits at a low voltage, before `damp_impact_capture.py` at a full bank (README.md).
 
 **Safety:** high voltage. Solenoid clamped, kicker face clear, start at 60 V, never above 205 V in this script.
 `bench_impact_capture.py` always dumps the bank at the end, also after an error or Ctrl-C.
@@ -101,8 +95,8 @@ Captures are 0.8 s at 50 kS/s (80 KB of RAM, allocated first). Settings to try: 
   ×20 and feeds `impact_detector.py`, and the mode machine gets a "ball hit" input during a damp. That is a chart
   change (Henry: kicking on the hit only makes sense if the robot is already aimed), to agree in the mode review.
 * **The signal is too small:** a current-sense resistor on the coil sees the plunger directly. In each PWM on-time
-  the coil current rises at V / L(x), so the plunger position can be read every period (30 kHz). Or the reed switch
-  (`to-test/reed-switch`) for a simple "plunger pushed back".
+  the coil current rises at V / L(x), so the plunger position can be read every period (30 kHz). Or a plunger position
+  sensor for a simple "plunger pushed back".
 
 ## Unknowns to settle on the bench
 
