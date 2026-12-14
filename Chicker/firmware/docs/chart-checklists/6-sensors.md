@@ -13,10 +13,10 @@ once on entry today: see **Open** at the bottom.
 ## State machine: Battery
 
 ```
-( start ) ──▶ Battery Low ── 14.7 V < battery <= 17.0 V for 3 readings in a row ──▶ Battery OK
+( start ) ──▶ Battery Low ── 14.4 V < battery <= 17.0 V for 3 readings in a row ──▶ Battery OK
               battery_ok = 0                                                        battery_ok = 1
                    ▲                                                                     │
-                   └──────── battery <= 14.3 V || battery > 17.0 V for 3 readings ──────┘
+                   └──────── battery <= 14.0 V || battery > 17.0 V for 3 readings ──────┘
 ```
 
 | Done | State | `battery_ok` | Lasts |
@@ -26,10 +26,11 @@ once on entry today: see **Open** at the bottom.
 
 | Done | From | Label | To |
 |---|---|---|---|
-| [ ] | Battery Low | `14.7 V < battery <= 17.0 V` for 3 readings in a row | Battery OK |
-| [ ] | Battery OK | `battery <= 14.3 V \|\| battery > 17.0 V` for 3 readings in a row | Battery Low |
+| [ ] | Battery Low | `14.4 V < battery <= 17.0 V` for 3 readings in a row | Battery OK |
+| [ ] | Battery OK | `battery <= 14.0 V \|\| battery > 17.0 V` for 3 readings in a row | Battery Low |
 
-- 14.7 / 14.3 V is the hysteresis (`BATT_ON_MIN_V`, `BATT_OFF_MIN_V`), so charging sagging the pack does not make it
+- 14.4 / 14.0 V (3.6 / 3.5 V per cell, lowered from 14.7 / 14.3 V on 2026-12-13) is the hysteresis
+  (`BATT_ON_MIN_V`, `BATT_OFF_MIN_V`), so charging sagging the pack does not make it
   chatter. 17.0 V = `BATT_MAX_V`. 3 = `BATT_DEBOUNCE_SAMPLES`.
 
 ## State machine: Heartbeat

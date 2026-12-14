@@ -18,6 +18,11 @@ Nothing here is committed. Branch `chicker-fw-v2-sim`.
   19 states; the kick in a damp waits for the beam (Arm Kick sets the latched `kick_armed`, 100 ms bounce wait on
   Wait (2)); one kick path (Stop PWM first, for safety); damp ends on timeout or HV <= 30 V. Fallback without the
   beam: `4-damp-kick-now.md` (not synced with page 4's variable cuts yet).
+- **Page 5 Charge (decided 2026-12-13):** stays on `battery_ok` (`ready` not sent to Charge). Battery branch kept (its 2 s wait before charging is a safety
+  feature, not the debounce). Outputs renamed `charge_req` / `discharge_req`: requests, the power stage drives the
+  pins (code renamed too).
+- **Battery thresholds (decided 2026-12-13):** on 14.4 V / off 14.0 V (3.6 / 3.5 V per cell), were 14.7 / 14.3 V.
+  Changed in `constants.py`, page 6, the battery sim test. The charge chart's legend still says 14.7 / 14.3.
 - **Pages 5–6:** rewritten in the page-2 format, not drawn yet. Page 5 (Charge) is next.
 
 ## Decided 2026-12-13 (applied to docs and code)

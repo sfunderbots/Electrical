@@ -14,7 +14,7 @@
 #   The simulator checks every move against the chart (sim/chart_arrows.py).
 #
 # Inputs (ChargeInputs, filled by app.py every loop pass, chart names):
-#   chg_ok               1 = battery present (battery monitor: 14.7-17.0 V, debounced)
+#   chg_ok               1 = battery present (battery monitor: 14.4-17.0 V, debounced)
 #   chg_stop_mode_ctrl   1 = stop charging AND dump the caps            (written only by the mode machine)
 #   chg_hold_mode_ctrl   1 = stop charging, keep the caps charged       (written only by the mode machine)
 #   done_state           LT3750 DONE pin right now: 1 = charging, 0 = finished / stopped / faulted
@@ -23,8 +23,8 @@
 #   HV_voltage           bank voltage in volts (only used for the overvoltage rule X-1)
 #
 # Outputs (read by app.py after update_state()):
-#   want_charge          True = CHARGE pin should be high
-#   want_dump            True = the dump (~DISCHARGE low) should be on
+#   charge_req           True = ask the power stage for CHARGE high
+#   discharge_req        True = ask the power stage to dump (~DISCHARGE low)
 #   chg_disable_chip_level   1 once Disabled (never cleared until reboot); the mode machine goes to Locked
 #   fault                why it is Disabled (protocol F_* code, sent to the Pi)
 # This machine never touches a pin itself: the power stage (power_stage.py) drives CHARGE and ~DISCHARGE
@@ -69,7 +69,7 @@ NAMES = ("WaitForBat", "Startup", "NewChargeFromBat", "ChargeToggleResetFromBat"
 FAULT_STATES = (FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL, FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE)
 # /* END ========================== */
 
-# What each state does with the two power-stage pins: state -> (CHARGE high?, dump on?)
+# What each state asks the power stage for: state -> (charge_req, discharge_req)
 # CHARGE stays high through Charge Started and Assuming Charged: the LT3750 stops by itself at its target,
 # and the next cycle starts with the Charge Toggle (CHARGE low 50 ms, then high again).
 PINS = {
@@ -124,8 +124,10 @@ class ChargeSM(StateMachine):
         StateMachine.__init__(self, NAMES, WAIT_FOR_BAT, now_ms)
 
         # Outputs read by app.py. Boots with no charging and the caps dumped.
-        self.want_charge = False
-        self.want_dump = True
+        # /* CHANGED: requests, the power stage drives the pins */
+        self.charge_req = False
+        self.discharge_req = True
+        # /* END ========================== */
         self.chg_disable_chip_level = 0
         self.fault = P.F_NONE
         self.cycles = 0                        # charge cycles that reached Assuming Charged
@@ -161,7 +163,9 @@ class ChargeSM(StateMachine):
         if next_state is not None:
             self._change_state(next_state, now_ms)
             self._output_logic(inputs)
-        self.want_charge, self.want_dump = PINS[self.state]
+        # /* CHANGED: renamed, these are requests not pins */
+        self.charge_req, self.discharge_req = PINS[self.state]
+        # /* END ========================== */
 
     def disabled(self):
         """True once a fault has locked charging out."""

@@ -209,7 +209,9 @@ class App:
         charge_inputs.charge_pin = 1 if self.power.charge_on else 0
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
-        self.power.apply(self.charge.want_charge, self.charge.want_dump, now_ms)
+        # /* CHANGED: renamed requests */
+        self.power.apply(self.charge.charge_req, self.charge.discharge_req, now_ms)
+        # /* END ========================== */
 
         # 6. report, watchdog
         self._forward_events()

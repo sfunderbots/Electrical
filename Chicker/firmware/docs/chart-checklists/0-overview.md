@@ -5,12 +5,12 @@ tick each `[ ]`, then the drawn `.drawio` is checked against them box by box bef
 
 | File | Page | Where |
 |---|---|---|
-| `1-supervisor.md` | Supervisor: the Ready line, CAN Receive and CAN Send flowcharts (no states) | new page in the mode `.drawio` |
-| `2-mode.md` | Mode | new page in the mode `.drawio` |
-| `3-kick.md` | Kick machine + its Renew Command and Assign Kick flowcharts | new page in the mode `.drawio` |
-| `4-damp.md` | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | new page in the mode `.drawio` |
+| `1-supervisor.md` | Supervisor: the Ready line, CAN Receive and CAN Send flowcharts (no states) | `flowcharts/supervisor.drawio` |
+| `2-mode.md` | Mode | `flowcharts/mode-sm.drawio` |
+| `3-kick.md` | Kick machine + its Renew Command and Assign Kick flowcharts | `flowcharts/kick-sm.drawio` |
+| `4-damp.md` | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | `flowcharts/damp-sm.drawio` |
 | `4-damp-kick-now.md` | Fallback, not built: a kick during a damp fires when asked, without the beam (DMP-5) | a separate page, kept |
-| `5-charge.md` | Changes to the existing charge chart | `flowcharts/chicker-charge-state-machine-v2.drawio` |
+| `5-charge.md` | Changes to the existing charge chart | `flowcharts/charge-sm.drawio` |
 | `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam flowcharts | new page in the mode `.drawio` |
 
 Order: 1 → 2 → 3 → 4 → 5, then 6. Signals go down the pages; page 6 is the sensors under page 1, already working in

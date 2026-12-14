@@ -36,19 +36,20 @@ class PowerStage:
         return (not self.discharging and
                 utime.ticks_diff(now_ms, self._dump_off_time) > self.constants.CHG_DISCHARGE_DEADTIME_MS)
 
-    def apply(self, want_charge, want_discharge, now_ms):
+    # /* CHANGED: same names as the charge machine's requests */
+    def apply(self, charge_req, discharge_req, now_ms):
         """Drive CHARGE and ~DISCHARGE as wanted, waiting out the dead time between them."""
         dead_time_ms = self.constants.CHG_DISCHARGE_DEADTIME_MS
-        if want_discharge:
-            want_charge = False
+        if discharge_req:
+            charge_req = False
         # The dead-time clocks are read at the moment each pin is written, not taken from now_ms (the start of the
         # loop pass): a pin can change later in the pass, after a millisecond tick, and the dead time must be
         # measured from the real edge (found by the simulator's soak test: 49.99 ms instead of 50).
-        if not want_charge and self.charge_on:
+        if not charge_req and self.charge_on:
             self._charge_pin.value(0)
             self.charge_on = False
             self._charge_low_time = utime.ticks_ms()
-        if want_discharge:
+        if discharge_req:
             if not self.discharging and not self.charge_on and \
                     utime.ticks_diff(now_ms, self._charge_low_time) > dead_time_ms:
                 self._not_discharge_pin.value(0)
@@ -57,10 +58,11 @@ class PowerStage:
             self._not_discharge_pin.value(1)
             self.discharging = False
             self._dump_off_time = utime.ticks_ms()
-        if want_charge and not self.charge_on and self.charge_permitted(now_ms):
+        if charge_req and not self.charge_on and self.charge_permitted(now_ms):
             self._charge_pin.value(1)
             self.charge_on = True
         self._verify()
+    # /* END ========================== */
 
     def _verify(self):
         """Read both pins back, a mismatch means broken hardware."""

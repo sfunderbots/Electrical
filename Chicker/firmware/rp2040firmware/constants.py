@@ -48,8 +48,10 @@ BATT_GAIN_TRIM = 1.0                     # [BENCH]
 # Battery (4S pack)
 # ---------------------------------------------------------------------------
 BATT_SAMPLE_MS = 500          # [Henry] chg_ok: battery read every 500 ms (charge element 1)
-BATT_ON_MIN_V = 14.7          # [RC26] charging allowed above this...
-BATT_OFF_MIN_V = 14.3         # [NEW] ...and keeps being allowed down to this (hysteresis)
+# /* CHANGED: were 14.7 / 14.3 V, lowered 2026-12-13 */
+BATT_ON_MIN_V = 14.4          # [Henry] charging allowed above this (3.6 V/cell)...
+BATT_OFF_MIN_V = 14.0         # [Henry] ...and down to this (3.5 V/cell, hysteresis)
+# /* END ========================== */
 BATT_MAX_V = 17.0             # [RC26]
 BATT_DEBOUNCE_SAMPLES = 3     # [NEW] consecutive samples before the state flips
 
