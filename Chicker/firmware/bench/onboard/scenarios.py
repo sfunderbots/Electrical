@@ -320,6 +320,12 @@ class Bench:
         print("  loop: slowest pass %d us, slowest cycle with the plant %d ms" % (
             self.slowest_loop_us, self.slowest_cycle_ms))
 
+        # /* NEW: shows how close to full the heap is */
+        # collect first, so only live objects count
+        gc.collect()
+        print("  ram: %d bytes free, %d used" % (gc.mem_free(), gc.mem_alloc()))
+        # /* END ========================== */
+
 
 # ---------------------------------------------------------------------------------------- scenarios
 def scenario_no_battery(bench):
@@ -731,6 +737,50 @@ def scenario_damp_low_hv(bench):
     bench.check_event("EV_DAMP_DONE", P.EV_DAMP_DONE, "a", None, events_before)
 
 
+# /* NEW: the two damp states no scenario reached */
+def scenario_idle_aborts_damp(bench):
+    """Idle during the hold: Abort Damp, the PWM stops at once, LED low."""
+    kicker = bench.board.kicker
+    start_damp(bench)
+
+    # Idle mid-damp must cut the PWM, not wait for the timeout
+    aborts_before = kicker.aborts
+    bench.send_mode(P.MODE_IDLE)
+
+    # Abort Damp lasts one pass, so wait for it straight away
+    bench.wait_for_state("damp", "AbortDamp", SHORT_WAIT_MS)
+    bench.wait_for_state("damp", "DeArmDamp", SHORT_WAIT_MS)
+    bench.check("kicker aborted", kicker.aborts > aborts_before, "%d" % (kicker.aborts - aborts_before))
+    bench.check("PWM stopped", not kicker.pwm_running, "")
+    bench.check_pin("kick LED", 0)
+
+    # Idle dumps the bank, same as during a kick
+    bench.check_state("charge", "Inhibited")
+
+
+def scenario_damp_arm_timeout(bench):
+    """AUTOKICK during the hold, no ball: the damp times out, Arm Expired, EV_ARM_EXPIRED b = 1."""
+    constants = bench.constants
+    events_before = len(bench.events)
+    start_damp(bench)
+    bench.send_kick()
+
+    # armed once the beam blank has passed
+    bench.wait_for_state("damp", "ArmKick", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
+
+    # no ball: the damp runs out while the kick is still armed
+    bench.wait_for_state("damp", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
+
+    # Arm Expired lasts one pass, so wait for it straight away
+    bench.wait_for_state("damp", "ArmExpired", SHORT_WAIT_MS)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "b", 1, events_before)
+    bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
+    bench.check_state("damp", "Ready")
+    bench.check_pin("kick LED", 0)
+# /* END ========================== */
+
+
 def scenario_bad_frames(bench):
     """A short frame is rejected, another board's frame ignored, a burst of commands capped at 8."""
     constants = bench.constants
@@ -759,11 +809,14 @@ def scenario_bad_frames(bench):
     bench.check_state("mode", "ChargeMode")
 
 
+# /* CHANGED: the two new damp scenarios added */
 SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing, scenario_uvlo_fault,
              scenario_too_slow, scenario_overvoltage, scenario_battery_loss, scenario_heartbeat_loss,
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_aborts_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
-             scenario_recharge_for_kick, scenario_damp_low_hv, scenario_bad_frames)
+             scenario_recharge_for_kick, scenario_damp_low_hv, scenario_idle_aborts_damp,
+             scenario_damp_arm_timeout, scenario_bad_frames)
+# /* END ========================== */
 
 
 def run_all(slow_motion):

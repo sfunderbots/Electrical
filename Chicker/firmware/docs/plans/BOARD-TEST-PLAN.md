@@ -93,7 +93,7 @@ nothing is stored on the board.
 |---|---|
 | `fake_board.py` | The real `Board` (chip, PIO, CAN, CHARGE and ~DISCHARGE pins) with fake HV, battery, 5 V, shell, DONE and break-beam. Makes the test's copy of the constants: kicker on the CAN LED, watchdog off, console off, optional slow motion. |
 | `fake_plant.py` | The bank and the LT3750, answering the real pins: CHARGE edge → DONE high and charging, DONE low at the target, dump decay, kick and hold drain. Faults: no DONE edge, DONE stuck high, target above 225 V. Also a demo: the whole firmware with typed commands, a ball arrives by itself once a kick is armed. |
-| `scenarios.py` | 19 scenarios, each on a fresh board: every state of all four machines, every fault, the events to the Pi, and the time of every timed arrow (never early, late by at most two loop passes). |
+| `scenarios.py` | 21 scenarios, each on a fresh board: every state of all four machines (except the two safe_chg states), every fault, the events to the Pi, and the time of every timed arrow (never early, late by at most two loop passes). |
 
 **Wait for Bat bypass (question 5):** settled by the stand-in board. The fake battery only exists in the test, so
 it can't be left on in a robot. Options (a) to (c) above are no longer needed.
@@ -122,7 +122,7 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
 Run from `Chicker/firmware`. Leave the `__pycache__` folders off the board (desktop Python's, of no use there).
 
 **Checked on the PC before the board:** the three files ran on desktop Python with stand-ins for the RP2040 modules
-(not the simulator): 65 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
+(not the simulator): 77 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
 PIO, CAN and timing are what the board run adds.
 <!-- END -->
 
