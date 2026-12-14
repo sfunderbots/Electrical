@@ -53,8 +53,8 @@ python -m sim.run_tests             # everything
 
 ```
 pip install pyserial
-python -m bench.bring_up --sim                      # rehearse first
-python -m bench.bring_up --port COM5 --max-voltage 60
+python -m bench.bring_up --sim                      # rehearse first (simulator out of date)
+python -m bench.bring_up --port COM5                # stages 1-3; charging stages wait for the ceiling decision
 ```
 
 Close Thonny first (it holds the serial port). See the docstring in `bench/bring_up.py` for the stages.

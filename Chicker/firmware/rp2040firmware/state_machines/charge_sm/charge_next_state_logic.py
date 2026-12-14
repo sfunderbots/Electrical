@@ -24,6 +24,7 @@ class ChargeNextStateLogic:
         next_state = self._next_state_from_any_state(inputs)
         if next_state is None:
             next_state = self._next_state_from_current_state(now_ms, inputs)
+
         return next_state
 
     # ==================================================================== next state: ANY STATE boxes

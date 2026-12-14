@@ -37,6 +37,7 @@ class Supervisor:
 
         # ---- outputs to the mode machine
         self.ready = 0
+
         # commands waiting for the mode machine, oldest first, one handed over per loop pass
         self.commands = []
 
@@ -50,6 +51,7 @@ class Supervisor:
 
         # ---- heartbeat timer (page 6): None until the first recognised frame
         self.heartbeat_time = None
+
         # code-only diagnostics, printed in the USB telemetry
         self.frames_recognised = 0
         self._prev_heartbeat_seq = None
@@ -62,6 +64,7 @@ class Supervisor:
 
         # ---- CAN Send
         self._events = []
+
         # STATUS byte 3: the latest fault from any source, until reboot
         self.latest_fault = P.F_NONE
         self._prev_time_status = now_ms
@@ -90,6 +93,7 @@ class Supervisor:
         else:
             for command in commands:
                 frame_recognised = True
+
                 # switch (frame kind): one branch per kind, the else reports a missing one
                 if command.kind == P.CMD_SHELL_MONITOR:
                     # checked before ready, so the Pi can clear a shell fault
@@ -102,6 +106,7 @@ class Supervisor:
                             self.hb_repeats += 1
                         elif seq_step > 1:
                             self.hb_gaps += seq_step - 1
+
                     self._prev_heartbeat_seq = command.seq
                 elif command.kind in P.COMMAND_KINDS:
                     if not self.ready:
@@ -129,11 +134,14 @@ class Supervisor:
         """Tell the Pi a frame was not acted on. The same reject within 1 s sends nothing."""
         time_since_reject = utime.ticks_diff(now_ms, self._prev_reject_time)
         same_reject = self._prev_reject == (can_id, reject_reason)
+
         # Same reject < 1 s ago?
         sent_recently = same_reject and time_since_reject < self.constants.REJECT_EVENT_GAP_MS
+
         # CAN_SEND_REJECT_EVENTS: code-only switch, team still deciding on reject events
         if self.constants.CAN_SEND_REJECT_EVENTS and not sent_recently:
             self.queue_event(P.EV_CMD_REJECTED, can_id, reject_reason, command_kind)
+
             # Remember the CAN id, reason and time
             self._prev_reject = (can_id, reject_reason)
             self._prev_reject_time = now_ms
@@ -144,6 +152,7 @@ class Supervisor:
             reject_reason = P.REJ_FAULTED
         else:
             reject_reason = P.REJ_NOT_READY
+
         return reject_reason
 
     # ==================================================================== CAN Send
@@ -152,6 +161,7 @@ class Supervisor:
         if event_code == P.EV_FAULT:
             # so a dropped EV_FAULT can't hide the fault
             self.latest_fault = value_a
+
         self._events.append((event_code, value_a, value_b, value_c))
 
     def status_flags(self, charging, discharging, HV_voltage, armed, ball_in_beam):
@@ -160,44 +170,58 @@ class Supervisor:
         flags = 0
         if self.heartbeat_ok:
             flags |= P.FL_HEARTBEAT_OK
+
         if self.shell_fault:
             flags |= P.FL_SHELL_FAULT
+
         if charging:
             flags |= P.FL_CHARGING
+
         if discharging:
             flags |= P.FL_DISCHARGING
+
         if HV_voltage >= constants.KICK_MIN_HV:
             flags |= P.FL_HV_ABOVE_KICK_MIN
+
         if HV_voltage >= constants.DAMP_MIN_HV:
             flags |= P.FL_HV_ABOVE_DAMP_MIN
+
         if armed:
             flags |= P.FL_ARMED
+
         if ball_in_beam:
             flags |= P.FL_BALL_IN_BEAM
+
         return flags
 
     def can_send(self, now_ms, mode_state, flags, HV_voltage):
         """CAN Send: every queued event, then STATUS if it is due."""
         constants = self.constants
+
         # Event waiting? Send each one, oldest first
         for event_code, value_a, value_b, value_c in self._events:
             event_frame = P.encode_event(event_code, value_a, value_b, value_c)
             self._can.send(constants.CAN_ID_EVENT, event_frame)
             console.write("E code=%d a=%d b=%d c=%d t=%d" % (event_code, value_a, value_b, value_c, now_ms))
+
         del self._events[:]
 
         time_since_status = utime.ticks_diff(now_ms, self._prev_time_status)
+
         # 50 ms since last STATUS? The regular snapshot
         status_period_passed = time_since_status >= constants.STATUS_PERIOD_MS
+
         # Byte 0, 1 or 3 changed? HV is left out, it changes every reading
         current_status = (mode_state, flags, self.latest_fault)
         status_changed = current_status != self._prev_status
+
         # 5 ms since last STATUS? Caps a flickering beam at 200 a second
         min_gap_passed = time_since_status >= constants.STATUS_MIN_GAP_MS
         if status_period_passed or (status_changed and min_gap_passed):
             # Pack the 4 STATUS bytes, then send them
             status_frame = P.encode_status(mode_state, flags, HV_voltage, self.latest_fault)
             self._can.send(constants.CAN_ID_STATUS, status_frame)
+
             # Remember the time and bytes 0, 1, 3, for the change check
             self._prev_time_status = now_ms
             self._prev_status = current_status

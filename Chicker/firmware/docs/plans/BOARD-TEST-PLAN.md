@@ -83,6 +83,49 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
 * Which supplies run from USB: Henry says everything can be tested, so the CAN chip and gate drivers are taken to be
   powered with USB alone. Confirm when connected (the CAN loopback result will show it).
 
+<!-- NEW 2026-12-14 -->
+### How Session 1 runs (decided 2026-12-14)
+
+Steps 7a and 7b are built as three files in `bench/onboard/`. Nothing in `rp2040firmware/` changes for them, and
+nothing is stored on the board.
+
+| File | What it does |
+|---|---|
+| `fake_board.py` | The real `Board` (chip, PIO, CAN, CHARGE and ~DISCHARGE pins) with fake HV, battery, 5 V, shell, DONE and break-beam. Makes the test's copy of the constants: kicker on the CAN LED, watchdog off, console off, optional slow motion. |
+| `fake_plant.py` | The bank and the LT3750, answering the real pins: CHARGE edge → DONE high and charging, DONE low at the target, dump decay, kick and hold drain. Faults: no DONE edge, DONE stuck high, target above 225 V. Also a demo: the whole firmware with typed commands, a ball arrives by itself once a kick is armed. |
+| `scenarios.py` | 19 scenarios, each on a fresh board: every state of all four machines, every fault, the events to the Pi, and the time of every timed arrow (never early, late by at most two loop passes). |
+
+**Wait for Bat bypass (question 5):** settled by the stand-in board. The fake battery only exists in the test, so
+it can't be left on in a robot. Options (a) to (c) above are no longer needed.
+
+**The steps, safest first.** Each one only starts once the one before passes.
+
+1. **On the PC:** `mpy-cross` compiles every firmware file for the RP2040 (done 2026-12-14: 38 files, no errors).
+2. **Board on USB, battery unplugged, bank at 0 V on the meter.** Back up the board first, and keep the MicroPython
+   `.uf2` for the board and `flash_nuke.uf2` at hand: BOOTSEL and a reflash always recover it.
+3. **Watch it in slow motion.** The kicker timings are stretched (60 ms kicks, 2 Hz damp PWM, 1 s coil off wait and
+   beam blank) so the CAN LED shows every pulse and hold. Only allowed with the kicker on the LED: `FakeBoard` refuses
+   to start otherwise.
+   `mpremote mount . exec "import sys; sys.path.insert(0, '/remote/bench/onboard'); import scenarios; scenarios.run_all(True)"`
+4. **Scenarios at the real timings,** PASS / FAIL with every gap measured:
+   `mpremote mount . run bench/onboard/scenarios.py`
+5. **Demo:** `mpremote mount . run bench/onboard/fake_plant.py`, then type `charge`, `kick 500`, `damp 30000 12`, `idle`.
+   Check first that typed commands still reach the console while `mpremote mount` is running (mount uses the same USB
+   line). If they don't, run the demo from Thonny with the files copied into a test folder, and delete it after.
+6. **Real KICK pin:** a few `dry kick 500` pulses only, with a scope or logic analyzer on the pin. The PIO makes the
+   µs widths on its own, so only the scope shows them: the 500 µs kick, the 800 µs Initial Kick, and the damp PWM
+   period and duty at 30 kHz. Also on the analyzer: CHARGE, ~DISCHARGE and DONE, to see the 50 ms dead time on the
+   real pins.
+7. **Loop time:** copy the firmware to the board (README Deploy) and repeat step 4. The mounted run reads its files
+   over USB at import, so the loop time is only final from flash.
+
+Run from `Chicker/firmware`. Leave the `__pycache__` folders off the board (desktop Python's, of no use there).
+
+**Checked on the PC before the board:** the three files ran on desktop Python with stand-ins for the RP2040 modules
+(not the simulator): 65 checks, 0 failed, at both speeds. That proves the scenarios' own logic. The real chip,
+PIO, CAN and timing are what the board run adds.
+<!-- END -->
+
 ## Session 2: Suite 2, real hardware with the battery (Henry runs it)
 
 Henry has one board, so every step that adds energy is run by Henry, one stage at a time, with a confirmation prompt

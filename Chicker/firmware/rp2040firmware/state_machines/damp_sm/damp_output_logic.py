@@ -35,6 +35,7 @@ class DampOutputLogic:
             self.damp_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
             self.event = None
+
             # every damp starts from here
             self.kick_assigned = 0
             self.new_kick_request = 0
@@ -44,6 +45,7 @@ class DampOutputLogic:
         elif self.state == ABORT_DAMP:
             self.armed = 0
             self.damp_wants_chg_hold = 0
+
             # pin low now, cuts a pulse in flight and stops the PWM
             self.kicker_action = (ACT_ABORT,)
             self.event = None
@@ -60,11 +62,13 @@ class DampOutputLogic:
             self.damp_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
             self.event = None
+
             # the damp is starting, so this DAMP isn't taken again as a renew
             self.new_damp_request = 0
 
         elif self.state == CHARGE_HOLD:
             self.armed = 0
+
             # CHARGE must be low before a pulse
             self.damp_wants_chg_hold = 1
             self.kicker_action = NO_KICKER_ACTION
@@ -73,6 +77,7 @@ class DampOutputLogic:
         elif self.state == INITIAL_KICK:
             self.armed = 0
             self.damp_wants_chg_hold = 1
+
             # throws the plunger out to meet the ball
             self.kicker_action = (ACT_FIRE_PW, self.damp_initial_kick_PW)
             self.event = None
@@ -88,6 +93,7 @@ class DampOutputLogic:
             self._pwm_start_HV_voltage = inputs.HV_voltage
             self._pwm_start_time_ms = now_ms
             held_time_ms = 0
+
             # duty from the command, corrected for the bank voltage
             self.adjusted_duty, _ = damp_duty(constants, self.damp_duty_percent, self._pwm_start_HV_voltage,
                                               inputs.HV_voltage, held_time_ms)
@@ -96,6 +102,7 @@ class DampOutputLogic:
             self.damp_wants_chg_hold = 1
             self.kicker_action = (ACT_START_PWM, self.damp_freq, self.adjusted_duty, damp_duration_us)
             self.event = None
+
             # /* NEW ========================== */
             # the wait before the PWM must not use up the timeout
             self._damp_timer_start_ms = now_ms
@@ -106,6 +113,7 @@ class DampOutputLogic:
             # a kick asked for stays armed through the loop
             self.armed = self.kick_armed
             self.damp_wants_chg_hold = 1
+
             # the PWM keeps running
             self.kicker_action = NO_KICKER_ACTION
             self.event = None
@@ -114,6 +122,7 @@ class DampOutputLogic:
             damp_duration_us = self._damp_duration_us()
             self.armed = self.kick_armed
             self.damp_wants_chg_hold = 1
+
             # no new Initial Kick, Renew Command already took the settings and restarted damp_timer
             self.kicker_action = (ACT_RENEW_PWM, damp_duration_us)
             self.event = None
@@ -125,17 +134,20 @@ class DampOutputLogic:
             self.damp_wants_chg_hold = 1
             self.kicker_action = NO_KICKER_ACTION
             self.event = None
+
             # latched until De-arm Damp, so it survives the duty updates and renews
             self.kick_armed = 1
             self.new_kick_request = 0
 
         elif self.state == HV_DUTY_ADJUSTMENT:
             held_time_ms = utime.ticks_diff(now_ms, self._pwm_start_time_ms)
+
             # the caps drain while damping, so the duty must rise
             self.adjusted_duty, _ = damp_duty(constants, self.damp_duty_percent, self._pwm_start_HV_voltage,
                                               inputs.HV_voltage, held_time_ms)
             self.armed = self.kick_armed
             self.damp_wants_chg_hold = 1
+
             # the driver uses it from the next 25 ms segment
             self.kicker_action = (ACT_SET_DUTY, self.adjusted_duty)
             self.event = None
@@ -145,6 +157,7 @@ class DampOutputLogic:
         elif self.state == STOP_PWM:
             self.armed = 1
             self.damp_wants_chg_hold = 1
+
             # the kick stays assigned
             self.kicker_action = (ACT_STOP_PWM,)
             self.event = self._damp_done_event(now_ms, inputs)
@@ -157,6 +170,7 @@ class DampOutputLogic:
 
         elif self.state == RECHARGE_FOR_KICK:
             self.armed = 1
+
             # releases the hold, so the charger tops the bank up to 100 V
             self.damp_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
@@ -164,6 +178,7 @@ class DampOutputLogic:
 
         elif self.state == KICK_CHARGE_HOLD:
             self.armed = 1
+
             # CHARGE must be low before a pulse
             self.damp_wants_chg_hold = 1
             self.kicker_action = NO_KICKER_ACTION
@@ -174,6 +189,7 @@ class DampOutputLogic:
             self.armed = 1
             self.damp_wants_chg_hold = 1
             self.kicker_action = (ACT_FIRE_PW, self.kick_PW)
+
             # voltages are sent in tenths of a volt
             HV_tenths = int(inputs.HV_voltage * 10)
             self.event = (P.EV_KICK_FIRED, self.kick_PW, HV_tenths, 0)
@@ -189,6 +205,7 @@ class DampOutputLogic:
             self.armed = 0
             self.damp_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
+
             # b = kick_armed: 1 = armed, no ball; 0 = asked, the damp ended inside the 100 ms
             self.event = (P.EV_ARM_EXPIRED, self.kick_PW, self.kick_armed, 0)
 
@@ -202,6 +219,7 @@ class DampOutputLogic:
     def _damp_done_event(self, now_ms, inputs):
         """EV_DAMP_DONE: how long the PWM held, HV at its start and now. Stop PWM and Damp Done."""
         held_time_ms = utime.ticks_diff(now_ms, self._pwm_start_time_ms)
+
         # voltages are sent in tenths of a volt
         HV_start_tenths = int(self._pwm_start_HV_voltage * 10)
         HV_end_tenths = int(inputs.HV_voltage * 10)

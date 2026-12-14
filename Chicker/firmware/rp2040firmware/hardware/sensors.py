@@ -52,8 +52,12 @@ class BatteryMonitor:
         """One battery reading. Returns True while charging is allowed."""
         constants = self.constants
         self.voltage = battery_voltage
+
+        # hysteresis: a lower limit once on, so the charging sag can't flip it
         min_voltage = constants.BATT_OFF_MIN_V if self.ok else constants.BATT_ON_MIN_V
         battery_ok = min_voltage < battery_voltage <= constants.BATT_MAX_V
+
+        # changes only after enough samples in a row disagree
         if battery_ok != self.ok:
             self._samples_disagreeing += 1
             if self._samples_disagreeing >= constants.BATT_DEBOUNCE_SAMPLES:
@@ -61,6 +65,7 @@ class BatteryMonitor:
                 self._samples_disagreeing = 0
         else:
             self._samples_disagreeing = 0
+
         return self.ok
 
 
@@ -68,11 +73,16 @@ class ShellMonitor:
     """Is the shell on, off, or the reed disconnected? Averaged, because a kick shakes the reed."""
     def __init__(self, constants, now_ms):
         self.constants = constants
+
         # not on until proven on, so the board starts safe
         self.reading = SHELL_NOT_READ_YET
         self.average_voltage = 0.0
         self._first_sample = True
+
+        # the 3 s at zero count from here
         self._last_not_zero_time = now_ms
+
+        # bounce count, telemetry only
         self.flips = 0
         self._prev_shell_voltage = 0.0
 
@@ -90,6 +100,7 @@ class ShellMonitor:
         is_on = shell_voltage < self.constants.SHELL_ON_MAX_V
         if was_on != is_on and not self._first_sample:
             self.flips += 1
+
         self._prev_shell_voltage = shell_voltage
 
     def _filter_voltage(self, shell_voltage, now_ms):

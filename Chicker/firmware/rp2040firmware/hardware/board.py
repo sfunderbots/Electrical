@@ -21,25 +21,38 @@ class CanPort:
 
     def __init__(self, constants):
         self.constants = constants
+
+        # stays False until the self-test passes
         self.ok = False
         self.selftest_msg = "not run"
         self.tx_errors = 0
+
+        # None = CAN off, recv and send then do nothing
         self._can = None
         try:
+            # imported here, so a missing driver only turns CAN off
             from comms.canbus import Can, CanError, CanMsg
             self._CanMsg = CanMsg
             can = Can()
             if can.begin() != CanError.ERROR_OK:
                 self.selftest_msg = "MCP2515 begin() failed"
             else:
+                # mask 0 lets every ID through
                 mask = constants.CAN_FILTER_MASK if constants.CAN_HW_FILTER else 0
                 can.init_mask(0, 0, mask)
                 can.init_mask(1, 0, mask)
+
+                # every filter on our own block, 0x2A0-0x2AF
                 for filter_number in range(CAN_FILTER_COUNT):
                     can.init_filter(filter_number, 0, constants.CAN_FILTER_ID)
+
                 self._can = can
+
+                # proves the chip and its SPI work before the bus is used
                 if constants.CAN_LOOPBACK_SELFTEST:
                     self.ok, self.selftest_msg = self._loopback_test(can)
+
+                    # back on the bus after the test
                     can.can.setNormalMode()
                 else:
                     self.ok, self.selftest_msg = True, "skipped"
@@ -55,14 +68,18 @@ class CanPort:
         if mcp2515.setLoopbackMode() != 0:
             test_message = "loopback mode refused"
         else:
+            # empty anything left over, so only the test frame comes back
             while can.checkReceive():
                 can.recv()
+
             test_data = b"CHKR"
             can.send(self._CanMsg(self.constants.CAN_ID_SELFTEST, test_data))
             received_frame = self._wait_frame(can, SELFTEST_REPLY_MS)
             frame_came_back = (received_frame is not None
                                and received_frame.can_id == self.constants.CAN_ID_SELFTEST
                                and bytes(received_frame.data) == test_data)
+
+            # only tried once the first frame came back
             unwanted_frame = None
             if frame_came_back and self.constants.CAN_HW_FILTER:
                 can.send(self._CanMsg(SELFTEST_BLOCKED_ID, b"X"))
@@ -75,6 +92,7 @@ class CanPort:
             else:
                 test_ok = True
                 test_message = "ok"
+
         return test_ok, test_message
 
     @staticmethod
@@ -85,6 +103,7 @@ class CanPort:
         while frame is None and utime.ticks_diff(utime.ticks_ms(), wait_start_time) < timeout_ms:
             if can.checkReceive():
                 frame = can.recv()[1]
+
         return frame
 
     def recv(self):
@@ -92,8 +111,11 @@ class CanPort:
         frame = None
         if self._can is not None and self._can.checkReceive():
             can_error, can_message = self._can.recv()
+
+            # a driver error gives no message
             if can_message is not None and can_message.data is not None:
                 frame = (can_message.can_id, can_message.data)
+
         return frame
 
     def send(self, can_id, data):
@@ -104,8 +126,11 @@ class CanPort:
                 sent = self._can.send(self._CanMsg(can_id, data)) == 0
             except Exception:  # noqa - a TX error must never stop the loop
                 sent = False
+
+            # counted for the telemetry (txe)
             if not sent:
                 self.tx_errors += 1
+
         return sent
 
 
@@ -115,22 +140,36 @@ class Board:
         # Power-stage pins first, in the same state as the reset pull-downs (main.py did this too).
         self.charge = Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
         self.not_discharge = Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
+
+        # the chip is never fired, held low
         self.chip = Pin(constants.PIN_CHIP, Pin.OUT, value=0)
+
         # the real KICK pin is held low as a GPIO until the PIO takes it
         self.kick_gpio = Pin(constants.PIN_KICK, Pin.OUT, value=0)
+
+        # the LED shows the beam, unless the kicker drives it
         self.led = None
         if constants.KICK_OUTPUT_PIN != constants.PIN_CAN_LED:
             self.led = Pin(constants.PIN_CAN_LED, Pin.OUT, value=0)
+
+        # app.py adds the DONE and beam interrupts
         self.done = Pin(constants.PIN_DONE, Pin.IN)
         self.beam = Pin(constants.PIN_BREAKBEAM, Pin.IN)
+
         # no pull, it would shift the reed voltage on the same net
         self.shell = Pin(constants.PIN_SHELL_OFF, Pin.IN, None)
+
+        # bank, battery, 5 V rail and shell reed
         self.adc_hv = ADC(Pin(constants.PIN_ADC_HV))
         self.adc_batt = ADC(Pin(constants.PIN_ADC_BATT))
         self.adc_5v = ADC(Pin(constants.PIN_ADC_5V))
         self.adc_shell = ADC(Pin(constants.PIN_ADC_SHELL))
+
+        # the PIO owns the kick pin from here on
         self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)
         self.can = CanPort(constants)
+
+        # sent in EV_BOOT, shows a watchdog reset
         self.reset_cause = machine.reset_cause()
         self._hv_n = constants.HV_OVERSAMPLE
 
@@ -139,6 +178,7 @@ class Board:
         reading_sum = 0
         for _ in range(self._hv_n):
             reading_sum += self.adc_hv.read_u16()
+
         return reading_sum // self._hv_n
 
     def watchdog(self, timeout_ms):
@@ -148,10 +188,13 @@ class Board:
     def safe_shutdown(self, deadtime_ms=50):
         """Emergency path: CHARGE low and kick pin low now, dump the bank after the dead time."""
         try:
+            # CHARGE first, so the dump never fights the charger
             self.charge.value(0)
             self.chip.value(0)
             self.kicker.shutdown()
         finally:
             self.charge.value(0)
+
+            # the dead time before the dump, as the power stage keeps
             utime.sleep_ms(deadtime_ms + 10)
             self.not_discharge.value(0)

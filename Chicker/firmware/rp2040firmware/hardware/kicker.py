@@ -57,6 +57,7 @@ def cycles_per_us(sys_hz):
     """PIO cycles in one microsecond."""
     if sys_hz % HZ_PER_MHZ:
         raise ValueError("sys clock must be a whole number of MHz")
+
     return sys_hz // HZ_PER_MHZ
 
 
@@ -64,6 +65,7 @@ def pulse_words(constants, cyc_per_us, width_us):
     """Single kick pulse of exactly width_us. Raises ValueError outside the hard limits."""
     if not (constants.KICK_MIN_US <= width_us <= constants.KICK_MAX_US):
         raise ValueError("kick width out of range")
+
     high = int(width_us) * cyc_per_us
     low = max(constants.KICK_TAIL_LOW_US * cyc_per_us, LOW_OVERHEAD)
     return (0, high - HIGH_OVERHEAD, low - LOW_OVERHEAD)
@@ -73,7 +75,9 @@ def pwm_cycles(constants, cyc_per_us, freq_hz, duty_pct):
     """(high, low) cycles for one PWM period. Duty and on-time are clamped to the hard limits."""
     if not (constants.DAMP_FREQ_MIN <= freq_hz <= constants.DAMP_FREQ_MAX):
         raise ValueError("damp frequency out of range")
+
     period = (cyc_per_us * HZ_PER_MHZ + freq_hz // 2) // freq_hz
+
     # only ever clamps down, the power cap may go below DAMP_DUTY_MIN
     duty = min(max(duty_pct, 0.0), constants.DAMP_DUTY_MAX)
     high = int(period * duty / 100.0 + 0.5)
@@ -106,6 +110,7 @@ def max_duty_for_power(constants, HV_voltage):
         max_duty = constants.DAMP_DUTY_MAX
     else:
         max_duty = 100.0 * (constants.DAMP_MAX_HOLD_POWER_W * constants.DAMP_R_EFF_OHM) ** 0.5 / HV_voltage
+
     return max_duty
 
 
@@ -124,6 +129,7 @@ def damp_duty(constants, damp_duty_percent, start_HV_voltage, HV_voltage, held_t
         if gain > constants.DAMP_COMP_MAX_GAIN:
             gain = constants.DAMP_COMP_MAX_GAIN
             limited = True
+
         adjusted_duty = damp_duty_percent * gain
     elif comp_mode == COMP_ROBOCUP:
         HV_ratio = constants.DAMP_LEGACY_NOMINAL_V / max(HV_voltage, constants.DAMP_MIN_V)
@@ -131,18 +137,23 @@ def damp_duty(constants, damp_duty_percent, start_HV_voltage, HV_voltage, held_t
         adjusted_duty = max(damp_duty_percent, adjusted_duty)
     else:
         adjusted_duty = damp_duty_percent
+
     if constants.DAMP_CATCH_MS and held_time_ms < constants.DAMP_CATCH_MS:
         adjusted_duty += constants.DAMP_CATCH_BOOST
+
     if adjusted_duty > constants.DAMP_DUTY_MAX:
         adjusted_duty = constants.DAMP_DUTY_MAX
         limited = True
+
     if adjusted_duty < constants.DAMP_DUTY_MIN:
         adjusted_duty = constants.DAMP_DUTY_MIN
+
     # applied last, the power limit always wins
     max_power_duty = max_duty_for_power(constants, HV_voltage)
     if adjusted_duty > max_power_duty:
         adjusted_duty = max_power_duty
         limited = True
+
     return adjusted_duty, limited
 
 
@@ -192,6 +203,7 @@ class Kicker:
         self.constants = constants
         self._pin_no = pin_no
         self._sm_id = sm_id
+
         # driven LOW as a GPIO before the PIO takes over
         self._pin = Pin(pin_no, Pin.OUT, value=0)
         self.sys_hz = machine.freq()
@@ -201,6 +213,7 @@ class Kicker:
         self._idle_pc = -1
         self._init_sm()
         self.ok, self.selftest_msg = self._selftest()
+
         # PWM streaming state
         self.pwm_running = False
         self._pwm_high = 0
@@ -212,6 +225,7 @@ class Kicker:
         self.underruns = 0
         self.aborts = 0
         self.pulses = 0
+
         # /* NEW ========================== */
         # "last pulse time" (pages 3, 4): any pulse, kick or damp
         # ms for the long waits; ticks_us wraps after ~9 min, so us only for the 4 ms settle
@@ -226,6 +240,7 @@ class Kicker:
         self._sm = rp2.StateMachine(self._sm_id, kick_segments, freq=self.sys_hz,
                                     sideset_base=Pin(self._pin_no))
         self._sm.active(1)
+
         # Stalls immediately on the first pull: the PC is now the program's absolute start address.
         self._idle_pc = self._pc()
 
@@ -247,6 +262,7 @@ class Kicker:
         else:
             test_ok = True
             test_message = "ok"
+
         return test_ok, test_message
 
     def _pc(self):
@@ -297,11 +313,14 @@ class Kicker:
         # /* CHANGED: no busy check, the 500 ms spacing covers it */
         can_fire = self.ok
         # /* END ========================== */
+
         if can_fire:
             self.push(self.pulse_words(width_us))
+
             # /* NEW ========================== */
             self._remember_pulse_time()
             # /* END ========================== */
+
         return can_fire
 
     # ------------------------------------------------------------------ damping PWM
@@ -318,6 +337,7 @@ class Kicker:
             self.pwm_running = True
             self._pwm_queued = False
             self.service()
+
         return can_start
         # /* END ========================== */
 
@@ -328,6 +348,7 @@ class Kicker:
         if self.pwm_running:
             self._pwm_periods_left = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
         # /* END ========================== */
+
         return self.pwm_running
 
     def set_duty(self, duty_pct):
@@ -343,10 +364,12 @@ class Kicker:
             # a running hold pulses every period, so its last pulse is now
             self._remember_pulse_time()
             # /* END ========================== */
+
             pio_sm = self._sm
             if self._pwm_queued and self._pwm_periods_left > 0 and self.idle():
                 # FIFO ran dry mid-hold: the pin was LOW for a while (safe, but a glitch)
                 self.underruns += 1
+
             # At most ONE segment waiting behind the running one: if the main loop hangs, the pin goes
             # LOW within 2 segments (50 ms) on its own.
             while self._pwm_periods_left > 0 and pio_sm.tx_fifo() < WORDS_PER_SEGMENT:
@@ -357,6 +380,7 @@ class Kicker:
                 pio_sm.put(words[2])
                 self._pwm_periods_left -= segment_periods
                 self._pwm_queued = True
+
             if self._pwm_periods_left == 0 and self.idle():
                 self.pwm_running = False
 
@@ -368,20 +392,24 @@ class Kicker:
         pin_low = True
         if self.pwm_running:
             pin_low = self.abort()
+
         return pin_low
 
     # ------------------------------------------------------------------ abort
     def abort(self):
         """Pin LOW within one PIO cycle, drop anything queued. Returns True if the pin reads LOW."""
         pio_sm = self._sm
+
         # /* NEW ========================== */
         # the PWM's last pulse is when it stopped (Coil Off Wait)
         if self.pwm_running:
             self._remember_pulse_time()
         # /* END ========================== */
+
         # 'jmp idle side 0': the encoding is the absolute address with side bit 0
         pio_sm.exec(self._idle_pc)
         pio_sm.active(0)
+
         # clears the FIFO and goes back to the start, the pin stays PIO / LOW
         self._init_sm()
         self.pwm_running = False

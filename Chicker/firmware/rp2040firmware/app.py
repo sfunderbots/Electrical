@@ -47,29 +47,38 @@ class App:
         self.power = PowerStage(constants, board.charge, board.not_discharge, now_ms)
         self.charge = ChargeSM(constants, now_ms)
         self.mode = ModeSM(constants, now_ms)
+
         # /* NEW ========================== */
         # before the beam interrupt starts, it calls their Assign Kick
         self.kick = KickSM(constants, now_ms)
         self.damp = DampSM(constants, now_ms)
         # /* END ========================== */
+
         self.battery = sensors.BatteryMonitor(constants)
         self.shell = sensors.ShellMonitor(constants, now_ms)
+
         # /* CHANGED: shell_check_enabled lived here, now supervisor.shell_monitor_on */
         # chart page 1: ready, CAN Receive, CAN Send
         self.supervisor = Supervisor(constants, board.can, now_ms)
+
         # EV_SHELL_READING when the Pi turns the monitor on or off
         self._prev_shell_monitor_on = self.supervisor.shell_monitor_on
         # /* END ========================== */
+
         self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
+
         # /* CHANGED: also for EV_HEARTBEAT_LOST, sent by the old mode machine */
         # Heartbeat (page 6): EV_SHELL_READING into Heartbeat OK, EV_HEARTBEAT_LOST into Heartbeat Lost
         self._prev_heartbeat_ok = False
         # /* END ========================== */
+
         self.mode_inputs = ModeInputs()
+
         # /* NEW ========================== */
         self.kick_inputs = KickInputs()
         self.damp_inputs = DampInputs()
         # /* END ========================== */
+
         self.charge_inputs = ChargeInputs()
 
         # ---- sensor readings
@@ -97,12 +106,14 @@ class App:
         # /* CHANGED: seq numbers, STATUS timing and frames_accepted were here */
         # CAN Send is in supervisor.py, and the seq numbers are dropped
         # /* END ========================== */
+
         self.telemetry_period_ms = constants.USB_TELEMETRY_PERIOD_MS
         self._prev_time_telemetry = now_ms
         self.slowest_loop_us = 0
         self._slowest_loop_so_far_us = 0
 
         self.wdt = None
+
         # a bench dry fire pulses the kicker in Idle on purpose until this tick
         self.dry_fire_until = None
         self.console = None
@@ -115,9 +126,11 @@ class App:
             # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
             self.supervisor.queue_event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
             self._log("kicker self-test failed: " + board.kicker.selftest_msg)
+
         if not board.can.ok:
             self.supervisor.queue_event(P.EV_FAULT, P.F_CAN_INIT, 0, 0)
         # /* END ========================== */
+
             self._log("CAN: " + board.can.selftest_msg + " (USB console still works)")
 
     # ==================================================================== pin interrupts (kept tiny)
@@ -130,6 +143,7 @@ class App:
         self.beam_on = pin.value() == self._beam_on_level
         if self.board.led is not None:
             self.board.led.value(1 if self.beam_on else 0)
+
         # /* CHANGED: was the old mode machine's update_breakbeam */
         # Assign Kick on the Kick page, then the Damp page. Each checks its own armed
         self.kick.assign_kick(self.beam_on)
@@ -157,12 +171,15 @@ class App:
         else:
             heartbeat_age_ms = utime.ticks_diff(now_ms, supervisor.heartbeat_time)
             heartbeat_ok = heartbeat_age_ms < constants.HEARTBEAT_TIMEOUT_MS
+
         shell_on = self.shell.reading == sensors.SHELL_IS_ON
         shell_fault = supervisor.shell_monitor_on and not shell_on
         battery_ok = self.battery.ok
+
         # /* CHANGED: was chg_disable_chip_level */
         charger_disabled = self.charge.charger_disabled == 1
         # /* END ========================== */
+
         supervisor.update_ready(battery_ok, heartbeat_ok, shell_fault, charger_disabled)
         # /* END ========================== */
 
@@ -179,12 +196,15 @@ class App:
         # 4. mode machine, then Kick and Damp in the same pass
         mode_inputs = self.mode_inputs
         mode_inputs.ready = supervisor.ready
+
         # one command per pass, the rest wait in the supervisor
         if supervisor.commands:
             mode_inputs.command = supervisor.commands.pop(0)
         else:
             mode_inputs.command = None
+
         mode_inputs.pwm_running = kicker.pwm_running
+
         # Kick and Damp run after the mode machine, so it sees their last pass
         mode_inputs.kick_wants_chg_hold = self.kick.kick_wants_chg_hold
         mode_inputs.damp_wants_chg_hold = self.damp.damp_wants_chg_hold
@@ -222,10 +242,13 @@ class App:
         # A new cycle starts when CHARGE goes high, so forget the old cycle's DONE while it is low
         if not self.power.charge_on:
             self._done_latched = 0
+
         charge_inputs = self.charge_inputs
+
         # /* CHANGED: was chg_ok */
         charge_inputs.battery_ok = 1 if self.battery.ok else 0
         # /* END ========================== */
+
         charge_inputs.chg_stop_mode_ctrl = self.mode.chg_stop_mode_ctrl
         charge_inputs.chg_hold_mode_ctrl = self.mode.chg_hold_mode_ctrl
         charge_inputs.done_state = board.done.value()
@@ -233,6 +256,7 @@ class App:
         charge_inputs.charge_pin = 1 if self.power.charge_on else 0
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
+
         # /* CHANGED: renamed requests */
         self.power.apply(self.charge.charge_req, self.charge.discharge_req, now_ms)
         # /* END ========================== */
@@ -258,6 +282,7 @@ class App:
             self._prev_time_shell = now_ms
             shell_raw = self.board.adc_shell.read_u16()
             self.shell.update(sensors.shell_volts(constants, shell_raw), now_ms)
+
         if utime.ticks_diff(now_ms, self._prev_time_batt) >= constants.BATT_SAMPLE_MS:
             self._prev_time_batt = now_ms
             battery_raw = self.board.adc_batt.read_u16()
@@ -283,6 +308,7 @@ class App:
     def inject_frame(self, can_id, data):
         """Every frame, from CAN or the USB console, enters here."""
         now_ms = utime.ticks_ms()
+
         # /* CHANGED: message handling was written out here, now the supervisor's CAN Receive */
         self.supervisor.receive_frame(can_id, data, now_ms)
         # /* END ========================== */
@@ -320,7 +346,9 @@ class App:
                 fault = P.F_KICKER_READBACK
             else:
                 fault = P.F_KICKER_REFUSED
+
             self._log("kicker refused action %d" % action_type)
+
             # b = which action, the supervisor keeps a in STATUS byte 3
             self.supervisor.queue_event(P.EV_FAULT, fault, action_type, 0)
     # /* END ========================== */
@@ -337,6 +365,7 @@ class App:
     def _forward_events(self):
         """Queue every machine's events for CAN Send, in page order: sensors, kick, damp, charge."""
         supervisor = self.supervisor
+
         # sensors page, Heartbeat: an event only when heartbeat_ok changes
         heartbeat_ok = supervisor.heartbeat_ok
         if heartbeat_ok and not self._prev_heartbeat_ok:
@@ -345,7 +374,9 @@ class App:
         elif self._prev_heartbeat_ok and not heartbeat_ok:
             # into Heartbeat Lost, never at boot (Waiting for Pi)
             supervisor.queue_event(P.EV_HEARTBEAT_LOST, 0, 0, 0)
+
         self._prev_heartbeat_ok = heartbeat_ok
+
         # sensors page: a new shell reading, or the Pi turned the monitor on or off
         shell_reading_changed = self.shell.reading != self._prev_shell_reading
         shell_monitor_changed = supervisor.shell_monitor_on != self._prev_shell_monitor_on
@@ -353,6 +384,7 @@ class App:
             self._prev_shell_reading = self.shell.reading
             self._prev_shell_monitor_on = supervisor.shell_monitor_on
             self._shell_event()
+
         # each event output lasts one pass (a one-pass state), so it is sent once
         self._queue_machine_event(self.kick.event)
         self._queue_machine_event(self.damp.event)
@@ -368,12 +400,14 @@ class App:
     def _report(self, now_ms):
         """CAN Send (supervisor), then telemetry to USB."""
         supervisor = self.supervisor
+
         # /* CHANGED: was the old mode machine's armed */
         # FL_ARMED: Kick or Damp has armed = 1
         armed = self.kick.armed == 1 or self.damp.armed == 1
         flags = supervisor.status_flags(self.power.charge_on, self.power.discharging, self.HV_voltage,
                                         armed, self.beam_on)
         # /* END ========================== */
+
         supervisor.can_send(now_ms, self.mode.state, flags, self.HV_voltage)
         time_since_telemetry = utime.ticks_diff(now_ms, self._prev_time_telemetry)
         if self.telemetry_period_ms and time_since_telemetry >= self.telemetry_period_ms:
@@ -387,6 +421,7 @@ class App:
         """One telemetry line on USB, bench/ parses these keys."""
         now_ms = utime.ticks_ms()
         kicker = self.board.kicker
+
         # /* CHANGED: mode=state/mode number; armed, assigned, duty and fault came from the old mode / charge */
         armed = 1 if self.kick.armed == 1 or self.damp.armed == 1 else 0
         kick_assigned = 1 if self.kick.kick_assigned == 1 or self.damp.kick_assigned == 1 else 0
@@ -440,12 +475,14 @@ class App:
         """Fire the kicker with no energy behind it: board idle, bank dumped below DRY_FIRE_MAX_V."""
         kicker = self.board.kicker
         bank_empty = self.HV_voltage <= self.constants.DRY_FIRE_MAX_V
+
         # /* CHANGED: was the old mode machine's idle_like() */
         # Kick and Damp are disabled in Not Ready and Idle Mode, so nothing else fires
         mode_state = self.mode.state
         board_idle = mode_state == NOT_READY or mode_state == IDLE_MODE
         board_safe = board_idle and self.power.discharging and bank_empty
         # /* END ========================== */
+
         if dry_fire_type == "abort":
             self._log("dry abort -> pin %d" % (0 if kicker.abort() else 1))
         elif not board_safe:

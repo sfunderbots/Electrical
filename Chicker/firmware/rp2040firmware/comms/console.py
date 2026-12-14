@@ -30,9 +30,11 @@ def read_char():
         import select
         _poll = select.poll()
         _poll.register(sys.stdin, select.POLLIN)
+
     character = None
     if _poll.poll(0):
         character = sys.stdin.read(1)
+
     return character
 
 
@@ -61,6 +63,7 @@ class Console:
                     self.handle(line)
             elif len(self._typed_characters) < self.constants.USB_LINE_MAX:
                 self._typed_characters.append(character)
+
             chars_read += 1
             if chars_read < self.constants.USB_CHARS_PER_LOOP:
                 character = read_char()

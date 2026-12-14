@@ -97,6 +97,7 @@ class ChargeOutputLogic:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
+
             # one pass, so it goes once; the supervisor keeps a in STATUS byte 3
             self.event = (P.EV_FAULT, P.F_CHG_UVLO_THERMAL, HV_tenths, 0)
 
@@ -116,6 +117,7 @@ class ChargeOutputLogic:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
+
             # the end of a bench test, not a fault
             self.event = (P.EV_SAFE_CHG_DONE, HV_tenths, 0, 0)
 

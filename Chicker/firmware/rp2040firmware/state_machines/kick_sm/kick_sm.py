@@ -28,12 +28,16 @@ class KickInputs:
     def __init__(self):
         # mode machine: 1 = run, and take an AUTOKICK
         self.kick_enable = 0
+
         # mode machine, passed through: one per pass, None otherwise
         self.command = None
+
         # cap voltage (V)
         self.HV_voltage = 0.0
+
         # LT3750 DONE pin: 0 = the charger is not running
         self.done_state = 0
+
         # kicker driver: any pulse, kick or damp
         self.time_since_last_pulse_ms = 0
 
@@ -58,20 +62,26 @@ class KickSM(StateMachine, KickNextStateLogic, KickOutputLogic):
         # Outputs, De-arm Kick's values
         # to the mode machine: 1 = please hold the charger
         self.kick_wants_chg_hold = 0
+
         # to FL_ARMED and Assign Kick: 1 = the beam may assign the kick
         self.armed = 0
+
         # to the kicker driver: none / fire PW / abort
         self.kicker_action = NO_KICKER_ACTION
+
         # EV_KICK_FIRED / EV_ARM_EXPIRED for CAN Send, None otherwise
         self.event = None
 
         # The chart's variables, each keeps its value until a state or a flowchart sets it
         # an AUTOKICK is waiting for Ready (latched, command is only there for one pass)
         self.new_request = 0
+
         # "PW" on the chart, capped to 100-5000 us when taken
         self.kick_PW = constants.KICK_MIN_US
+
         # "kick_timeout" counts from here, restarted by every AUTOKICK
         self._kick_timeout_start_ms = now_ms
+
         # the beam saw the ball while armed, latched until De-arm Kick
         self.kick_assigned = 0
 
@@ -104,6 +114,7 @@ class KickSM(StateMachine, KickNextStateLogic, KickOutputLogic):
         if inputs.kick_enable == 1 and kick_command:
             # Ready starts the kick, anywhere else this is the renew
             self.new_request = 1
+
             # the GUARD's cap: out of range still fires, at the nearest limit
             self.kick_PW = capped(command.width_us, self.constants.KICK_MIN_US, self.constants.KICK_MAX_US)
             self._kick_timeout_start_ms = now_ms

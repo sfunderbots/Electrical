@@ -42,6 +42,7 @@ class PowerStage:
         dead_time_ms = self.constants.CHG_DISCHARGE_DEADTIME_MS
         if discharge_req:
             charge_req = False
+
         # The dead-time clocks are read at the moment each pin is written, not taken from now_ms (the start of the
         # loop pass): a pin can change later in the pass, after a millisecond tick, and the dead time must be
         # measured from the real edge (found by the simulator's soak test: 49.99 ms instead of 50).
@@ -49,6 +50,7 @@ class PowerStage:
             self._charge_pin.value(0)
             self.charge_on = False
             self._charge_low_time = utime.ticks_ms()
+
         if discharge_req:
             if not self.discharging and not self.charge_on and \
                     utime.ticks_diff(now_ms, self._charge_low_time) > dead_time_ms:
@@ -58,9 +60,11 @@ class PowerStage:
             self._not_discharge_pin.value(1)
             self.discharging = False
             self._dump_off_time = utime.ticks_ms()
+
         if charge_req and not self.charge_on and self.charge_permitted(now_ms):
             self._charge_pin.value(1)
             self.charge_on = True
+
         self._verify()
     # /* END ========================== */
 

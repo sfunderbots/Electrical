@@ -153,6 +153,7 @@ class Command:
         self.hold_ms = 0
         self.init_kick_us = 0
         self.seq = 0
+
         # /* CHANGED: was shell_check_enabled */
         self.shell_monitor_on = True
         # /* END ========================== */
@@ -174,6 +175,7 @@ def decode(can_id, data, constants):
     """Return (commands, reject_reason). commands is a list (empty on reject)."""
     data_length = len(data)
     commands = []
+
     # stays this if no ID below matches
     reject_reason = REJ_UNKNOWN_ID
 
@@ -196,10 +198,12 @@ def decode(can_id, data, constants):
             # /* CHANGED: was CMD_KICK */
             command = Command(CMD_AUTOKICK, can_id)
             # /* END ========================== */
+
             command.mode = MODE_AUTOKICK
             command.trigger = data[0]
             command.width_us = _u16(data, 1)
             command.arm_ms = _u16(data, 3)
+
             # /* CHANGED: no PW reject, Kick caps it so it still fires */
             commands = [command]
             reject_reason = 0
@@ -215,6 +219,7 @@ def decode(can_id, data, constants):
             command.duty = _u16(data, 2) / DUTY_STEPS_PER_PERCENT
             command.hold_ms = _u16(data, 4) or constants.DAMP_HOLD_MS_DEFAULT
             command.init_kick_us = _u16(data, 6) or constants.DAMP_INITIAL_KICK_US
+
             # /* CHANGED: no settings reject, Damp caps them so it still runs */
             commands = [command]
             reject_reason = 0
@@ -264,6 +269,7 @@ def _decode_legacy(can_id, data, constants):
             # /* CHANGED: was CMD_KICK */
             command = Command(CMD_AUTOKICK, can_id)
             # /* END ========================== */
+
             command.mode = MODE_AUTOKICK
             command.trigger = TRIGGER_BEAM
             command.width_us = min(max(value, constants.KICK_MIN_US), constants.KICK_MAX_US)
@@ -278,6 +284,7 @@ def _decode_legacy(can_id, data, constants):
             commands = [command]
         else:
             reject_reason = REJ_BAD_VALUE
+
     return commands, reject_reason
 
 

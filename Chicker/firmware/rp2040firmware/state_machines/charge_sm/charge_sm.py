@@ -43,16 +43,22 @@ class ChargeInputs:
         # battery monitor: 1 = 14.4-17.0 V, debounced
         self.battery_ok = 0
         # /* END ========================== */
+
         # mode machine: 1 = stop charging AND dump the caps
         self.chg_stop_mode_ctrl = 1
+
         # mode machine: 1 = stop charging, keep the caps
         self.chg_hold_mode_ctrl = 0
+
         # LT3750 DONE pin: 1 = charging
         self.done_state = 0
+
         # "done == 1, latched": DONE went high since CHARGE last went high
         self.done_latched = 0
+
         # the CHARGE pin as the power stage drives it
         self.charge_pin = 0
+
         # only for the overvoltage ANY STATE box
         self.HV_voltage = 0.0
 
@@ -76,9 +82,11 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         # Outputs, Wait for Bat's values: requests, the power stage drives the pins
         self.charge_req = False
         self.discharge_req = True
+
         # /* CHANGED: was chg_disable_chip_level, fault and cycles, and an events list */
         # to the supervisor: 1 = Disabled, ready drops
         self.charger_disabled = 0
+
         # EV_FAULT / EV_SAFE_CHG_DONE for CAN Send, None otherwise
         self.event = None
         # /* END ========================== */
@@ -88,6 +96,7 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         # "time since last chg" counts from here; boot counts, the 2 s battery wait outlasts the 500 ms GUARD
         self._last_chg_time = now_ms
         # /* END ========================== */
+
         self._prev_charge_pin = 0              # the CHARGE pin on the previous pass
         self._overvolt_readings = 0            # readings in a row at or above OVERVOLT_V
 
@@ -101,6 +110,7 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         #    The power stage can hold it back for its 50 ms dead time.
         if inputs.charge_pin == 1 and self._prev_charge_pin == 0:
             self._last_chg_time = now_ms
+
         self._prev_charge_pin = inputs.charge_pin
 
         # Count readings in a row, one noisy reading is not an overvoltage

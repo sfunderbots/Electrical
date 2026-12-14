@@ -24,6 +24,7 @@ class KickOutputLogic:
             self.kick_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
             self.event = None
+
             # every ending passes here; new_request is kept so Ready starts it
             self.kick_assigned = 0
 
@@ -54,6 +55,7 @@ class KickOutputLogic:
 
         elif self.state == CHARGE_HOLD:
             self.armed = 1
+
             # CHARGE must be low before a pulse
             self.kick_wants_chg_hold = 1
             self.kicker_action = NO_KICKER_ACTION
@@ -64,9 +66,11 @@ class KickOutputLogic:
             self.armed = 1
             self.kick_wants_chg_hold = 1
             self.kicker_action = (ACT_FIRE_PW, self.kick_PW)
+
             # voltages are sent in tenths of a volt
             HV_tenths = int(inputs.HV_voltage * 10)
             self.event = (P.EV_KICK_FIRED, self.kick_PW, HV_tenths, 0)
+
             # one AUTOKICK = one kick, an AUTOKICK this pass was only a renew
             self.new_request = 0
 
@@ -74,17 +78,21 @@ class KickOutputLogic:
             self.armed = 0
             self.kick_wants_chg_hold = 0
             self.kicker_action = NO_KICKER_ACTION
+
             # b = 1: it was armed, no ball came
             self.event = (P.EV_ARM_EXPIRED, self.kick_PW, 1, 0)
+
             # a late ball must not be kicked
             self.new_request = 0
 
         elif self.state == ABORT_KICK:
             self.armed = 0
             self.kick_wants_chg_hold = 0
+
             # pin low now, cuts a pulse in flight
             self.kicker_action = (ACT_ABORT,)
             self.event = None
+
             # never fire a request latched before the disable
             self.new_request = 0
 # /* END ========================== */

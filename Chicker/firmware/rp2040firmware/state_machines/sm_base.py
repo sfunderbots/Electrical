@@ -61,5 +61,6 @@ def capped(value, lowest, highest):
         capped_value = highest
     elif value < lowest:
         capped_value = lowest
+
     return capped_value
 # /* END ========================== */

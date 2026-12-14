@@ -51,17 +51,22 @@ class DampInputs:
     def __init__(self):
         # mode machine: 1 = run, and take a DAMP or AUTOKICK
         self.damp_enable = 0
+
         # mode machine, passed through: one per pass, None otherwise
         self.command = None
+
         # cap voltage (V)
         self.HV_voltage = 0.0
+
         # LT3750 DONE pin: 0 = the charger is not running
         self.done_state = 0
+
         # kicker driver: any pulse, kick or damp (the PWM's last pulse is when it stopped)
         self.time_since_last_pulse_ms = 0
         # /* CHANGED: settle is 5 x PW now */
         # the same in us, for Wait for Settle
         # /* END ========================== */
+
         self.time_since_last_pulse_us = 0
 
 
@@ -85,43 +90,54 @@ class DampSM(StateMachine, DampNextStateLogic, DampOutputLogic):
         # Outputs, De-arm Damp's values
         # to the mode machine: 1 = please hold the charger
         self.damp_wants_chg_hold = 0
+
         # to FL_ARMED and Assign Kick: 1 = the beam may assign a kick
         self.armed = 0
+
         # to the kicker driver: none / fire PW / start PWM / set duty / renew PWM / stop PWM / abort
         self.kicker_action = NO_KICKER_ACTION
+
         # EV_KICK_FIRED / EV_DAMP_DONE / EV_ARM_EXPIRED for CAN Send, None otherwise
         self.event = None
 
         # The chart's variables, each keeps its value until a state or a flowchart sets it
         # ---- the damp: a DAMP is waiting for Ready or Wait (latched, command is only there for one pass)
         self.new_damp_request = 0
+
         # "damp_settings", capped when taken
         self.damp_freq = constants.DAMP_FREQ_DEFAULT
         self.damp_duty_percent = constants.DAMP_DUTY_DEFAULT
         self.damp_timeout_ms = constants.DAMP_HOLD_MS_DEFAULT
         self.damp_initial_kick_PW = constants.DAMP_INITIAL_KICK_US
+
         # /* CHANGED: also restarted by Start Damping PWM */
         # "damp_timer" counts from here, restarted by every DAMP and by Start Damping PWM
         self._damp_timer_start_ms = now_ms
         # /* END ========================== */
+
         # "hv_adjust_timer" counts from here, restarted by HV Duty Adjustment
         self._hv_adjust_timer_start_ms = now_ms
 
         # ---- a kick during the damp
         # an AUTOKICK is waiting for Arm Kick
         self.new_kick_request = 0
+
         # "kick_PW", capped to 100-5000 us when taken
         self.kick_PW = constants.KICK_MIN_US
+
         # "kick_blank_timer" counts from here, restarted by the AUTOKICK
         self._kick_blank_timer_start_ms = now_ms
+
         # Arm Kick happened, latched until De-arm Damp
         self.kick_armed = 0
+
         # the beam saw the ball while armed, latched until De-arm Damp
         self.kick_assigned = 0
 
         # Code-only, not on the chart: for the duty formula and the EV_DAMP_DONE payload
         self._pwm_start_HV_voltage = 0.0
         self._pwm_start_time_ms = now_ms
+
         # current damping duty (%), also in the telemetry
         self.adjusted_duty = 0.0
 
@@ -159,6 +175,7 @@ class DampSM(StateMachine, DampNextStateLogic, DampOutputLogic):
         elif command.mode == P.MODE_DAMP:
             # Ready starts the damp, anywhere else this is the renew
             self.new_damp_request = 1
+
             # capped, not rejected, so the damp still runs
             self.damp_freq = capped(command.freq_hz, constants.DAMP_FREQ_MIN, constants.DAMP_FREQ_MAX)
             self.damp_duty_percent = capped(command.duty, constants.DAMP_DUTY_MIN, constants.DAMP_DUTY_MAX)
@@ -169,8 +186,10 @@ class DampSM(StateMachine, DampNextStateLogic, DampOutputLogic):
         elif command.mode == P.MODE_AUTOKICK:
             # only while the PWM holds the ball, otherwise the mode machine is in Autokick Mode
             self.new_kick_request = 1
+
             # the GUARD's cap: out of range still fires, at the nearest limit
             self.kick_PW = capped(command.width_us, constants.KICK_MIN_US, constants.KICK_MAX_US)
+
             # Arm Kick waits out the plunger bounce from here
             self._kick_blank_timer_start_ms = now_ms
 

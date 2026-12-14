@@ -22,6 +22,7 @@ class KickNextStateLogic:
         next_state = self._next_state_from_any_state(inputs)
         if next_state is None:
             next_state = self._next_state_from_current_state(now_ms, inputs)
+
         return next_state
 
     # ==================================================================== next state: ANY STATE box
@@ -67,6 +68,7 @@ class KickNextStateLogic:
 
         elif self.state == WAIT_FOR_KICK:
             kick_timeout = utime.ticks_diff(now_ms, self._kick_timeout_start_ms)
+
             # (1) the ball is assigned, wait for the HV if it is low
             if inputs.HV_voltage >= constants.KICK_MIN_HV and self.kick_assigned == 1:
                 next_state = CHARGE_HOLD

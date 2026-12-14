@@ -36,6 +36,7 @@ def run(constants=constants):
             Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
             Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
             Pin(constants.PIN_KICK, Pin.OUT, value=0)
+
         print("chicker stopped, outputs safe:", repr(e))
         if not isinstance(e, KeyboardInterrupt):
             sys.print_exception(e)

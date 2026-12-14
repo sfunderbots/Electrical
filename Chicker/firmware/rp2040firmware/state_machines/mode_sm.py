@@ -22,10 +22,13 @@ class ModeInputs:
 
     def __init__(self):
         self.ready = 0
+
         # one Pi command per pass, None otherwise
         self.command = None
+
         # kicker driver: a damp holds the ball
         self.pwm_running = False
+
         # from Kick's and Damp's last pass
         self.kick_wants_chg_hold = 0
         self.damp_wants_chg_hold = 0
@@ -46,9 +49,11 @@ class ModeSM(StateMachine):
         # to Charge: 1 = stop charging and dump; 1 = stop charging, keep the caps
         self.chg_stop_mode_ctrl = 1
         self.chg_hold_mode_ctrl = 0
+
         # to Kick / Damp: 1 = run, 0 = abort
         self.kick_enable = 0
         self.damp_enable = 0
+
         # to Kick and Damp: the Pi's command, passed through in Autokick / Damp Mode
         self.command = None
 
@@ -71,6 +76,7 @@ class ModeSM(StateMachine):
         next_state = self._next_state_from_any_state(inputs)
         if next_state is None:
             next_state = self._next_state_from_current_state(inputs)
+
         return next_state
 
     def _next_state_from_any_state(self, inputs):
@@ -171,19 +177,23 @@ class ModeSM(StateMachine):
 
         elif self.state == AUTOKICK_MODE:
             self.chg_stop_mode_ctrl = 0
+
             # only the mode machine writes a charge flag, Kick only asks
             self.chg_hold_mode_ctrl = inputs.kick_wants_chg_hold
             self.kick_enable = 1
             self.damp_enable = 0
+
             # one pass only, so each AUTOKICK reaches Kick once
             self.command = inputs.command
 
         elif self.state == DAMP_MODE:
             self.chg_stop_mode_ctrl = 0
+
             # only the mode machine writes a charge flag, Damp only asks
             self.chg_hold_mode_ctrl = inputs.damp_wants_chg_hold
             self.kick_enable = 0
             self.damp_enable = 1
+
             # one pass only, so each DAMP or AUTOKICK reaches Damp once
             self.command = inputs.command
 # /* END ========================== */

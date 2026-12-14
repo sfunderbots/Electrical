@@ -23,6 +23,7 @@ class DampNextStateLogic:
         next_state = self._next_state_from_any_state(inputs)
         if next_state is None:
             next_state = self._next_state_from_current_state(now_ms, inputs)
+
         return next_state
 
     # ==================================================================== next state: ANY STATE box
@@ -83,6 +84,7 @@ class DampNextStateLogic:
             # /* CHANGED: was a fixed 4 ms from the pulse start */
             # "5 x PW", counted from the end of the Initial Kick as at RoboCup
             settle_time_us = constants.DAMP_SETTLE_PW_MULTIPLE * self.damp_initial_kick_PW
+
             # the last pulse time is when the pulse started, so take the PW off
             time_since_pulse_end_us = inputs.time_since_last_pulse_us - self.damp_initial_kick_PW
             if time_since_pulse_end_us >= settle_time_us:
@@ -98,8 +100,10 @@ class DampNextStateLogic:
             kick_blank_timer = utime.ticks_diff(now_ms, self._kick_blank_timer_start_ms)
             damp_timer = utime.ticks_diff(now_ms, self._damp_timer_start_ms)
             hv_adjust_timer = utime.ticks_diff(now_ms, self._hv_adjust_timer_start_ms)
+
             # (2) waits out the plunger bounce, so a flicker can't assign the kick
             kick_blank_passed = kick_blank_timer >= constants.DAMP_BEAM_BLANK_MS
+
             # (4) below 30 V the hold doesn't work, so don't keep pulsing the IGBT
             damp_timed_out = damp_timer >= self.damp_timeout_ms
             bank_drained = inputs.HV_voltage <= constants.DAMP_MIN_HOLD_HV
@@ -140,6 +144,7 @@ class DampNextStateLogic:
         elif self.state == COIL_OFF_WAIT:
             # the solenoid current must die down before the fire
             coil_off = inputs.time_since_last_pulse_ms >= constants.DAMP_COIL_OFF_WAIT_MS
+
             # (1) GUARD: kick_PW already capped to 100-5000 us by Renew Command
             if coil_off and inputs.HV_voltage >= constants.KICK_MIN_HV and inputs.done_state == 0:
                 next_state = KICK_WITH_PW_ASSIGNED
