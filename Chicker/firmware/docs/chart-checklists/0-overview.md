@@ -8,7 +8,8 @@ tick each `[ ]`, then the drawn `.drawio` is checked against them box by box bef
 | `1-supervisor.md` | Supervisor: the Ready line, CAN Receive and CAN Send flowcharts (no states) | new page in the mode `.drawio` |
 | `2-mode.md` | Mode | new page in the mode `.drawio` |
 | `3-kick.md` | Kick machine + its Renew Command and Assign Kick flowcharts | new page in the mode `.drawio` |
-| `4-damp.md` | Damp machine + its Take in Command and Assign Kick flowcharts | new page in the mode `.drawio` |
+| `4-damp.md` | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | new page in the mode `.drawio` |
+| `4-damp-kick-now.md` | Fallback, not built: a kick during a damp fires when asked, without the beam (DMP-5) | a separate page, kept |
 | `5-charge.md` | Changes to the existing charge chart | `flowcharts/chicker-charge-state-machine-v2.drawio` |
 | `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam flowcharts | new page in the mode `.drawio` |
 
@@ -26,7 +27,7 @@ the code, so it is drawn last.
   **Only the mode machine talks to Charge, Kick and Damp.** Read "upwards": `kick_wants_chg_hold` / `damp_wants_chg_hold`
   (to the mode machine), `charger_disabled` (to the supervisor). Hardware (battery, beam, kicker driver) is
   read directly by whichever machine needs it.
-- Flowcharts (CAN Receive, CAN Send, Shell filter, Break-beam, Take in Command, Assign Kick) are drawn
+- Flowcharts (CAN Receive, CAN Send, Shell filter, Break-beam, Renew Command, Assign Kick) are drawn
   as flowcharts, not states: they run to the end each time they are triggered.
 - Items marked **(decision N)** follow the recommendation in the plan's "Not decided yet" list. Draw them; if Henry
   decides otherwise, they change.

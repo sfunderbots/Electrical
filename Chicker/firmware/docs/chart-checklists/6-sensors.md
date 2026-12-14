@@ -135,6 +135,8 @@ reboots; a lost heartbeat does not undo it.
   (decision 4).
 - [ ] The same interrupt runs the Assign Kick flowcharts on the Kick and Damp pages.
 - [ ] Once per loop pass as well: a ball already in the beam when a kick is armed makes no interrupt.
+- [ ] Both Assign Kicks are the same (`beam_on && armed`). Damp waits out the plunger bounce (100 ms) before it
+  arms (page 4, Wait's arrow (2)).
 
 ## Open (decide before drawing)
 

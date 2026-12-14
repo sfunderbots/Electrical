@@ -63,7 +63,7 @@ Kick with PW Assigned ── (next pass) ─────────────
 | [x] | Wait for Kick | 0 | 1 | none | none | — | until the ball / 2 s |
 | [x] | Charge Hold | 1 | 1 | none | none | — | until done == 0 |
 | [x] | Kick with PW Assigned | 1 | 1 | fire PW | `EV_KICK_FIRED` (PW, HV) | `new_request = 0` | one pass |
-| [x] | Timeout | 0 | 0 | none | `EV_ARM_EXPIRED` (PW) | `new_request = 0` | one pass |
+| [x] | Timeout | 0 | 0 | none | `EV_ARM_EXPIRED` (PW, was armed = 1) | `new_request = 0` | one pass |
 | [x] | Abort Kick | 0 | 0 | abort (pin low now, cuts a pulse in flight) | none | `new_request = 0` | one pass |
 | [x] | De-arm Kick | 0 | 0 | none | none | `kick_assigned = 0` (every ending passes here) | until `kick_enable == 1` (one pass after a kick or timeout) |
 
@@ -89,7 +89,7 @@ the legend.
 | [x] | Wait for Kick | `armed = 1` | — |
 | [x] | Charge Hold | `armed = 1`, `kick_wants_chg_hold = 1` | — |
 | [x] | Kick with PW Assigned | `armed = 1`, `kick_wants_chg_hold = 1`, `kicker_action = fire PW`, `event = EV_KICK_FIRED` with PW, HV | (`new_request = 0`) |
-| [x] | Timeout | `event = EV_ARM_EXPIRED` with PW | (`new_request = 0`) |
+| [x] | Timeout | `event = EV_ARM_EXPIRED` with PW, was armed = 1 | (`new_request = 0`) |
 | [x] | Abort Kick | `kicker_action = abort` | (`new_request = 0`) |
 | [x] | De-arm Kick | — | (`kick_assigned = 0`) |
 
@@ -118,8 +118,9 @@ the legend.
 - **Renew:** Renew Command writes the PW and restarts `kick_timeout` in every state, so a repeat AUTOKICK during a
   kick needs no state of its own (the old chart's "Renew kick timeout with new PW"): the machine stays where it is,
   newest PW, timeout restarted, `kick_assigned` kept (element 23). The mode machine never reads `armed` (page 2).
-- **One AUTOKICK = one kick:** an AUTOKICK during a kick, even in the pass Kick with PW Assigned fires, only renews it. A Pi
-  spamming AUTOKICK never makes a second kick.
+- **One AUTOKICK = one kick:** an AUTOKICK during a kick, even in the pass Kick with PW Assigned fires, only renews it.
+  It never restarts the kick: only Ready starts one. A Pi that keeps sending AUTOKICK after the kick gets a new arm
+  (500 ms spacing, then a new beam break), never a second fire from the same arm.
 - **`kick_assigned` is cleared only by De-arm Kick:** it is only read in Wait for Kick. Every kick passes De-arm Kick
   before Ready (and Kick starts there), and `armed` stays 0 until Arm Kick, so the beam can't set it again before then.
 - **Armed through the fire:** Kick with PW Assigned fires while armed, as on the old chart. De-arm Kick, the next

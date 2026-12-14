@@ -176,8 +176,8 @@ and never loses one.** A start / done handshake loses a request that arrives whi
 is not used. Two signals are used instead:
 
 - **Enable:** `kick_enable = 1` only in Autokick Mode; `damp_enable = 1` only in Damp Mode. Kick and Damp each have
-  one ANY STATE box: `enable == 0` → **De-arm Kick / Stop PWM** (Kick: **Abort Kick**) (pin low now, cutting a pulse in flight; wants hold
-  = 0) → Ready. This covers IDLE / CHG commands, a switch to the other machine, and Not Ready.
+  one ANY STATE box: `enable == 0` → **Abort Kick** / **Abort Damp** (pin low now, cutting a pulse in flight; wants hold
+  = 0) → De-arm Kick / De-arm Damp, which wait for the enable. This covers IDLE / CHG commands, a switch to the other machine, and Not Ready.
 - **Command:** a state output. Autokick Mode and Damp Mode pass the input `command` through (`command = command`),
   the other states output `none`. The supervisor gives one per pass, `none` otherwise, so each command reaches Kick /
   Damp once, with no extra states. Kick
@@ -208,21 +208,29 @@ De-arm Kick. Full list: `../chart-checklists/3-kick.md` (redrawn 2026-12-13 to f
 
 ## Damp machine
 
-**States:** Ready, Take Damp Request, Wait for Spacing and HV, Charge Hold, Initial Kick, Start Damping PWM, Wait,
-HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Kick with PW Assigned, Stop PWM, Recharge for Kick, Kick Charge
-Hold, Kick after Recharge, Damp Done, De-arm Kick / Stop PWM. One state per chart box. Full list:
+**States:** Ready, Wait for Spacing and HV, Charge Hold, Initial Kick, Wait for Settle, Start Damping PWM, Wait,
+HV Duty Adjustment, Renew Damp, Arm Kick, Kick with PW Assigned, Stop PWM, Coil Off Wait, Recharge for
+Kick, Kick Charge Hold, Damp Done, Arm Expired, Abort Damp, De-arm Damp. One state per chart box. Full list:
 `../chart-checklists/4-damp.md`.
 
-- Kick with PW Assigned (replaces the running PWM) and Kick after Recharge (PWM already off) are two boxes, because
-  they send different kicker actions.
-- In the damp machine `armed` is a latched flag, like `kick_assigned`: set by Arm Kick in Damp, cleared by every box
-  leaving the hold, untouched by the loop boxes, so a queued kick survives the duty updates and renews.
+- A kick during a damp always stops the PWM first, for safety (Stop PWM → Coil Off Wait), at any HV; under 100 V it recharges
+  first. Both share Kick Charge Hold → Kick with PW Assigned (fire PW), so there is no "fire PW replacing the PWM"
+  (decided 2026-12-13).
+- A kick during a damp waits for the beam. Arm Kick sets the latched `(kick_armed)` (Wait passes on the AUTOKICK's
+  `new_kick_request`), De-arm Damp clears it; the loop states output `armed = kick_armed`. Assumption (DMP-5): the Pi sends that AUTOKICK only once the ball has pushed the plunger back in,
+  so the beam works. The fire-when-asked fallback is `../chart-checklists/4-damp-kick-now.md`; the constant
+  `DAMP_KICK_WAITS_FOR_BEAM` (1 = beam, page 4) picks one.
+- Damp arms the kick `DAMP_BEAM_BLANK_MS` after the AUTOKICK (`kick_blank_timer`, on Wait's arrow into Arm Kick),
+  because the plunger can bounce and flicker the beam. Start at 100 ms, tune on the bench. An AUTOKICK whose damp ends
+  inside that time gets EV_ARM_EXPIRED with b = 0 (never armed); b = 1 for an armed kick with no ball.
 
 - DAMP while the PWM runs → Renew Damp → Wait (element 17).
 - DAMP while in Ready (the last damp ended) → a full new damp with an Initial Kick.
-- AUTOKICK while holding → Arm Kick in Damp → Wait; the beam assigns the kick, Wait → Kick with PW Assigned → Ready
+- AUTOKICK while holding → Renew Command sets `new_kick_request` → Wait → Arm Kick (`armed = 1`); the beam assigns the
+  kick, Wait → Stop PWM → Kick with PW Assigned →
+  De-arm Damp
   (elements 18–20).
-- Wait → timeout or `DAMP_MAX_TOTAL_MS` → Damp Done (stop PWM, de-arm, EV_DAMP_DONE) → Ready.
+- Wait → timeout or HV <= 30 V (drained bank, stop pulsing the IGBT) → Damp Done (stop PWM, EV_DAMP_DONE) → Arm Expired if a kick was armed → De-arm Damp → Ready.
 - Bank too low for the assigned kick: Stop PWM → 50 ms → Recharge for Kick → `HV >= 100` → Kick Charge Hold → Kick
   after Recharge → Ready.
 
@@ -252,8 +260,8 @@ Only the mode machine talks to the charge machine, with two flags:
 
 | Damp state | `damp_wants_chg_hold` |
 |---|---|
-| Ready, Wait for Spacing and HV, Recharge for Kick, Damp Done, De-arm Kick / Stop PWM | 0: charging |
-| Charge Hold, Initial Kick, Start Damping PWM, Wait, HV Adjustment, Set Duty, Renew Damp, Arm Kick in Damp, Stop PWM, Kick Charge Hold, Kick with PW Assigned | 1: hold |
+| Ready, Wait for Spacing and HV, Recharge for Kick, Damp Done, Arm Expired, Abort Damp, De-arm Damp | 0: charging |
+| Charge Hold, Initial Kick, Wait for Settle, Start Damping PWM, Wait, HV Duty Adjustment, Renew Damp, Arm Kick, Stop PWM, Coil Off Wait, Kick Charge Hold, Kick with PW Assigned | 1: hold |
 
 **Kick:**
 
@@ -273,7 +281,7 @@ Only the mode machine talks to the charge machine, with two flags:
 
 1. **Cut the kick pulse or let it finish, when stopped. Decided 2026-12-12: no abort signal.** Faults (battery,
    shell, Locked) only set `ready = 0`. Every stop (IDLE / CHG, Not Ready) sets `enable = 0`, and Kick / Damp go to
-   **De-arm Kick / Stop PWM**: pin low now, so a pulse in flight is cut (rare: a pulse is at most 5 ms).
+   **Abort Kick** / **Abort Damp**: pin low now, so a pulse in flight is cut (rare: a pulse is at most 5 ms).
 2. **The mode after the 2 s arm timeout.** Today it becomes MODE_CHARGE. **Recommendation:** the mode machine stays in Autokick
    Mode. The kick machine back in Ready already means "charging, nothing armed", EV_ARM_EXPIRED tells the Pi, and a
    kick machine changing the mode machine's mode would send a command up instead of down.
@@ -321,7 +329,7 @@ mode items are fixed there, not on the old chart.
 - Heartbeat Lost = "Disable Charging, discharge" + "De-arm kick and stop PWM".
 - Set Idle Mode, from a command = "de-arm kick / stop PWM" + "Set Idle Mode".
 - Kick with PW Assigned (autokick and damp) = itself + "de-arm kick / stop PWM".
-- Arm Kick in Damp = "Arm Kick" + "set mode back to MODE_DAMP" (the second does nothing).
+- "Arm Kick" + "set mode back to MODE_DAMP" in a damp = Damp's Arm Kick state setting the latched `kick_armed = 1`.
 - The damp timeout's "de-arm kick / stop PWM" is Damp Done in the code, which also reports the damp.
 
 **Mode chart: arrows that differ**

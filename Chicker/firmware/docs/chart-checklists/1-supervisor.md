@@ -151,9 +151,9 @@ pass the machine enters that box, once. The rest come from a flowchart step.
 | Code | Event | Fields (a, b, c) | Sent by |
 |---|---|---|---|
 | [x] 1 | `EV_BOOT` | reset cause, firmware version (major × 100 + minor) | once at power-up (**on no page yet**) |
-| [x] 2 | `EV_KICK_FIRED` | PW µs, HV before (0.1 V), HV after (0.1 V) | on entry: Kick's Kick with PW Assigned; Damp's Kick with PW Assigned and Kick after Recharge |
+| [x] 2 | `EV_KICK_FIRED` | PW µs, HV before (0.1 V), HV after (0.1 V) | on entry: Kick's Kick with PW Assigned; Damp's Kick with PW Assigned |
 | [x] 3 | `EV_DAMP_DONE` | hold time ms, HV at start, HV at end (0.1 V) | on entry: Damp's Damp Done, Stop PWM, Kick with PW Assigned |
-| [x] 4 | `EV_ARM_EXPIRED` | PW µs | on entry: Kick's Timeout |
+| [ ] 4 | `EV_ARM_EXPIRED` | PW µs, was armed (b: 1 = armed, no ball; 0 = asked, never armed) | on entry: Kick's Timeout (b = 1); Damp's Arm Expired (b = `kick_armed`). **Open:** b not in `comms/protocol.py` yet (decided 2026-12-13) |
 | [x] 5 | `EV_FAULT` | fault code, HV (0.1 V) | on entry: the charge machine's Disabled (fault code = why). Also at power-up if the kicker self-test or CAN start fails, and when the kicker driver refuses an action (**on no page yet**) |
 | [x] 6 | `EV_CMD_REJECTED` | CAN id, reason, command kind | CAN Receive: a bad frame, or a command while `ready == 0`; at most once per 1 s for the same CAN id and reason |
 | [x] 7 | `EV_HEARTBEAT_LOST` | — | on entry: Heartbeat Lost (page 6) |

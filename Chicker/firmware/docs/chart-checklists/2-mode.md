@@ -9,7 +9,7 @@ commands are the arrows. Five states (decided 2026-12-12).
 `damp_command`, no extra states, and the supervisor never sends to Kick or Damp directly. The input `command` is only
 there in the pass it arrives (one per pass from the supervisor, `none` otherwise), so a held `command = command`
 still hands each AUTOKICK / DAMP down once, and a repeat is a renew. Mode runs first; Kick and Damp run next in the
-same pass and take `command` only while enabled (their Take in Command flowcharts) (decided 2026-12-12).
+same pass and take `command` only while enabled (their Renew Command flowcharts) (decided 2026-12-12).
 
 ## Legend box
 
@@ -19,7 +19,7 @@ same pass and take `command` only while enabled (their Take in Command flowchart
 - [x] **Outputs:** `chg_stop_mode_ctrl` (to the charge machine: 1 = stop and dump), `chg_hold_mode_ctrl` (to the
   charge machine: 1 = stop charging, keep the caps; the only hold), `kick_enable` (to Kick: 1 = run, and take an
   AUTOKICK; 0 = de-arm and cut any pulse now, Kick's Abort Kick), `damp_enable` (to Damp: 1 = run, and
-  take a DAMP or AUTOKICK; 0 = de-arm, stop the PWM now, Damp's De-arm Kick / Stop PWM), `command` (to Kick and Damp: the input
+  take a DAMP or AUTOKICK; 0 = de-arm, stop the PWM now, Damp's Abort Damp), `command` (to Kick and Damp: the input
   passed through in Autokick / Damp Mode, else `none`). The mode machine's state is the mode reported to the Pi.
 
 ## Boxes
@@ -39,7 +39,7 @@ same pass and take `command` only while enabled (their Take in Command flowchart
 - Not Ready is how the supervisor's stop reaches Charge, Kick and Damp: `chg_stop_mode_ctrl = 1` (stop and dump),
   both enables 0. The run order (supervisor → mode → kick → damp → charge) makes it the same loop pass.
 - Idle Mode and Charge Mode (and Not Ready) hold both enables at 0, so in the pass the mode changes Kick goes to
-  Abort Kick and Damp to De-arm Kick / Stop PWM: armed drops, a kick pulse in flight is cut, the damp PWM stops.
+  Abort Kick and Damp to Abort Damp: armed drops, a kick pulse in flight is cut, the damp PWM stops.
 
 ## ANY STATE boxes (priority order)
 
@@ -80,9 +80,8 @@ for an AUTOKICK, so it is its own diamond on that branch.
 **`pwm_running?` Yes → Damp Mode** is a re-entry: `damp_enable` stays 1, so the damp is **not** restarted. In the
 same pass the damp machine (page 4) takes the AUTOKICK + PW from the passed-through `command` and arms the kick from
 where it is:
-Take in Command sets `new_kick_request` → Wait → **Arm Kick in Damp** (`armed = 1`, takes the PW) → Wait, PWM still
-holding → ball in the beam → Kick with PW Assigned (or the low-bank path). In Wait, `new_kick_request` is checked
-before the damp timeout, so a kick that arrives in the last pass of a damp is still armed.
+Renew Command takes the PW, Arm Kick sets `armed = 1`, PWM still holding → ball in the beam → Stop PWM → Kick with PW Assigned
+(page 4). In Damp the latched `kick_armed` keeps it armed until De-arm Damp.
 
 - **Re-entering the same state keeps its outputs:** `kick_enable` / `damp_enable` never drop, so a repeat AUTOKICK or
   DAMP is taken once (it is only on `command` for one pass) and Kick / Damp decide whether it is a renew. Mode never

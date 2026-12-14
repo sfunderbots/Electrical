@@ -51,7 +51,7 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
    - **7a. Scripted inputs (cheap, first).** Call the charge and mode machines directly with hand-made input snapshots
      ("DONE rises at 12 ms", "HV reads 225 V", "battery gone", "a DAMP frame arrives") and check every state and
      failure path: battery loss, heartbeat loss, UVLO / too slow / overvoltage → Disabled → Locked, bad frames, command
-     spam, AUTOKICK / DAMP renew, the 2 s arm timeout, the 6 s max-hold backstop. No physics needed; proves the logic
+     spam, AUTOKICK / DAMP renew, the 2 s arm timeout, the damp's low-HV exit (no max hold since 2026-12-13). No physics needed; proves the logic
      runs the same on the RP2040 as in the simulator.
    - **7b. A small fake plant on the chip (Henry's idea).** The state machines only work if something answers back
      (a CHARGE rise needs a DONE edge and a rising HV), so a tiny model runs on the RP2040 in place of the real HV ADC
