@@ -124,7 +124,7 @@ DAMP_COIL_OFF_WAIT_MS = 50       # [Henry] Coil Off Wait: "time since last pulse
 # /* END ========================== */
 # /* NEW ========================== */
 DAMP_MIN_HOLD_HV = 30.0          # [BENCH] Wait: "HV <= 30 V" ends the damp, the hold doesn't work below it
-DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_timer >= 100 ms" before Damp Arm Kick, plunger bounce
+DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_timer >= 100 ms" before Stop PWM, plunger bounce
 # /* END ========================== */
 DAMP_FREQ_DEFAULT = 30000        # [RC26]
 DAMP_FREQ_MIN = 1000

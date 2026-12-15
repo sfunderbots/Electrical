@@ -92,7 +92,10 @@ STATUS byte 0 numbers (above), `EV_ARM_EXPIRED` b, `EV_SAFE_CHG_DONE = 10`, faul
 
 0. **Merge Mode, Kick and Damp into one machine** (`MODE-MERGE-PLAN.md`, agreed 2026-12-15): charts, then code,
    then the board scenarios, before the HV bring-up. **Charts and code done 2026-12-15** (`state_machines/mode_sm/`);
-   **Open:** run `scenarios.run_all(False)` on the board.
+   **Open:** run `scenarios.run_all(False)` on the board, and `scenarios.run_real_shell()` with the real reed.
+0b. **C version started 2026-12-15** (`rp2040firmware_c/`, see its README): mode and charge machines ported, 78 PC
+   checks pass (`sh tests/run_tests.sh`). MicroPython stays the board firmware until the C one passes the same tests.
+   Next: the supervisor, then the hardware layer with the Pico SDK (VS Code "Raspberry Pi Pico" extension).
 1. Flywire the shell to GPIO 28 with the 0.01 µF cap, then check open ≈ 1.65 V, closed ≈ 0 V, unplugged ≈ 3.3 V
    at the ADC before tuning the `[BENCH]` shell thresholds. **Done 2026-12-15** (`firmware_testing/poll_reed_adc.py`):
    closed 0.01 V, open 1.66 V, unplugged 3.30 V, clean switching. The `[BENCH]` thresholds (0.3 / 1.2 / 2.5 V) fit with

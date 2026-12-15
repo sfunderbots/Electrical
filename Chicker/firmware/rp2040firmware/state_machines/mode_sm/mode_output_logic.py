@@ -11,7 +11,7 @@ from state_machines.mode_sm.mode_sm import (
     DE_ARM_KICK, KICK_READY, WAIT_FOR_SPACING, ARM_KICK, WAIT_FOR_KICK, KICK_CHARGE_HOLD, KICK_WITH_PW_ASSIGNED,
     TIMEOUT,
     DE_ARM_DAMP, DAMP_READY, WAIT_FOR_SPACING_AND_HV, DAMP_CHARGE_HOLD, INITIAL_KICK, WAIT_FOR_SETTLE,
-    START_DAMPING_PWM, WAIT, RENEW_DAMP, DAMP_ARM_KICK, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
+    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
     ARM_EXPIRED)
 
 # The driver runs the PWM this much longer than the damp timeout, so Wait's timeout ends a normal damp
@@ -26,51 +26,46 @@ class ModeOutputLogic:
     Output logic of the mode machine.
 
     Functions:
-      1. _output_logic: the chart's defaults, then the sheet's switch (state)
-      2. _outputs_on_mode_sheet / _kick_sheet / _damp_sheet: every output that isn't the default
-      3. _damp_duration_us: how long the driver may run the PWM on its own
-      4. _damp_done_event: EV_DAMP_DONE, sent by Stop PWM and Damp Done
+      1. _output_logic: the chart's defaults, then switch (state), one branch per chart state
+      2. _damp_duration_us: how long the driver may run the PWM on its own
+      3. _damp_done_event: EV_DAMP_DONE, sent by Stop PWM and Damp Done
     """
     def _output_logic(self, now_ms, inputs):
         """Outputs are 0 / none unless the state says otherwise (chart note). armed is set by each state."""
+        constants = self.constants
+
+        # default case: every state starts with these, then changes its own
         self.chg_stop_mode_ctrl = 0
         self.chg_hold_mode_ctrl = 0
         self.kicker_action = NO_KICKER_ACTION
         self.event = None
 
-        # each sheet's states are numbered together, so a range finds the sheet
-        if self.state <= CHARGE_MODE:
-            self._outputs_on_mode_sheet()
-        elif self.state <= TIMEOUT:
-            self._outputs_on_kick_sheet(inputs)
-        else:
-            self._outputs_on_damp_sheet(now_ms, inputs)
-
-    # ==================================================================== Mode sheet
-    def _outputs_on_mode_sheet(self):
-        """switch (state) on the Mode sheet. Each stops the damping PWM, which replaces the old Aborts."""
+        # ---------------------------------------------------------------- Mode sheet
+        # Each stops the damping PWM, which replaces the old Aborts
         if self.state == NOT_READY:
             # how the supervisor's stop reaches Charge and the kicker
             self.armed = 0
             self.chg_stop_mode_ctrl = 1
             self.kicker_action = STOP_PWM_ACTION
             self.mode = None
+            self.damp_active = 0
 
         elif self.state == IDLE_MODE:
             self.armed = 0
             self.chg_stop_mode_ctrl = 1
             self.kicker_action = STOP_PWM_ACTION
             self.mode = P.MODE_IDLE
+            self.damp_active = 0
 
         elif self.state == CHARGE_MODE:
             self.armed = 0
             self.kicker_action = STOP_PWM_ACTION
             self.mode = P.MODE_CHARGE
+            self.damp_active = 0
 
-    # ==================================================================== Kick sheet
-    def _outputs_on_kick_sheet(self, inputs):
-        """switch (state) on the Kick sheet. armed is always written first."""
-        if self.state == DE_ARM_KICK:
+        # ---------------------------------------------------------------- Kick sheet
+        # armed is always written first
+        elif self.state == DE_ARM_KICK:
             # armed first, or the beam interrupt could assign in between
             self.armed = 0
 
@@ -119,20 +114,16 @@ class ModeOutputLogic:
             # a late ball must not be kicked
             self.new_kick_request = 0
 
-    # ==================================================================== Damp sheet
-    def _outputs_on_damp_sheet(self, now_ms, inputs):
-        """switch (state) on the Damp sheet. armed is always written first."""
-        constants = self.constants
-
+        # ---------------------------------------------------------------- Damp sheet
+        # armed is always written first
         # ---- starting a damp
-        if self.state == DE_ARM_DAMP:
+        elif self.state == DE_ARM_DAMP:
             # armed first, or the beam interrupt could assign in between
             self.armed = 0
 
             # every damp starts clean; new_damp_request is the DAMP that brought it here
             self.kick_assigned = 0
             self.new_kick_request = 0
-            self.kick_armed = 0
             self.mode = P.MODE_DAMP
 
         elif self.state == DAMP_READY:
@@ -157,6 +148,9 @@ class ModeOutputLogic:
             # throws the plunger out to meet the ball
             self.kicker_action = (ACT_FIRE_PW, self.damp_initial_kick_PW)
 
+            # the damp has started, so an AUTOKICK from here is a real kick
+            self.damp_active = 1
+
         elif self.state == WAIT_FOR_SETTLE:
             self.armed = 0
             self.chg_hold_mode_ctrl = 1
@@ -180,29 +174,20 @@ class ModeOutputLogic:
 
         # ---- the damp loop
         elif self.state == WAIT:
-            # a kick asked for stays armed through the loop
-            self.armed = self.kick_armed
+            # the plunger is out, so the beam can't see the ball
+            self.armed = 0
 
             # the PWM keeps running
             self.chg_hold_mode_ctrl = 1
 
         elif self.state == RENEW_DAMP:
             damp_duration_us = self._damp_duration_us()
-            self.armed = self.kick_armed
+            self.armed = 0
             self.chg_hold_mode_ctrl = 1
 
             # no new Initial Kick, Renew Command already took the settings and restarted damp_timer
             self.kicker_action = (ACT_RENEW_PWM, damp_duration_us)
             self.new_damp_request = 0
-
-        elif self.state == DAMP_ARM_KICK:
-            # the beam may assign the kick from now
-            self.armed = 1
-            self.chg_hold_mode_ctrl = 1
-
-            # latched until De-arm Damp, so it survives the duty updates and renews
-            self.kick_armed = 1
-            self.new_kick_request = 0
 
         elif self.state == HV_DUTY_ADJUSTMENT:
             held_time_ms = utime.ticks_diff(now_ms, self._pwm_start_time_ms)
@@ -210,7 +195,7 @@ class ModeOutputLogic:
             # the caps drain while damping, so the duty must rise
             self.adjusted_duty, _ = damp_duty(constants, self.damp_duty_percent, self._pwm_start_HV_voltage,
                                               inputs.HV_voltage, held_time_ms)
-            self.armed = self.kick_armed
+            self.armed = 0
             self.chg_hold_mode_ctrl = 1
 
             # the driver uses it from the next 25 ms segment
@@ -219,17 +204,18 @@ class ModeOutputLogic:
 
         # ---- the kick: stop the PWM, then the Kick sheet fires it
         elif self.state == STOP_PWM:
-            # the kick stays assigned
-            self.armed = 1
+            # the plunger comes back first, Wait for Kick arms
+            self.armed = 0
             self.chg_hold_mode_ctrl = 1
             self.kicker_action = STOP_PWM_ACTION
             self.event = self._damp_done_event(now_ms, inputs)
 
             # the damp is committed to the kick, so AUTOKICK repeats are renews from here
             self.mode = P.MODE_AUTOKICK
+            self.damp_active = 0
 
         elif self.state == COIL_OFF_WAIT:
-            self.armed = 1
+            self.armed = 0
             self.chg_hold_mode_ctrl = 1
 
         # ---- the damp ends
@@ -237,12 +223,13 @@ class ModeOutputLogic:
             self.armed = 0
             self.kicker_action = STOP_PWM_ACTION
             self.event = self._damp_done_event(now_ms, inputs)
+            self.damp_active = 0
 
         elif self.state == ARM_EXPIRED:
             self.armed = 0
 
-            # b = kick_armed: 1 = armed, no ball; 0 = asked, the damp ended inside the 100 ms
-            self.event = (P.EV_ARM_EXPIRED, self.kick_PW, self.kick_armed, 0)
+            # b = 0: asked inside the 100 ms blank, never armed (the Kick sheet's b = 1 is armed, no ball)
+            self.event = (P.EV_ARM_EXPIRED, self.kick_PW, 0, 0)
 
     # ==================================================================== used by two states each
     def _damp_duration_us(self):

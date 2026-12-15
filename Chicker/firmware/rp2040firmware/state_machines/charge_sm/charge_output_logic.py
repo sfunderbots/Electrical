@@ -21,77 +21,69 @@ class ChargeOutputLogic:
         # voltages are sent in tenths of a volt
         HV_tenths = int(inputs.HV_voltage * 10)
 
+        # default case: no event (clears last pass's); only the one-pass end states set one
+        self.event = None
+
         if self.state == WAIT_FOR_BAT:
             # no battery: dump (the hardware's own safe state)
             self.charge_req = False
             self.discharge_req = True
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == NEW_CHARGE_FROM_BAT:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == INHIBITED:
             # stop charging and dump
             self.charge_req = False
             self.discharge_req = True
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == NOT_CHARGING:
             # stop charging, keep the charge
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == NEW_CHARGE:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == CHARGE_TOGGLE_RESET:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == CHARGE_TOGGLE_WAIT:
             # the rising edge starts a cycle
             self.charge_req = True
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == CHARGE_STARTED:
             # CHARGE stays high, the LT3750 stops by itself at its target
             self.charge_req = True
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == CHARGED_TO_50V:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == ASSUMING_CHARGED:
             self.charge_req = True
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == CHARGE_TOGGLE:
             # low for one pass, so the next high is a new rising edge
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = None
 
         elif self.state == FAULT_UVLO_THERMAL:
             self.charge_req = False
@@ -126,5 +118,4 @@ class ChargeOutputLogic:
             self.charge_req = False
             self.discharge_req = True
             self.charger_disabled = 1
-            self.event = None
 # /* END ========================== */

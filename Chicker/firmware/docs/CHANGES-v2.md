@@ -57,7 +57,7 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 | `constants.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
 | `app.py` | one loop pass, in this order: sensors, supervisor (Ready line, CAN Receive), break-beam, mode, kicker action, charge, power pins, supervisor (CAN Send). The only place signals move between machines |
 | `supervisor.py` | chart page 1: the Ready line, CAN Receive, Send Reject Event, CAN Send |
-| `state_machines/mode_sm/` | the mode machine (chart pages 2–4: Mode, Kick and Damp sheets, 26 states): `mode_sm.py` (states, inputs, Renew Command, Assign Kick), next state logic, output logic, each with a part per sheet |
+| `state_machines/mode_sm/` | the mode machine (chart pages 2–4: Mode, Kick and Damp sheets, 26 states): `mode_sm.py` (states, inputs, Renew Command, Assign Kick), next state logic, output logic, each one switch over every state with a divider per sheet |
 | `state_machines/charge_sm/` | the charge machine (chart page 5): `charge_sm.py` (states, inputs), next state logic, output logic |
 | `state_machines/sm_base.py` | shared parts every machine uses: `_change_state`, the time since the state started, `capped` |
 | `hardware/power_stage.py` | the only code that writes CHARGE and `~DISCHARGE` |
@@ -131,7 +131,8 @@ power stage below it enforces the dead time on its own.
   Charge also stop the damping PWM, so leaving a damp always stops it; a single kick pulse in flight finishes.
 * **Only a different mode switches.** A command for the mode the machine is already in is a renew: it never restarts
   the kick or the damp, it only updates the timer and settings.
-* **An AUTOKICK while the damping PWM runs** stays on the Damp sheet: the damp arms the kick (below). From the damp's
+* **An AUTOKICK once the damp has started** (Initial Kick on, `damp_active`) stays on the Damp sheet: the damp
+  takes the kick (below). From the damp's
   Stop PWM on, the machine counts as Autokick, so after a kick during a damp STATUS byte 0 reads 3; the next DAMP
   starts a new damp.
 * The mode stays where the Pi put it after a kick, a timeout or the end of a damp, until a different command arrives.
@@ -158,14 +159,15 @@ power stage below it enforces the dead time on its own.
   when HV falls to **30 V** (the plunger can't hold the ball below that, so the Pi is told it failed; to tune if it
   causes false failures). Either way the Pi gets `EV_DAMP_DONE`, and charging comes back on.
 * **Renew:** a DAMP while damping restarts the timeout (its new timeout and duty are used; the running PWM keeps its
-  frequency). No new Initial Kick, and an armed kick stays armed.
-* **Kick during a damp:** an AUTOKICK while the PWM holds the ball arms a kick inside the damp, 100 ms after the
-  AUTOKICK (`DAMP_BEAM_BLANK_MS`, so plunger bounce can't trip the beam). The PWM keeps holding until the ball
-  breaks the beam, then: stop the PWM (`EV_DAMP_DONE`) → wait **50 ms** for the solenoid current to die down → kick
-  (`EV_KICK_FIRED`) from the Kick sheet's Wait for Kick. The ball isn't held during the 50 ms, so it may be cut to 0 or
-  removed after bench tests. If the bank is below 100 V by then, Wait for Kick lets the charger top up first. A kick that never gets a ball ends with the damp
-  (`EV_ARM_EXPIRED`). An AUTOKICK before the PWM starts goes to Autokick Mode instead.
-  **Caution:** the held-out plunger may block the break-beam during a damp; to test (mode review note DMP-5).
+  frequency). No new Initial Kick.
+* **Kick during a damp:** an AUTOKICK from Initial Kick on means "the ball is caught, kick it". 100 ms after the
+  AUTOKICK (`DAMP_BEAM_BLANK_MS`, plunger bounce after the Initial Kick) the PWM stops (`EV_DAMP_DONE`) → wait
+  **50 ms** for the solenoid current to die down (pending tuning) → the Kick sheet's Wait for Kick arms, with the
+  charger free to top up → the robot drives the ball into the beam → kick (`EV_KICK_FIRED`) with no coil wait in
+  between. The beam can't see the ball while the plunger is held out (mode review DMP-5), so the hold stops before the
+  beam is used; nothing is armed during the hold, Stop PWM or Coil Off Wait. No ball within 2 s of the AUTOKICK →
+  Timeout (`EV_ARM_EXPIRED` b = 1). An AUTOKICK inside the 100 ms blank when the damp ends → Arm Expired
+  (`EV_ARM_EXPIRED` b = 0). An AUTOKICK before Initial Kick goes to Autokick Mode instead.
 * Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–5000 µs.
 
 ### Charging (`charge_sm/`, chart page 5)
@@ -301,7 +303,8 @@ pulse length, no kick while idle, ...).
   the settle after the Initial Kick, the 50 ms coil wait during a damp, the 30 V damp floor, the 100 ms beam blanking.
 * Drawing chart pages 6 (sensors) and 7 (hardware).
 * Team items T-1 to T-4 and the Pi heartbeat (R-1); STATUS byte 0 (above).
-* Ball detection during a damp (mode review DMP-5).
+* Ball detection during a damp (mode review DMP-5): solved by stopping the hold on the AUTOKICK; bench-check that
+  the beam is clear once Coil Off Wait ends.
 
 ## History
 

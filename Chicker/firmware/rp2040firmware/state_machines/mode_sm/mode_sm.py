@@ -34,18 +34,17 @@ WAIT_FOR_SETTLE = const(16)          # "Wait for Settle": 5 x PW after the Initi
 START_DAMPING_PWM = const(17)        # "Start Damping PWM" (one pass)
 WAIT = const(18)                     # "Wait": the PWM holds the ball
 RENEW_DAMP = const(19)               # "Renew Damp": a repeat DAMP, renew the PWM (one pass)
-DAMP_ARM_KICK = const(20)            # "Damp Arm Kick": the beam may assign a kick from now (one pass)
-HV_DUTY_ADJUSTMENT = const(21)       # "HV Duty Adjustment": duty corrected for HV, every 25 ms (one pass)
-STOP_PWM = const(22)                 # "Stop PWM": the ball is assigned (one pass)
-COIL_OFF_WAIT = const(23)            # "Coil Off Wait": 50 ms for the solenoid current, then Wait for Kick
-DAMP_DONE = const(24)                # "Damp Done": timeout or HV <= 30 V (one pass)
-ARM_EXPIRED = const(25)              # "Arm Expired": a kick asked for was never assigned (one pass)
+HV_DUTY_ADJUSTMENT = const(20)       # "HV Duty Adjustment": duty corrected for HV, every 25 ms (one pass)
+STOP_PWM = const(21)                 # "Stop PWM": an AUTOKICK during the damp lets the ball go (one pass)
+COIL_OFF_WAIT = const(22)            # "Coil Off Wait": 50 ms for the solenoid current, then Wait for Kick
+DAMP_DONE = const(23)                # "Damp Done": timeout or HV <= 30 V (one pass)
+ARM_EXPIRED = const(24)              # "Arm Expired": an AUTOKICK inside the 100 ms blank, the damp ended (one pass)
 
 NAMES = ("NotReady", "IdleMode", "ChargeMode",
          "DeArmKick", "KickReady", "WaitForSpacing", "ArmKick", "WaitForKick", "KickChargeHold",
          "KickWithPWAssigned", "Timeout",
          "DeArmDamp", "DampReady", "WaitForSpacingAndHV", "DampChargeHold", "InitialKick", "WaitForSettle",
-         "StartDampingPWM", "Wait", "RenewDamp", "DampArmKick", "HVDutyAdjustment", "StopPWM", "CoilOffWait",
+         "StartDampingPWM", "Wait", "RenewDamp", "HVDutyAdjustment", "StopPWM", "CoilOffWait",
          "DampDone", "ArmExpired")
 
 # STATUS byte 0: the Pi only needs which sheet, not the state
@@ -55,7 +54,7 @@ STATUS_DAMP = const(4)
 
 class ModeInputs:
     """Everything the mode machine reads, filled by app.py every loop pass."""
-    __slots__ = ("ready", "command", "HV_voltage", "done_state", "pwm_running", "time_since_last_pulse_ms",
+    __slots__ = ("ready", "command", "HV_voltage", "done_state", "time_since_last_pulse_ms",
                  "time_since_last_pulse_us")
 
     def __init__(self):
@@ -70,9 +69,6 @@ class ModeInputs:
 
         # LT3750 DONE pin: 0 = the charger is not running
         self.done_state = 0
-
-        # kicker driver: the damping PWM is on (Which Mode? holds an AUTOKICK off)
-        self.pwm_running = False
 
         # kicker driver: any pulse, kick or damp (the PWM's last pulse is when it stopped)
         self.time_since_last_pulse_ms = 0
@@ -129,8 +125,8 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # the beam saw the ball while armed, latched until a De-arm state
         self.kick_assigned = 0
 
-        # Damp Arm Kick happened, latched until De-arm Damp
-        self.kick_armed = 0
+        # Initial Kick until the damp ends: an AUTOKICK is a real kick, not a switch
+        self.damp_active = 0
 
         # ---- the damp: a DAMP is waiting for Damp Ready or Wait
         self.new_damp_request = 0
@@ -209,7 +205,7 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
             self._damp_timer_start_ms = now_ms
 
         elif command.mode == P.MODE_AUTOKICK:
-            # Kick Ready starts the kick, the damp's Wait arms it
+            # Kick Ready starts the kick, the damp's Wait stops the PWM for it
             self.new_kick_request = 1
 
             # the GUARD's cap: out of range still fires, at the nearest limit

@@ -112,6 +112,9 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
    Not over `mpremote mount`: there the CAN driver's import runs out of RAM (results below).
 4. **Scenarios at the real timings,** PASS / FAIL with every gap measured: Stop/Restart in Thonny, then the same
    lines with `scenarios.run_all(False)`.
+   **Real shell** (reed flywired to GPIO 28, added 2026-12-15): the same lines with `scenarios.run_real_shell()`. It
+   prints when to put the shell on, take it off and put it back (20 s for each), and checks Not Ready, the Pi's
+   `0x2A3 [0]` override, and Idle again after the 3 s on-wait.
 5. **Demo:** `mpremote mount . run bench/onboard/fake_plant.py`, then type `charge`, `kick 500`, `damp 30000 12`, `idle`.
    Check first that typed commands still reach the console while `mpremote mount` is running (mount uses the same USB
    line). If they don't, run the demo from Thonny with the files copied into a test folder, and delete it after.

@@ -94,7 +94,7 @@ from hardware.kicker import (damp_duty, NO_KICKER_ACTION, ACT_FIRE_PW, ACT_START
                              ACT_STOP_PWM, kick_PW_for_HV)
 ```
 
-`KICK_WITH_PW_ASSIGNED` in `_outputs_on_kick_sheet`, before:
+`KICK_WITH_PW_ASSIGNED` in `_output_logic`, before:
 ```python
             self.kicker_action = (ACT_FIRE_PW, self.kick_PW)
 

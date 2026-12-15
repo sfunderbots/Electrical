@@ -9,6 +9,9 @@
 #   slow motion    mpremote mount . exec "import sys; sys.path.insert(0, '/remote/bench/onboard');
 #                                         import scenarios; scenarios.run_all(True)"
 # Slow motion stretches the kicker timings (fake_board.py) so the CAN LED shows each pulse and hold.
+# /* NEW: the shell with the real reed, you move the shell when it asks */
+#   real shell     ... import scenarios; scenarios.run_real_shell()
+# /* END ========================== */
 # See docs/plans/BOARD-TEST-PLAN.md, Session 1.
 
 import sys
@@ -18,6 +21,9 @@ sys.path.insert(0, "/remote/bench/onboard")
 
 import gc
 import utime
+# /* NEW: the real reed ADC, for run_real_shell */
+from machine import ADC, Pin
+# /* END ========================== */
 from comms import protocol as P
 from hardware import sensors
 from app import App
@@ -869,30 +875,33 @@ def scenario_damp_renew(bench):
 
 
 def scenario_kick_during_damp(bench):
-    """AUTOKICK during the hold: arms after the beam blank, the ball stops the PWM, coil off wait, fire."""
+    """AUTOKICK during the hold: the PWM stops after the beam blank, coil off wait, Wait for Kick arms, the ball fires."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
     kick_sent_ms = utime.ticks_ms()
     bench.send_kick()
 
-    # /* CHANGED: one machine; the fire is on the Kick sheet, and a repeat AUTOKICK in Coil Off Wait */
-    # Damp Arm Kick lasts one pass, so wait for it straight away
-    arm_ms = bench.wait_for_state("mode", "DampArmKick", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
-    bench.check_gap("kick arms after the beam blank", kick_sent_ms, arm_ms, constants.DAMP_BEAM_BLANK_MS)
-
-    # pwm_running held the AUTOKICK off, so it is still the Damp sheet
+    # /* CHANGED: the AUTOKICK stops the PWM itself; the beam can't see the ball while the plunger is out */
+    # damp_active holds the AUTOKICK off, so it is still the Damp sheet inside the blank
+    bench.run_for(constants.DAMP_BEAM_BLANK_MS // 2)
     status_mode = bench.app.mode.status_mode()
     bench.check("AUTOKICK held during the PWM", status_mode == 4, "status mode %d" % status_mode)
-    bench.board.set_beam(True)
-    stop_ms = bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+
+    # Stop PWM lasts one pass, so wait for it straight away
+    stop_ms = bench.wait_for_state("mode", "StopPWM", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
+    bench.check_gap("PWM stops after the beam blank", kick_sent_ms, stop_ms, constants.DAMP_BEAM_BLANK_MS)
     bench.wait_for_state("mode", "CoilOffWait", SHORT_WAIT_MS)
 
-    # Stop PWM set mode to AUTOKICK, so a repeat is a renew and keeps kick_assigned
+    # Stop PWM set mode to AUTOKICK, so a repeat is a renew
     bench.send_kick()
-    fire_ms = bench.wait_for_state("mode", "KickWithPWAssigned", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
+    armed_ms = bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
+    bench.check_gap("Coil Off Wait before arming", stop_ms, armed_ms, constants.DAMP_COIL_OFF_WAIT_MS)
+
+    # the robot drives the ball into the beam
+    bench.board.set_beam(True)
+    bench.wait_for_state("mode", "KickWithPWAssigned", SHORT_WAIT_MS)
     # /* END ========================== */
-    bench.check_gap("Coil Off Wait before the fire", stop_ms, fire_ms, constants.DAMP_COIL_OFF_WAIT_MS)
     bench.board.set_beam(False)
     bench.run_for(SHORT_WAIT_MS)
     bench.check_event("EV_DAMP_DONE at the stop", P.EV_DAMP_DONE, "a", None, events_before)
@@ -905,13 +914,15 @@ def scenario_damp_kick_low_hv(bench):
     constants = bench.constants
     start_damp(bench)
     bench.send_kick()
-    bench.wait_for_state("mode", "DampArmKick", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
 
     # too low to kick: the charger must top up first
     bench.plant.HV_voltage = constants.KICK_MIN_HV - 10.0
-    bench.board.set_beam(True)
-    bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+
+    # /* CHANGED: the AUTOKICK stops the PWM itself, the ball comes in once Wait for Kick arms */
+    bench.wait_for_state("mode", "StopPWM", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
     bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
+    bench.board.set_beam(True)
+    # /* END ========================== */
     recharge_timeout_ms = constants.CHARGE_SPACING_MS + constants.CHARGE_TIMEOUT_MS
     bench.wait_for_state("mode", "KickChargeHold", recharge_timeout_ms)
     bench.wait_for_state("mode", "KickWithPWAssigned", constants.CHARGE_TIMEOUT_MS)
@@ -952,25 +963,43 @@ def scenario_idle_stops_damp(bench):
 # /* END ========================== */
 
 
-def scenario_damp_arm_timeout(bench):
-    """AUTOKICK during the hold, no ball: the damp times out, Arm Expired, EV_ARM_EXPIRED b = 1."""
+# /* CHANGED: was scenario_damp_arm_timeout; the AUTOKICK now stops the PWM, so no ball times out on the Kick sheet */
+def scenario_damp_kick_no_ball(bench):
+    """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED b = 1."""
+    constants = bench.constants
+    events_before = len(bench.events)
+    start_damp(bench)
+    autokick_ms = utime.ticks_ms()
+    bench.send_kick()
+    bench.wait_for_state("mode", "WaitForKick", constants.DAMP_BEAM_BLANK_MS + constants.DAMP_COIL_OFF_WAIT_MS
+                         + WAIT_MARGIN_MS)
+
+    # kick_timer counts from the AUTOKICK, not from Wait for Kick
+    timeout_ms = bench.wait_for_state("mode", "Timeout", constants.KICK_ARM_TIMEOUT_MS + WAIT_MARGIN_MS)
+    bench.check_gap("armed kick expires 2 s after the AUTOKICK", autokick_ms, timeout_ms, constants.KICK_ARM_TIMEOUT_MS)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "b", 1, events_before)
+    bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
+    bench.check_state("mode", "KickReady")
+    bench.check_pin("kick LED", 0)
+
+
+def scenario_damp_kick_in_blank(bench):
+    """AUTOKICK, then the damp ends inside the 100 ms blank: Arm Expired, EV_ARM_EXPIRED b = 0."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
     bench.send_kick()
 
-    # armed once the beam blank has passed
-    bench.wait_for_state("mode", "DampArmKick", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
-
-    # no ball: the damp runs out while the kick is still armed
-    bench.wait_for_state("mode", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
+    # the bank drains before the blank passes, so the damp ends first
+    bench.plant.HV_voltage = constants.DAMP_MIN_HOLD_HV - 5.0
+    bench.wait_for_state("mode", "DampDone", constants.DAMP_BEAM_BLANK_MS)
 
     # Arm Expired lasts one pass, so wait for it straight away
     bench.wait_for_state("mode", "ArmExpired", SHORT_WAIT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "b", 1, events_before)
+    bench.check_event("EV_ARM_EXPIRED, never armed", P.EV_ARM_EXPIRED, "b", 0, events_before)
     bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
-    bench.check_state("mode", "DampReady")
     bench.check_pin("kick LED", 0)
 # /* END ========================== */
 
@@ -1009,7 +1038,7 @@ SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_ends_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
              scenario_damp_kick_low_hv, scenario_damp_low_hv, scenario_idle_stops_damp,
-             scenario_damp_arm_timeout, scenario_bad_frames)
+             scenario_damp_kick_no_ball, scenario_damp_kick_in_blank, scenario_bad_frames)
 # /* END ========================== */
 
 
@@ -1041,6 +1070,57 @@ def run_profile(slow_motion):
         sys.print_exception(error)
     finally:
         bench.finish()
+
+
+# /* END ========================== */
+# /* NEW: the real reed on GPIO 28; a person moves the shell, so kept out of run_all */
+# each step waits this long for the shell to be moved
+OPERATOR_WAIT_MS = 20000
+
+
+def run_real_shell():
+    """Real reed: shell off -> Not Ready, the Pi's 0x2A3 overrides it, shell back on -> Idle."""
+    test_constants = make_test_constants(False)
+    results = []
+    bench = Bench(test_constants, results)
+    try:
+        # the real reed in place of the fake one; Board already set GPIO 9 to no pull
+        bench.board.adc_shell = ADC(Pin(test_constants.PIN_ADC_SHELL))
+
+        # the shell monitor is on at boot, so ready needs the reed closed
+        print("\n== put the shell ON (reed closed)")
+        bench.wait_for_state("mode", "IdleMode", OPERATOR_WAIT_MS)
+
+        print("\n== take the shell OFF")
+        events_before = len(bench.events)
+        bench.wait_for_state("mode", "NotReady", OPERATOR_WAIT_MS)
+        bench.check_event("EV_SHELL_READING off", P.EV_SHELL_READING, "a", sensors.SHELL_IS_OFF, events_before)
+
+        # shell still off: the Pi can always get the board back by ignoring the shell
+        bench.send_frame(test_constants.CAN_ID_SHELL_MONITOR, P.encode_shell_monitor(0))
+        bench.wait_until_ready()
+
+        # monitor back on with the shell still off: not ready again
+        bench.send_frame(test_constants.CAN_ID_SHELL_MONITOR, P.encode_shell_monitor(1))
+        bench.wait_for_state("mode", "NotReady", SHORT_WAIT_MS)
+
+        # "on" needs the reed properly closed for SHELL_ON_WAIT_MS first
+        print("\n== put the shell back ON")
+        events_before = len(bench.events)
+        bench.wait_for_state("mode", "IdleMode", OPERATOR_WAIT_MS)
+        bench.check_event("EV_SHELL_READING on", P.EV_SHELL_READING, "a", sensors.SHELL_IS_ON, events_before)
+    except Exception as error:      # noqa - pins safe and the error shown
+        sys.print_exception(error)
+    finally:
+        bench.finish()
+
+    # the summary at the end
+    failures = 0
+    for result in results:
+        if result[0] == "FAIL":
+            failures += 1
+
+    print("\n%d checks, %d failed" % (len(results), failures))
 
 
 # /* END ========================== */

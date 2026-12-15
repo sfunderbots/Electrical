@@ -32,6 +32,8 @@ class ChargeNextStateLogic:
         """ANY STATE boxes, checked first because safety beats everything else."""
         stop_requested = inputs.chg_stop_mode_ctrl == 1
         hold_requested = inputs.battery_ok == 1 and not stop_requested and inputs.chg_hold_mode_ctrl == 1
+
+        # default case: no state change, unless an arrow below is true
         next_state = None
 
         if self.state == DISABLED:
@@ -68,6 +70,8 @@ class ChargeNextStateLogic:
     def _next_state_from_current_state(self, now_ms, inputs):
         """switch (state): one branch per chart state. Only picks the next state."""
         constants = self.constants
+
+        # default case: no state change, unless an arrow below is true
         next_state = None
 
         # /* CHANGED: no first_cycle, the GUARD always has a last chg */

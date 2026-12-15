@@ -195,6 +195,7 @@ class App:
 
         # /* CHANGED: the old mode machine took the sensors itself, and a bridge rejected what it refused */
         # /* CHANGED: one machine now, Kick and Damp were separate */
+        # /* CHANGED: pwm_running removed, the machine keeps damp_active itself */
         # 4. mode machine
         mode_inputs = self.mode_inputs
         mode_inputs.ready = supervisor.ready
@@ -207,7 +208,6 @@ class App:
 
         mode_inputs.HV_voltage = self.HV_voltage
         mode_inputs.done_state = board.done.value()
-        mode_inputs.pwm_running = kicker.pwm_running
         mode_inputs.time_since_last_pulse_ms = kicker.time_since_last_pulse_ms(now_ms)
         mode_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(utime.ticks_us())
         self.mode.update_state(now_ms, mode_inputs)

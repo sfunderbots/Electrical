@@ -60,7 +60,8 @@ The kick pin belongs to one PIO program from boot to shutdown. Each action is a 
 | [ ] | stop PWM | ends a running hold (an abort); a single kick pulse is left to finish | pin still high → `F_KICKER_READBACK` |
 | [ ] | abort | pin LOW within one PIO cycle, everything queued dropped | pin still high → `F_KICKER_READBACK` |
 
-- Outputs: `pwm_running` (a hold is running; to Mode, Kick, Damp), `last pulse time` (Open 1), `ok` (self-test).
+- Outputs: `pwm_running` (a hold is running; only app.py's GC quiet check reads it, Mode keeps `damp_active`),
+  `last pulse time` (Open 1), `ok` (self-test).
 - Every pass, after the actions: **service** keeps the PIO fed during a hold, at most one 25 ms segment queued
   behind the running one (`DAMP_SEGMENT_MS`), and sets `pwm_running = 0` when the hold has run out.
 - PW outside `KICK_MIN_US`–`KICK_MAX_US` stops the program (see Crash flowchart). The Kick and Damp GUARDs cap PW

@@ -9,7 +9,7 @@ from state_machines.mode_sm.mode_sm import (
     DE_ARM_KICK, KICK_READY, WAIT_FOR_SPACING, ARM_KICK, WAIT_FOR_KICK, KICK_CHARGE_HOLD, KICK_WITH_PW_ASSIGNED,
     TIMEOUT,
     DE_ARM_DAMP, DAMP_READY, WAIT_FOR_SPACING_AND_HV, DAMP_CHARGE_HOLD, INITIAL_KICK, WAIT_FOR_SETTLE,
-    START_DAMPING_PWM, WAIT, RENEW_DAMP, DAMP_ARM_KICK, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
+    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
     ARM_EXPIRED)
 
 
@@ -19,21 +19,14 @@ class ModeNextStateLogic:
 
     Functions:
       1. _next_state_logic: the next state, or None to stay in this one
-      2. _next_state_from_any_state: ANY STATE 1 and 2
-      3. _which_mode: the Which Mode? diamond
-      4. _next_state_on_mode_sheet / _kick_sheet / _damp_sheet: switch (state), one branch per chart state
+      2. _next_state_from_any_state: ANY STATE 1 and 2, with the Which Mode? diamond
+      3. _next_state_from_current_state: switch (state), one branch per chart state
     """
     def _next_state_logic(self, now_ms, inputs):
         """Pick the next state, highest priority first. None means stay in this state."""
         next_state = self._next_state_from_any_state(inputs)
         if next_state is None:
-            # each sheet's states are numbered together, so a range finds the sheet
-            if self.state <= CHARGE_MODE:
-                next_state = self._next_state_on_mode_sheet(inputs)
-            elif self.state <= TIMEOUT:
-                next_state = self._next_state_on_kick_sheet(now_ms, inputs)
-            else:
-                next_state = self._next_state_on_damp_sheet(now_ms, inputs)
+            next_state = self._next_state_from_current_state(now_ms, inputs)
 
         return next_state
 
@@ -41,6 +34,8 @@ class ModeNextStateLogic:
     def _next_state_from_any_state(self, inputs):
         """ANY STATE 1 and 2, both except Not Ready. Box 1 first, so a command never beats a fault."""
         command = inputs.command
+
+        # default case: no state change, unless an arrow below is true
         next_state = None
 
         if self.state == NOT_READY:
@@ -53,7 +48,21 @@ class ModeNextStateLogic:
 
         elif command is not None and command.mode != self.mode:
             # ANY STATE 2: a different mode; a renew stays, Renew Command already latched it
-            next_state = self._which_mode(command, inputs)
+
+            # Which Mode? diamond
+            if command.mode == P.MODE_IDLE:
+                next_state = IDLE_MODE
+
+            elif command.mode == P.MODE_CHARGE:
+                next_state = CHARGE_MODE
+
+            elif command.mode == P.MODE_AUTOKICK and self.damp_active == 0:
+                # Kick Mode Connector; while damp_active it stays, the damp's Wait takes it
+                next_state = DE_ARM_KICK
+
+            elif command.mode == P.MODE_DAMP:
+                # Damp Mode Connector
+                next_state = DE_ARM_DAMP
 
         else:
             # no ANY STATE box applies, check the state's own arrows
@@ -61,48 +70,29 @@ class ModeNextStateLogic:
 
         return next_state
 
-    def _which_mode(self, command, inputs):
-        """Which Mode?: where a new mode goes. None = no state change."""
+    # ==================================================================== every state
+    def _next_state_from_current_state(self, now_ms, inputs):
+        """switch (state): one branch per chart state, the sheets in chart order."""
+        constants = self.constants
+
+        # default case: no state change, unless an arrow below is true
         next_state = None
 
-        if command.mode == P.MODE_IDLE:
-            next_state = IDLE_MODE
-
-        elif command.mode == P.MODE_CHARGE:
-            next_state = CHARGE_MODE
-
-        elif command.mode == P.MODE_AUTOKICK and not inputs.pwm_running:
-            # Kick Mode Connector
-            next_state = DE_ARM_KICK
-
-        elif command.mode == P.MODE_DAMP:
-            # Damp Mode Connector
-            next_state = DE_ARM_DAMP
-
-        else:
-            # an AUTOKICK during the damp's PWM: Renew Command latched it, the damp's Wait arms it
-            next_state = None
-
-        return next_state
-
-    # ==================================================================== Mode sheet
-    def _next_state_on_mode_sheet(self, inputs):
-        """switch (state) on the Mode sheet. Idle and Charge only leave by ANY STATE 1 or 2."""
-        next_state = None
-
+        # ---------------------------------------------------------------- Mode sheet
         if self.state == NOT_READY:
             if inputs.ready == 1:
                 next_state = IDLE_MODE
 
-        return next_state
+        elif self.state == IDLE_MODE:
+            # only leaves by ANY STATE 1 or 2
+            pass
 
-    # ==================================================================== Kick sheet
-    def _next_state_on_kick_sheet(self, now_ms, inputs):
-        """switch (state) on the Kick sheet. Only picks the next state."""
-        constants = self.constants
-        next_state = None
+        elif self.state == CHARGE_MODE:
+            # only leaves by ANY STATE 1 or 2
+            pass
 
-        if self.state == DE_ARM_KICK:
+        # ---------------------------------------------------------------- Kick sheet
+        elif self.state == DE_ARM_KICK:
             # next pass
             next_state = KICK_READY
 
@@ -143,16 +133,9 @@ class ModeNextStateLogic:
             # next pass
             next_state = DE_ARM_KICK
 
-        return next_state
-
-    # ==================================================================== Damp sheet
-    def _next_state_on_damp_sheet(self, now_ms, inputs):
-        """switch (state) on the Damp sheet, Wait's arrows in numbered order. Only picks the next state."""
-        constants = self.constants
-        next_state = None
-
+        # ---------------------------------------------------------------- Damp sheet
         # ---- starting a damp
-        if self.state == DE_ARM_DAMP:
+        elif self.state == DE_ARM_DAMP:
             # next pass
             next_state = DAMP_READY
 
@@ -190,39 +173,33 @@ class ModeNextStateLogic:
             next_state = WAIT
 
         # ---- the damp loop
+        # Wait's arrows in numbered order
         elif self.state == WAIT:
             kick_timer = utime.ticks_diff(now_ms, self._kick_timer_start_ms)
             damp_timer = utime.ticks_diff(now_ms, self._damp_timer_start_ms)
             hv_adjust_timer = utime.ticks_diff(now_ms, self._hv_adjust_timer_start_ms)
 
-            # (2) waits out the plunger bounce, so a flicker can't assign the kick
+            # (2) waits out the plunger bounce after the Initial Kick
             kick_blank_passed = kick_timer >= constants.DAMP_BEAM_BLANK_MS
 
-            # (4) below 30 V the hold doesn't work, so don't keep pulsing the IGBT
+            # (3) below 30 V the hold doesn't work, so don't keep pulsing the IGBT
             damp_timed_out = damp_timer >= self.damp_timeout_ms
             bank_drained = inputs.HV_voltage <= constants.DAMP_MIN_HOLD_HV
 
             # (1) a repeat DAMP
             if self.new_damp_request == 1:
                 next_state = RENEW_DAMP
-            # (2) an AUTOKICK during the damp
+            # (2) an AUTOKICK during the damp: the beam can't see the ball while the plunger is out, so let it go
             elif self.new_kick_request == 1 and kick_blank_passed:
-                next_state = DAMP_ARM_KICK
-            # (3) the ball is assigned, before the timeout: it is already there
-            elif self.kick_assigned == 1:
                 next_state = STOP_PWM
-            # (4)
+            # (3)
             elif damp_timed_out or bank_drained:
                 next_state = DAMP_DONE
-            # (5) the caps drain while damping, so the duty must rise
+            # (4) the caps drain while damping, so the duty must rise
             elif hv_adjust_timer >= constants.DAMP_ADJUST_PERIOD_MS:
                 next_state = HV_DUTY_ADJUSTMENT
 
         elif self.state == RENEW_DAMP:
-            # next pass
-            next_state = WAIT
-
-        elif self.state == DAMP_ARM_KICK:
             # next pass
             next_state = WAIT
 
@@ -238,16 +215,16 @@ class ModeNextStateLogic:
         elif self.state == COIL_OFF_WAIT:
             # the solenoid current must die down before the fire
             if inputs.time_since_last_pulse_ms >= constants.DAMP_COIL_OFF_WAIT_MS:
-                # Kick during Damp Connector: the latches must survive, so not De-arm Kick
+                # Kick during Damp Connector: skips Kick Ready's 500 ms spacing, new_kick_request is kept
                 next_state = WAIT_FOR_KICK
 
         # ---- the damp ends
         elif self.state == DAMP_DONE:
             # (1) every AUTOKICK ends with EV_KICK_FIRED or EV_ARM_EXPIRED
-            if self.kick_armed == 1 or self.new_kick_request == 1:
+            if self.new_kick_request == 1:
                 next_state = ARM_EXPIRED
             # (2)
-            elif self.kick_armed == 0 and self.new_kick_request == 0:
+            elif self.new_kick_request == 0:
                 next_state = DE_ARM_DAMP
 
         elif self.state == ARM_EXPIRED:

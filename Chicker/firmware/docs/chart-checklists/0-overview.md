@@ -54,7 +54,7 @@ in the code, so they are drawn last.
 
 [Charge] ── charge_req, discharge_req ──▶ {Power stage} ── charge_on (time since last chg) ──▶ [Charge]
 
-{Kicker driver} ── pwm_running, last pulse time ──▶ [Mode], [Kick], [Damp]
+{Kicker driver} ── last pulse time ──▶ [Mode]
 
 {Break-beam} ── beam_on (interrupt) ──▶ {LED}, [Supervisor] (FL_BALL_IN_BEAM), [Kick], [Damp] (Assign Kick)
 ```
