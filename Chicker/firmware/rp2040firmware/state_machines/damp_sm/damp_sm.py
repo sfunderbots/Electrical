@@ -1,5 +1,5 @@
 # /* NEW ========================== */
-# Damp machine, chart page 4 (flowcharts/damp-sm.drawio, docs/archive/chart-checklists/4-damp.md).
+# Damp machine, chart page 4 (docs/archive/flowcharts-v2-split/damp-sm.drawio, docs/archive/chart-checklists/4-damp.md).
 
 from micropython import const
 from comms import protocol as P

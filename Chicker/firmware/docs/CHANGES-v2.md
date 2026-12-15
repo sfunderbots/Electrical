@@ -17,7 +17,7 @@ MicroPython.
 
 | Document | What it is |
 |---|---|
-| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sm`, `damp-sm`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5 |
+| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the merged machine being drawn, the split versions the code follows are in `docs/archive/flowcharts-v2-split/` |
 | `docs/chart-checklists/` | every box and arrow of each page in text, one file per page: 0 overview, 6 sensors, 7 hardware (drivers that already work, drawn last). Pages 1–5 are drawn; their checklists are in `docs/archive/chart-checklists/` |
 | `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the old mode machine into supervisor, mode, kick and damp (built 2026-12-14) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |

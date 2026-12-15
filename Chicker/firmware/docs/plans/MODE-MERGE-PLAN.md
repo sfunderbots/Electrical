@@ -1,0 +1,111 @@
+# Mode, Kick and Damp merged into one machine
+
+Status 2026-12-15: **drawn** (`flowcharts/mode-sm.png`, `kick-sheet.png`, `damp-sheet.png`; the `.drawio` files are not
+in the repo yet). **Not built.** Replaces the Mode / Kick / Damp part of `MODE-SPLIT-PLAN.md`; the supervisor and Charge
+stay as that plan built them. The code still follows the split charts in `../archive/flowcharts-v2-split/`. Build it
+before the HV bring-up, so the HV tests run on the design we keep. **The charts are the source; where this plan and a
+chart differ, the chart is right.**
+
+## Why
+
+Kick and Damp never run at the same time: the mode decides whose turn it is. Separate machines are worth it when
+things run in parallel (Charge charges through every mode, so it stays its own machine). Splitting Kick and Damp off
+made three machines that keep telling each other what is happening, when only one is ever doing anything:
+
+| Signal or state | Only there because of the split |
+|---|---|
+| `kick_enable`, `damp_enable`, `command` passed through | Mode telling Kick / Damp to run or stop |
+| Abort Kick, Abort Damp, an ANY STATE box on both pages | Kick / Damp answering the enable |
+| `kick_wants_chg_hold`, `damp_wants_chg_hold` | Kick / Damp asking Mode to hold the charger |
+| two `kicker_action`, two `event`, run in order in app.py | two machines on one kicker pin |
+| Assign Kick and Renew Command on two pages, two `armed` | each machine taking its own commands and beam |
+| the `pwm_running` diamond in Mode | Mode working out whether an AUTOKICK is Damp's or Kick's |
+| Recharge for Kick, Kick Charge Hold, Kick with PW Assigned on the damp page | Damp drawing its own copy of the kick |
+
+Each hand-off is also a pass where the machines can disagree. With one machine the state name says everything that is
+happening. The split fixed a drawing problem (one sheet was unreadable); separate **sheets** fix that, so the merged
+machine is still drawn on three. The code is one machine.
+
+## What goes where
+
+```
+[Supervisor]  ready, command
+     |
+     v
+  [Mode]  one machine, three sheets --- chg_stop_mode_ctrl, chg_hold_mode_ctrl ---> [Charge]
+     |    Mode, Kick, Damp
+     +--- kicker_action ---> {kicker-driver}      armed, event ---> [Supervisor]
+```
+
+26 states: Mode sheet 3, Kick sheet 8, Damp sheet 15.
+
+## The three sheets
+
+**Mode sheet** (`mode-sm.png`): Not Ready, Idle Mode, Charge Mode.
+- ANY STATE 1 (except Not Ready): `ready == 0` → Not Ready.
+- ANY STATE 2 (except Not Ready): `command` → Which Mode?: `MODE_IDLE` → Idle Mode, `MODE_CHARGE` → Charge Mode,
+  `MODE_AUTOKICK && damp PWM isn't running` → De-arm Kick (Kick sheet), `MODE_DAMP` → De-arm Damp (Damp sheet),
+  else → no state change (an AUTOKICK during the damp's PWM: Renew Command latched it, the damp's Wait (2) arms it).
+- "Damp PWM running" = Start Damping PWM, Wait, Renew Damp, Damp Arm Kick, HV Duty Adjustment, Stop PWM, Coil Off Wait.
+- Not Ready, Idle Mode and Charge Mode output `kicker_action = stop PWM`. That replaces Abort Kick / Abort Damp: the
+  damping PWM is the only thing that keeps running when the machine leaves a sheet, and `stop_pwm()` does nothing when
+  it is not running. A single kick pulse in flight is left to finish (at most 5 ms).
+- **Renew Command** (every pass, before the arrows): `MODE_DAMP` → `new_damp_request = 1`, settings capped, restart
+  `damp_timer`; `MODE_AUTOKICK` → `new_kick_request = 1`, PW capped, restart `kick_timer`. No enable check: there is one
+  machine, and the supervisor rejects every command while `ready == 0`.
+- **Assign Kick** (beam interrupt): `beam_on && armed` → `kick_assigned = 1`. Drawn once.
+
+**Kick sheet** (`kick-sheet.png`): De-arm Kick → Kick Ready → Wait for Spacing → Arm Kick → Wait for Kick →
+Kick Charge Hold → Kick with PW Assigned → De-arm Kick; Wait for Kick → Timeout (`kick_assigned == 0 &&
+kick_timer >= 2 s`) → De-arm Kick.
+- Entered from the Mode sheet at De-arm Kick, and from the Damp sheet's Coil Off Wait at **Wait for Kick** (the latches
+  must survive). Wait for Kick's `HV >= 100 V && kick_assigned` is also the damp's "kick at 100 V, charge first if not";
+  its timeout can't fire on the damp's path, because the ball is already assigned.
+- De-arm Kick clears `kick_assigned` only.
+
+**Damp sheet** (`damp-sheet.png`): De-arm Damp → Damp Ready → Wait for Spacing and HV → Damp Charge Hold → Initial Kick
+→ Wait for Settle → Start Damping PWM → Wait, with the loop (Renew Damp, Damp Arm Kick, HV Duty Adjustment) as before.
+- Wait (2): `new_kick_request && kick_timer >= 100 ms` → Damp Arm Kick. Wait (3): `kick_assigned` → Stop PWM →
+  Coil Off Wait (50 ms) → Wait for Kick on the Kick sheet. The damp's kick ends like any autokick, at De-arm Kick.
+- Wait (4) → Damp Done → Arm Expired or De-arm Damp, as before.
+- De-arm Damp clears `kick_assigned`, `new_kick_request` and `kick_armed`, **not** `new_damp_request` (that is the DAMP
+  that just brought the machine there).
+
+**Variables:** one `kick_timer` (was Kick's `kick_timeout` and Damp's `kick_blank_timer`; both restarted on every
+AUTOKICK, so always equal), one `new_kick_request` (was Kick's `new_request`), one `kick_assigned`, one `armed`.
+
+## Behaviour that changes (decided)
+
+1. A fault or a mode change no longer cuts a single kick pulse in flight; it finishes (at most 5 ms). The damping PWM is
+   still stopped on the same pass.
+2. Entering the kick or the damp takes one pass more (the De-arm state, ~2 ms).
+3. The damp's kick takes about 2 passes more after Coil Off Wait (Wait for Kick, Kick Charge Hold).
+4. After a kick during a damp the machine is in the Kick sheet's states: STATUS byte 0 reads 3 (Autokick), not 4 (the
+   Pi's last command was the AUTOKICK). Tell Matt.
+5. An AUTOKICK during Stop PWM or Coil Off Wait renews the PW; today it switches to Autokick Mode and the damp's kick
+   is lost.
+
+## What needs to change in the code
+
+1. `state_machines/mode_sm/` folder, the same three-file pattern as the others: `mode_sm.py` (states, inputs, mode
+   numbers, Renew Command, Assign Kick, `update_state`), `mode_next_state_logic.py`, `mode_output_logic.py`, each with a
+   section per sheet. `mode_sm.py` at the top level goes (Python loads the folder first).
+2. `kick_sm/` and `damp_sm/` are deleted; git history keeps them. `damp_duty` and `_damp_done_event` move across as
+   they are. `ACT_ABORT` leaves the machine (`shutdown()` keeps its own pin-low for the crash path).
+3. `app.py`: one machine and one `ModeInputs` (`ready`, `command`, `HV_voltage`, `done_state`, time since the last
+   pulse in ms and µs); one `_run_kicker_action` and one `_queue_machine_event` for it; the beam interrupt calls one
+   `assign_kick`; FL_ARMED is `mode.armed`; STATUS byte 0 is the mode number (Mode sheet states 0–2, Kick sheet 3, Damp
+   sheet 4); the garbage-collection quiet check is "state is Not Ready / Idle / Charge / Kick Ready / Damp Ready and
+   the PWM is off".
+4. Telemetry: `kick=` and `damp=` go, `mode=` is the state name, add `mnum=` (the mode number). `bench/bring_up.py`
+   and `bench/onboard/scenarios.py` read the new names.
+5. `constants.py`: no new constants; `KICK_ARM_TIMEOUT_MS` and `DAMP_BEAM_BLANK_MS` are the two limits on `kick_timer`.
+6. Re-run the board scenarios (`scenarios.run_all(False)`) with the new state names; add one for an AUTOKICK during
+   Coil Off Wait (behaviour 5) and one for a damp's kick below 100 V (it charges, then fires from Wait for Kick).
+7. `to-test/kick-hv-compensation/README.md`: its edits A1–A6 point at `kick_sm/` and `damp_sm/`; re-point them.
+8. Docs: `CHANGES-v2.md`, `docs/README.md`, the archive README; `chart-checklists/0-overview.md` rows 2–4 point at the
+   new sheets once the `.drawio` files are saved.
+9. The simulator (`sim/`) is already out of date (plan step 5) and stays so.
+
+The kick-now fallback (`chart-checklists/4-damp-kick-now.md`) stays as a fallback if the beam does not work during a
+damp.

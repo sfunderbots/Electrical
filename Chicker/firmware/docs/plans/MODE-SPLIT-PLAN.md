@@ -1,5 +1,8 @@
 # Mode machine split: Supervisor, Mode, Kick, Damp
 
+**Mode, Kick and Damp are being merged back into one machine: see `MODE-MERGE-PLAN.md` (2026-12-15).** The
+supervisor and Charge stay as built here.
+
 Status 2026-12-12: **design agreed with Henry. Not drawn, not built.** Charts come first (one page per machine in
 the mode `.drawio`), then the code, reviewed element by element as before. **Draw from `../chart-checklists/`**: every
 box, output and arrow of every page. Where this plan and a checklist differ, the checklist is right.

@@ -6,9 +6,9 @@ tick each `[ ]`, then the drawn `.drawio` is checked against them box by box bef
 | File | Page | Where |
 |---|---|---|
 | `../archive/chart-checklists/1-supervisor.md` (drawn, archived 2026-12-14) | Supervisor: the Ready line, CAN Receive and CAN Send flowcharts (no states) | `flowcharts/supervisor.drawio` |
-| `../archive/chart-checklists/2-mode.md` (drawn, archived 2026-12-14) | Mode | `flowcharts/mode-sm.drawio` |
-| `../archive/chart-checklists/3-kick.md` (drawn, archived 2026-12-14) | Kick machine + its Renew Command and Assign Kick flowcharts | `flowcharts/kick-sm.drawio` |
-| `../archive/chart-checklists/4-damp.md` (drawn, archived 2026-12-14) | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | `flowcharts/damp-sm.drawio` |
+| `../archive/chart-checklists/2-mode.md` (drawn, archived 2026-12-14) | Mode | `../archive/flowcharts-v2-split/mode-sm.drawio` (archived 2026-12-15, being merged) |
+| `../archive/chart-checklists/3-kick.md` (drawn, archived 2026-12-14) | Kick machine + its Renew Command and Assign Kick flowcharts | `../archive/flowcharts-v2-split/kick-sm.drawio` (archived 2026-12-15, being merged) |
+| `../archive/chart-checklists/4-damp.md` (drawn, archived 2026-12-14) | Damp machine + its Renew Command and Assign Kick flowcharts; a kick during a damp waits for the beam | `../archive/flowcharts-v2-split/damp-sm.drawio` (archived 2026-12-15, being merged) |
 | `4-damp-kick-now.md` | Fallback, not built: a kick during a damp fires when asked, without the beam (DMP-5) | a separate page, kept |
 | `../archive/chart-checklists/5-charge.md` (drawn, archived 2026-12-14) | Changes to the existing charge chart | `flowcharts/charge-sm.drawio` |
 | `6-sensors.md` | Battery, Heartbeat, Shell machines + Shell filter, Break-beam, HV reading, DONE latch flowcharts | new page in the mode `.drawio` |

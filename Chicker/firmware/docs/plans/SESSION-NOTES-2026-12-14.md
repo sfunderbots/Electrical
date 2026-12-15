@@ -73,11 +73,30 @@ Checked against `legacy/main_robocup2026.py`, `docs/archive/flowcharts-v1/*-v2.d
 
 STATUS byte 0 numbers (above), `EV_ARM_EXPIRED` b, `EV_SAFE_CHG_DONE = 10`, fault code 4 unused.
 
+## Shell reed switch (bench, 2026-12-14)
+
+- The old reed's glass was broken: on GPIO 9 (digital, no flywire yet) it read 1 with the magnet held. The new reed
+  reads 0 held at the magnet and 1 away, read every 100 ms.
+- The reed's resistor was ~500k, which put open at ~2.75 V, above `SHELL_DISCONNECTED_MIN_V` (2.5 V), so the shell
+  would have read disconnected. Replaced with 100k: equal to R50, open at 1.65 V as `constants.py` expects.
+- Shaken hard with the magnet held: stayed 0. The magnet was at the peak (x = 6.49 mm from the reed centre, 2026
+  TDP 4.1); the reed closes from about 3 mm to 15 mm, so the ~3.5 mm margin covers how much the shell shifts when
+  put on. The magnet is fixed in the shell, so the peak is the real position. The reed design works.
+- Holder redesign (print without the supports, no stress on the glass): give the glass clearance, not a press fit,
+  and hold the reed by its leads, clamped at least 2 mm from the glass.
+- Flywire: SHELL_OFF net to GPIO 28 (`PIN_ADC_SHELL`), with 0.01 µF from GPIO 28 to ground at the pin. The divider is
+  50k seen from the ADC (100k ∥ 100k), too high for the ADC to sample accurately on its own; the cap holds the level
+  for each sample and filters HV switching noise. RC = 0.5 ms (1 ms disconnected), well under `SHELL_SAMPLE_MS`.
+
 ## Next
 
-1. Delete the four leftovers above.
-2. Decide item 2.
-3. Simulator (plan step 5): new arrow tables and tests. Telemetry now prints `mode=`, `kick=`, `damp=` state names,
+0. **Merge Mode, Kick and Damp into one machine** (`MODE-MERGE-PLAN.md`, agreed 2026-12-15): charts, then code,
+   then the board scenarios, before the HV bring-up.
+1. Flywire the shell to GPIO 28 with the 0.01 µF cap, then check open ≈ 1.65 V, closed ≈ 0 V, unplugged ≈ 3.3 V
+   at the ADC before tuning the `[BENCH]` shell thresholds.
+2. Delete the four leftovers above.
+3. Decide item 2.
+4. Simulator (plan step 5): new arrow tables and tests. Telemetry now prints `mode=`, `kick=`, `damp=` state names,
    so `bench/bring_up.py`'s `mode == "Idle"` check needs `IdleMode`.
-4. First board run done (65 checks, 0 failed from flash). Results, the video link and the open items are in
+5. First board run done (65 checks, 0 failed from flash). Results, the video link and the open items are in
    `BOARD-TEST-PLAN.md`, "Board run results (2026-12-14)".
