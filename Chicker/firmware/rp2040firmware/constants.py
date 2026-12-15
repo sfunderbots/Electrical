@@ -94,7 +94,7 @@ OVERVOLT_SAMPLES = 3             # [Henry] X-1 trips after this many readings in
 # ---------------------------------------------------------------------------
 KICK_MIN_US = 100                # [Henry] kick GUARD "PW >= 100 us"
 KICK_MAX_US = 5000               # [Henry] kick GUARD "PW <= 5000 us"
-KICK_MIN_HV = 100.0              # [Henry] Wait for Kick: "HV >= 100V && kick_assigned" (page 3); damp kick (page 4)
+KICK_MIN_HV = 100.0              # [Henry] Wait for Kick: "HV >= 100V && kick_assigned" (Kick sheet, the damp's kick too)
 KICK_ARM_TIMEOUT_MS = 2000       # [RC26] AUTOKICK_EXPIRE_THRESH_MS: an armed kick with no ball expires after this
                                  #        (Henry: "definitely include the 2s timeout, it's dangerous otherwise")
 KICK_MIN_INTERVAL_MS = 500       # [Henry] "last kick >= 500ms": two pulses closer than this combine into one
@@ -124,7 +124,7 @@ DAMP_COIL_OFF_WAIT_MS = 50       # [Henry] Coil Off Wait: "time since last pulse
 # /* END ========================== */
 # /* NEW ========================== */
 DAMP_MIN_HOLD_HV = 30.0          # [BENCH] Wait: "HV <= 30 V" ends the damp, the hold doesn't work below it
-DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_blank_timer >= 100 ms" before Arm Kick, plunger bounce
+DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_timer >= 100 ms" before Damp Arm Kick, plunger bounce
 # /* END ========================== */
 DAMP_FREQ_DEFAULT = 30000        # [RC26]
 DAMP_FREQ_MIN = 1000
@@ -212,7 +212,7 @@ HV_STALE_MS = 50                 # loop is unhealthy if the HV reading is older 
 # Garbage collection
 # ---------------------------------------------------------------------------
 # /* NEW: MicroPython pauses ~19 ms to collect, so never during a hold */
-GC_QUIET_PERIOD_MS = 250         # collect this often while Kick and Damp are idle
+GC_QUIET_PERIOD_MS = 250         # collect this often while no kick or damp is under way
 # /* END ========================== */
 
 # ---------------------------------------------------------------------------

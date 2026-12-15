@@ -5,9 +5,9 @@
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
 #   2. supervisor's Ready line, then CAN Receive: recognised frames restart the heartbeat timer,
 #      commands wait for the mode machine
-#   3. Break-beam, once per pass: Assign Kick on the Kick and Damp pages
-#   4. mode machine (one command per pass from the supervisor), then Kick, then Damp
-#   5. Run kicker actions, Kick's then Damp's, then service the hold
+#   3. Break-beam, once per pass: Assign Kick on the Mode sheet
+#   4. mode machine (Mode, Kick and Damp sheets), one command per pass from the supervisor
+#   5. Run the mode machine's kicker action, then service the hold
 #   6. DONE latch, charge machine, then the power stage drives CHARGE / ~DISCHARGE
 #   7. supervisor's CAN Send (EVENT / STATUS frames), USB telemetry, feed the watchdog
 # The only place signals move between machines, only those in the overview. No machine touches a pin.
@@ -27,10 +27,9 @@ from state_machines.charge_sm.charge_sm import ChargeSM, ChargeInputs
 from supervisor import Supervisor
 # /* END ========================== */
 # /* CHANGED: the old mode machine and its ACT_ actions */
-from state_machines.mode_sm import ModeSM, ModeInputs, NOT_READY, IDLE_MODE
-# /* CHANGED: idle states added, for the garbage collection timing */
-from state_machines.kick_sm.kick_sm import KickSM, KickInputs, DE_ARM_KICK, READY as KICK_READY
-from state_machines.damp_sm.damp_sm import DampSM, DampInputs, DE_ARM_DAMP, READY as DAMP_READY
+# /* CHANGED: Mode, Kick and Damp merged into one machine; quiet states for the garbage collection */
+from state_machines.mode_sm.mode_sm import (ModeSM, ModeInputs, NOT_READY, IDLE_MODE, CHARGE_MODE, DE_ARM_KICK,
+                                            KICK_READY, DE_ARM_DAMP, DAMP_READY)
 # /* END ========================== */
 from hardware.kicker import (ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM,
                              ACT_ABORT)
@@ -49,12 +48,10 @@ class App:
         self._boot_time = now_ms
         self.power = PowerStage(constants, board.charge, board.not_discharge, now_ms)
         self.charge = ChargeSM(constants, now_ms)
-        self.mode = ModeSM(constants, now_ms)
 
-        # /* NEW ========================== */
-        # before the beam interrupt starts, it calls their Assign Kick
-        self.kick = KickSM(constants, now_ms)
-        self.damp = DampSM(constants, now_ms)
+        # /* CHANGED: Kick and Damp were their own machines */
+        # before the beam interrupt starts, it calls its Assign Kick
+        self.mode = ModeSM(constants, now_ms)
         # /* END ========================== */
 
         self.battery = sensors.BatteryMonitor(constants)
@@ -77,9 +74,7 @@ class App:
 
         self.mode_inputs = ModeInputs()
 
-        # /* NEW ========================== */
-        self.kick_inputs = KickInputs()
-        self.damp_inputs = DampInputs()
+        # /* CHANGED: KickInputs and DampInputs removed, one machine */
         # /* END ========================== */
 
         self.charge_inputs = ChargeInputs()
@@ -151,10 +146,9 @@ class App:
         if self.board.led is not None:
             self.board.led.value(1 if self.beam_on else 0)
 
-        # /* CHANGED: was the old mode machine's update_breakbeam */
-        # Assign Kick on the Kick page, then the Damp page. Each checks its own armed
-        self.kick.assign_kick(self.beam_on)
-        self.damp.assign_kick(self.beam_on)
+        # /* CHANGED: was the old mode machine's update_breakbeam, then Kick's and Damp's */
+        # Assign Kick, drawn once on the Mode sheet
+        self.mode.assign_kick(self.beam_on)
         # /* END ========================== */
 
     # ==================================================================== main loop pass
@@ -200,7 +194,8 @@ class App:
         self._breakbeam_handler(board.beam)
 
         # /* CHANGED: the old mode machine took the sensors itself, and a bridge rejected what it refused */
-        # 4. mode machine, then Kick and Damp in the same pass
+        # /* CHANGED: one machine now, Kick and Damp were separate */
+        # 4. mode machine
         mode_inputs = self.mode_inputs
         mode_inputs.ready = supervisor.ready
 
@@ -210,38 +205,19 @@ class App:
         else:
             mode_inputs.command = None
 
+        mode_inputs.HV_voltage = self.HV_voltage
+        mode_inputs.done_state = board.done.value()
         mode_inputs.pwm_running = kicker.pwm_running
-
-        # Kick and Damp run after the mode machine, so it sees their last pass
-        mode_inputs.kick_wants_chg_hold = self.kick.kick_wants_chg_hold
-        mode_inputs.damp_wants_chg_hold = self.damp.damp_wants_chg_hold
+        mode_inputs.time_since_last_pulse_ms = kicker.time_since_last_pulse_ms(now_ms)
+        mode_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(utime.ticks_us())
         self.mode.update_state(now_ms, mode_inputs)
 
-        # read once, so Kick and Damp see the same values
-        done_state = board.done.value()
-        time_since_last_pulse_ms = kicker.time_since_last_pulse_ms(now_ms)
+        # 5. Run kicker actions (page 7)
+        # a bench dry fire runs in Idle, whose stop PWM would end it at once
+        dry_fire_running = self.dry_fire_until is not None and utime.ticks_diff(self.dry_fire_until, now_ms) > 0
+        if not dry_fire_running:
+            self._run_kicker_action(self.mode.kicker_action)
 
-        kick_inputs = self.kick_inputs
-        kick_inputs.kick_enable = self.mode.kick_enable
-        kick_inputs.command = self.mode.command
-        kick_inputs.HV_voltage = self.HV_voltage
-        kick_inputs.done_state = done_state
-        kick_inputs.time_since_last_pulse_ms = time_since_last_pulse_ms
-        self.kick.update_state(now_ms, kick_inputs)
-
-        now_us = utime.ticks_us()
-        damp_inputs = self.damp_inputs
-        damp_inputs.damp_enable = self.mode.damp_enable
-        damp_inputs.command = self.mode.command
-        damp_inputs.HV_voltage = self.HV_voltage
-        damp_inputs.done_state = done_state
-        damp_inputs.time_since_last_pulse_ms = time_since_last_pulse_ms
-        damp_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(now_us)
-        self.damp.update_state(now_ms, damp_inputs)
-
-        # 5. Run kicker actions (page 7), in the order the machines asked
-        self._run_kicker_action(self.kick.kicker_action)
-        self._run_kicker_action(self.damp.kicker_action)
         kicker.service()
         # /* END ========================== */
 
@@ -374,7 +350,7 @@ class App:
 
     # /* CHANGED: mode and charge kept event lists, now each machine has one event output */
     def _forward_events(self):
-        """Queue every machine's events for CAN Send, in page order: sensors, kick, damp, charge."""
+        """Queue every machine's events for CAN Send, in page order: sensors, mode, charge."""
         supervisor = self.supervisor
 
         # sensors page, Heartbeat: an event only when heartbeat_ok changes
@@ -397,8 +373,9 @@ class App:
             self._shell_event()
 
         # each event output lasts one pass (a one-pass state), so it is sent once
-        self._queue_machine_event(self.kick.event)
-        self._queue_machine_event(self.damp.event)
+        # /* CHANGED: was Kick's then Damp's */
+        self._queue_machine_event(self.mode.event)
+        # /* END ========================== */
         self._queue_machine_event(self.charge.event)
 
     def _queue_machine_event(self, machine_event):
@@ -412,14 +389,15 @@ class App:
         """CAN Send (supervisor), then telemetry to USB."""
         supervisor = self.supervisor
 
-        # /* CHANGED: was the old mode machine's armed */
-        # FL_ARMED: Kick or Damp has armed = 1
-        armed = self.kick.armed == 1 or self.damp.armed == 1
+        # /* CHANGED: was Kick's or Damp's armed, and byte 0 the old mode state */
+        # FL_ARMED: the mode machine's armed
+        armed = self.mode.armed == 1
         flags = supervisor.status_flags(self.power.charge_on, self.power.discharging, self.HV_voltage,
                                         armed, self.beam_on)
-        # /* END ========================== */
 
-        supervisor.can_send(now_ms, self.mode.state, flags, self.HV_voltage)
+        # STATUS byte 0: which sheet, not the state
+        supervisor.can_send(now_ms, self.mode.status_mode(), flags, self.HV_voltage)
+        # /* END ========================== */
         time_since_telemetry = utime.ticks_diff(now_ms, self._prev_time_telemetry)
         if self.telemetry_period_ms and time_since_telemetry >= self.telemetry_period_ms:
             self._prev_time_telemetry = now_ms
@@ -434,17 +412,16 @@ class App:
         kicker = self.board.kicker
 
         # /* CHANGED: mode=state/mode number; armed, assigned, duty and fault came from the old mode / charge */
-        armed = 1 if self.kick.armed == 1 or self.damp.armed == 1 else 0
-        kick_assigned = 1 if self.kick.kick_assigned == 1 or self.damp.kick_assigned == 1 else 0
-        console.write("T t=%d mode=%s kick=%s damp=%s chg=%s hv=%.1f vb=%.2f v5=%.2f done=%d beam=%d ch=%d nd=%d "
+        # /* CHANGED: kick= and damp= removed, mode= names every state; mnum= is STATUS byte 0 */
+        mode = self.mode
+        console.write("T t=%d mode=%s mnum=%d chg=%s hv=%.1f vb=%.2f v5=%.2f done=%d beam=%d ch=%d nd=%d "
                       "kp=%d armed=%d assigned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d rx=%d txe=%d "
                       "hbgap=%d lp=%d vs=%.2f shell=%d shchk=%d shflip=%d" % (
-                          now_ms, self.mode.state_name(), self.kick.state_name(), self.damp.state_name(),
-                          self.charge.state_name(),
+                          now_ms, mode.state_name(), mode.status_mode(), self.charge.state_name(),
                           self.HV_voltage, self.battery.voltage, self.voltage_5V, self.board.done.value(),
                           1 if self.beam_on else 0, 1 if self.power.charge_on else 0,
                           0 if self.power.discharging else 1, kicker.pin_level(),
-                          armed, kick_assigned, self.damp.adjusted_duty, self.supervisor.latest_fault,
+                          mode.armed, mode.kick_assigned, mode.adjusted_duty, self.supervisor.latest_fault,
                           # /* END ========================== */
                           kicker.pulses, kicker.aborts, kicker.underruns,
                           # /* CHANGED: these three were app.py's, now the supervisor's */
@@ -470,10 +447,14 @@ class App:
     # /* NEW ========================== */
     # ==================================================================== garbage collection
     def _collect_garbage_if_quiet(self, now_ms):
-        """gc.collect() every GC_QUIET_PERIOD_MS while Kick and Damp are idle."""
-        kick_idle = self.kick.state == DE_ARM_KICK or self.kick.state == KICK_READY
-        damp_idle = self.damp.state == DE_ARM_DAMP or self.damp.state == DAMP_READY
-        kicker_quiet = kick_idle and damp_idle and not self.board.kicker.pwm_running
+        """gc.collect() every GC_QUIET_PERIOD_MS while no kick or damp is under way."""
+        # /* CHANGED: was Kick's and Damp's idle states */
+        mode_state = self.mode.state
+        mode_sheet = mode_state <= CHARGE_MODE
+        kick_idle = mode_state == DE_ARM_KICK or mode_state == KICK_READY
+        damp_idle = mode_state == DE_ARM_DAMP or mode_state == DAMP_READY
+        kicker_quiet = (mode_sheet or kick_idle or damp_idle) and not self.board.kicker.pwm_running
+        # /* END ========================== */
         time_since_gc = utime.ticks_diff(now_ms, self._prev_time_gc)
 
         # MicroPython's own collection stays on, the floor if a hold runs long
@@ -508,7 +489,7 @@ class App:
         bank_empty = self.HV_voltage <= self.constants.DRY_FIRE_MAX_V
 
         # /* CHANGED: was the old mode machine's idle_like() */
-        # Kick and Damp are disabled in Not Ready and Idle Mode, so nothing else fires
+        # Not Ready and Idle Mode never fire, so nothing else pulses the kicker
         mode_state = self.mode.state
         board_idle = mode_state == NOT_READY or mode_state == IDLE_MODE
         board_safe = board_idle and self.power.discharging and bank_empty

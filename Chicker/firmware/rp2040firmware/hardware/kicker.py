@@ -40,7 +40,7 @@ COMP_HOLD_FORCE = 1
 COMP_ROBOCUP = 2
 
 # /* NEW ========================== */
-# kicker_action: what Kick and Damp ask the driver for (chart page 7)
+# kicker_action: what the mode machine asks the driver for (chart page 7)
 # Each one is a tuple, the action first, then what it needs
 ACT_NONE = 0          # (ACT_NONE,)
 ACT_FIRE_PW = 1       # (ACT_FIRE_PW, width_us)
@@ -280,7 +280,7 @@ class Kicker:
 
     # /* NEW ========================== */
     def _remember_pulse_time(self):
-        """A pulse went out now: Kick and Damp time their waits from it."""
+        """A pulse went out now: the mode machine times its waits from it."""
         self.last_pulse_time_ms = utime.ticks_ms()
         self.last_pulse_time_us = utime.ticks_us()
 

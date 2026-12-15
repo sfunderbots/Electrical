@@ -58,7 +58,7 @@ speed = 0.5 m / (frames / 240). `to-test/kick-speed-calibration` has ways to mea
 3. **The table.** At each HV point, sweep 2 gives the speed as a fraction of full-bank speed, say 0.8 at 130 V.
    Sweep 1 gives the PW that is 1 / 0.8 = 1.25 × faster than normal at a full bank, say 1.3 × normal PW. That 1.3 is
    the gain at 130 V. Write the gains in, cap them where they get excessive.
-4. **Check.** Turn `KICK_COMP_ON_DAMP_PAGE` on, repeat two or three points of sweep 2: the speeds should be close to
+4. **Check.** Turn `KICK_COMP_ON` on, repeat two or three points of sweep 2: the speeds should be close to
    the full-bank speed.
 
 Step 3 assumes HV and PW act separately on the kick. Step 4 is what checks that.
@@ -74,25 +74,27 @@ Step 3 assumes HV and PW act separately on the kick. Step 4 is what checks that.
 # Kick PW scaled for HV, read once at the fire. (HV, gain) points, straight lines between.
 # Placeholders from (210/HV)^0.5 capped at 1.3: replace with the bench sweeps (to-test/kick-hv-compensation)
 KICK_COMP_TABLE = ((100.0, 1.30), (130.0, 1.27), (160.0, 1.15), (190.0, 1.05), (210.0, 1.00))
-KICK_COMP_ON_KICK_PAGE = False   # [NEW] autokick, the bank sits at 206-210 V
-KICK_COMP_ON_DAMP_PAGE = False   # [NEW] the kick after a hold, the bank is anywhere from 100 V
+# one switch: the damp's kick fires from the Kick sheet too; at 206-210 V the gain is 1.00 anyway
+KICK_COMP_ON = False             # [NEW] autokick and the kick after a hold (bank anywhere from 100 V)
 # /* END ========================== */
 ```
 
 **A2. `hardware/kicker.py`**, after `damp_duty`, append `kick_PW_for_HV` from `kick_pw_for_hv.py` (the NEW block only).
 
-**A3. `state_machines/kick_sm/kick_output_logic.py`**
+**A3. `state_machines/mode_sm/mode_output_logic.py`**
 
 Import line, before:
 ```python
-from hardware.kicker import NO_KICKER_ACTION, ACT_FIRE_PW, ACT_ABORT
+from hardware.kicker import (damp_duty, NO_KICKER_ACTION, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY,
+                             ACT_STOP_PWM)
 ```
 after:
 ```python
-from hardware.kicker import NO_KICKER_ACTION, ACT_FIRE_PW, ACT_ABORT, kick_PW_for_HV
+from hardware.kicker import (damp_duty, NO_KICKER_ACTION, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY,
+                             ACT_STOP_PWM, kick_PW_for_HV)
 ```
 
-`KICK_WITH_PW_ASSIGNED`, before:
+`KICK_WITH_PW_ASSIGNED` in `_outputs_on_kick_sheet`, before:
 ```python
             self.kicker_action = (ACT_FIRE_PW, self.kick_PW)
 
@@ -104,7 +106,7 @@ after:
 ```python
             # /* CHANGED: PW scaled for the HV read now, when switched on */
             fired_PW = self.kick_PW
-            if self.constants.KICK_COMP_ON_KICK_PAGE:
+            if self.constants.KICK_COMP_ON:
                 fired_PW = kick_PW_for_HV(self.constants, self.kick_PW, inputs.HV_voltage)
 
             self.kicker_action = (ACT_FIRE_PW, fired_PW)
@@ -115,11 +117,10 @@ after:
             # /* END ========================== */
 ```
 
-**A4. `state_machines/damp_sm/damp_output_logic.py`**: the same two edits. Add `kick_PW_for_HV` to the
-`from hardware.kicker import (...)` list, and use `KICK_COMP_ON_DAMP_PAGE` and the local `constants` in its
-`KICK_WITH_PW_ASSIGNED`.
+**A4.** None: since the merge (2026-12-15) the damp's kick fires from the Kick sheet's Kick with PW Assigned, so A3
+covers both.
 
-**A5. Charts:** in kick-sm and damp-sm, the "Kick with PW Assigned" box becomes "fire kick_PW x gain(HV), if on
+**A5. Charts:** on kick-sheet, the "Kick with PW Assigned" box becomes "fire kick_PW x gain(HV), if on
 (KICK_COMP_TABLE)".
 
 **A6. Docs:** a row in `docs/CHANGES-v2.md`, and the sweeps above as a step in `docs/plans/BOARD-TEST-PLAN.md`.

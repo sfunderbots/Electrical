@@ -91,12 +91,16 @@ STATUS byte 0 numbers (above), `EV_ARM_EXPIRED` b, `EV_SAFE_CHG_DONE = 10`, faul
 ## Next
 
 0. **Merge Mode, Kick and Damp into one machine** (`MODE-MERGE-PLAN.md`, agreed 2026-12-15): charts, then code,
-   then the board scenarios, before the HV bring-up.
+   then the board scenarios, before the HV bring-up. **Charts and code done 2026-12-15** (`state_machines/mode_sm/`);
+   **Open:** run `scenarios.run_all(False)` on the board.
 1. Flywire the shell to GPIO 28 with the 0.01 µF cap, then check open ≈ 1.65 V, closed ≈ 0 V, unplugged ≈ 3.3 V
-   at the ADC before tuning the `[BENCH]` shell thresholds.
+   at the ADC before tuning the `[BENCH]` shell thresholds. **Done 2026-12-15** (`firmware_testing/poll_reed_adc.py`):
+   closed 0.01 V, open 1.66 V, unplugged 3.30 V, clean switching. The `[BENCH]` thresholds (0.3 / 1.2 / 2.5 V) fit with
+   wide margins, no change. GPIO 9 is still on the net: its reset pull-down pulls open to ~0.5 V unless it is set to no
+   pull (the firmware does, `board.py`; a bench script must too). No trace cut needed.
 2. Delete the four leftovers above.
 3. Decide item 2.
-4. Simulator (plan step 5): new arrow tables and tests. Telemetry now prints `mode=`, `kick=`, `damp=` state names,
-   so `bench/bring_up.py`'s `mode == "Idle"` check needs `IdleMode`.
+4. Simulator (plan step 5): new arrow tables and tests. Telemetry now prints `mode=` (every state name) and `mnum=`
+   (STATUS byte 0); `bench/bring_up.py` already waits for `IdleMode`.
 5. First board run done (65 checks, 0 failed from flash). Results, the video link and the open items are in
    `BOARD-TEST-PLAN.md`, "Board run results (2026-12-14)".

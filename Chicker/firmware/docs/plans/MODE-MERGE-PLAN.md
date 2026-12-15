@@ -1,10 +1,10 @@
 # Mode, Kick and Damp merged into one machine
 
-Status 2026-12-15: **drawn** (`flowcharts/mode-sm.png`, `kick-sheet.png`, `damp-sheet.png`; the `.drawio` files are not
-in the repo yet). **Not built.** Replaces the Mode / Kick / Damp part of `MODE-SPLIT-PLAN.md`; the supervisor and Charge
-stay as that plan built them. The code still follows the split charts in `../archive/flowcharts-v2-split/`. Build it
-before the HV bring-up, so the HV tests run on the design we keep. **The charts are the source; where this plan and a
-chart differ, the chart is right.**
+Status 2026-12-15: **drawn and built** (`flowcharts/mode-sm.drawio`, `kick-sheet.drawio`, `damp-sheet.drawio`; code in
+`rp2040firmware/state_machines/mode_sm/`). **Not yet run on the board** (`scenarios.run_all(False)`). Replaces the
+Mode / Kick / Damp part of `MODE-SPLIT-PLAN.md`; the supervisor and Charge stay as that plan built them. The split
+charts are in `../archive/flowcharts-v2-split/`. **The charts are the source; where this plan and a chart differ, the
+chart is right.**
 
 ## Why
 
@@ -43,10 +43,18 @@ machine is still drawn on three. The code is one machine.
 
 **Mode sheet** (`mode-sm.png`): Not Ready, Idle Mode, Charge Mode.
 - ANY STATE 1 (except Not Ready): `ready == 0` → Not Ready.
-- ANY STATE 2 (except Not Ready): `command` → Which Mode?: `MODE_IDLE` → Idle Mode, `MODE_CHARGE` → Charge Mode,
-  `MODE_AUTOKICK && damp PWM isn't running` → De-arm Kick (Kick sheet), `MODE_DAMP` → De-arm Damp (Damp sheet),
-  else → no state change (an AUTOKICK during the damp's PWM: Renew Command latched it, the damp's Wait (2) arms it).
-- "Damp PWM running" = Start Damping PWM, Wait, Renew Damp, Damp Arm Kick, HV Duty Adjustment, Stop PWM, Coil Off Wait.
+- ANY STATE 2 (except Not Ready): `command? && command.mode != mode` → Which Mode?: `command.mode == MODE_IDLE` → Idle
+  Mode, `MODE_CHARGE` → Charge Mode, `MODE_AUTOKICK && pwm_running == 0` → De-arm Kick (Kick sheet), `MODE_DAMP` →
+  De-arm Damp (Damp sheet), else → no state change (an AUTOKICK during the damp's PWM: Renew Command latched it, the
+  damp's Wait (2) arms it).
+- **Renews never switch.** The Pi repeats AUTOKICK to keep a kick armed and DAMP to renew a damp. A repeat has
+  `command.mode == mode`, so it never reaches Which Mode? and never goes back through a De-arm state; Renew Command
+  latches it. Without this check every repeat restarted its sheet (an AUTOKICK repeat cleared `kick_assigned`).
+- `mode` (internal) is the mode the machine is in: Not Ready `none`, Idle Mode `MODE_IDLE`, Charge Mode `MODE_CHARGE`,
+  De-arm Kick `MODE_AUTOKICK`, De-arm Damp `MODE_DAMP`, and **Stop PWM** `MODE_AUTOKICK`: from there the damp is
+  committed to its kick, so AUTOKICK repeats in Coil Off Wait and on the Kick sheet are renews and keep `kick_assigned`.
+- `pwm_running` is the kicker driver's flag (new input). It holds an AUTOKICK off while the damping PWM runs; once the
+  PWM stops at Stop PWM, `mode` already reads AUTOKICK.
 - Not Ready, Idle Mode and Charge Mode output `kicker_action = stop PWM`. That replaces Abort Kick / Abort Damp: the
   damping PWM is the only thing that keeps running when the machine leaves a sheet, and `stop_pwm()` does nothing when
   it is not running. A single kick pulse in flight is left to finish (at most 5 ms).
@@ -82,29 +90,34 @@ AUTOKICK, so always equal), one `new_kick_request` (was Kick's `new_request`), o
 3. The damp's kick takes about 2 passes more after Coil Off Wait (Wait for Kick, Kick Charge Hold).
 4. After a kick during a damp the machine is in the Kick sheet's states: STATUS byte 0 reads 3 (Autokick), not 4 (the
    Pi's last command was the AUTOKICK). Tell Matt.
-5. An AUTOKICK during Stop PWM or Coil Off Wait renews the PW; today it switches to Autokick Mode and the damp's kick
-   is lost.
+5. An AUTOKICK during Stop PWM or Coil Off Wait renews the PW; the split machines switched to Autokick Mode and lost
+   the damp's kick.
+6. A DAMP after the damp's kick (Kick sheet, `mode == MODE_AUTOKICK`) is a switch: De-arm Damp, a new damp.
 
-## What needs to change in the code
+## What changed in the code (built 2026-12-15)
 
-1. `state_machines/mode_sm/` folder, the same three-file pattern as the others: `mode_sm.py` (states, inputs, mode
-   numbers, Renew Command, Assign Kick, `update_state`), `mode_next_state_logic.py`, `mode_output_logic.py`, each with a
-   section per sheet. `mode_sm.py` at the top level goes (Python loads the folder first).
+1. `state_machines/mode_sm/` folder, the same three-file pattern as the others: `mode_sm.py` (states numbered by
+   sheet, inputs, `status_mode()`, Renew Command, Assign Kick, `update_state`), `mode_next_state_logic.py` (ANY STATE,
+   Which Mode?, one function per sheet), `mode_output_logic.py` (the chart's 0 / none defaults, then one function per
+   sheet). The top-level `mode_sm.py` is deleted.
 2. `kick_sm/` and `damp_sm/` are deleted; git history keeps them. `damp_duty` and `_damp_done_event` move across as
    they are. `ACT_ABORT` leaves the machine (`shutdown()` keeps its own pin-low for the crash path).
 3. `app.py`: one machine and one `ModeInputs` (`ready`, `command`, `HV_voltage`, `done_state`, time since the last
    pulse in ms and µs); one `_run_kicker_action` and one `_queue_machine_event` for it; the beam interrupt calls one
-   `assign_kick`; FL_ARMED is `mode.armed`; STATUS byte 0 is the mode number (Mode sheet states 0–2, Kick sheet 3, Damp
-   sheet 4); the garbage-collection quiet check is "state is Not Ready / Idle / Charge / Kick Ready / Damp Ready and
-   the PWM is off".
+   `assign_kick`; FL_ARMED is `mode.armed`; STATUS byte 0 is `status_mode()` (Mode sheet states 0–2, Kick sheet 3, Damp
+   sheet 4); the garbage-collection quiet check is "a Mode sheet state, De-arm / Kick Ready, De-arm / Damp Ready, and
+   the PWM is off". The machine's kicker action is skipped while a bench dry fire runs (Idle's stop PWM would end
+   it).
 4. Telemetry: `kick=` and `damp=` go, `mode=` is the state name, add `mnum=` (the mode number). `bench/bring_up.py`
    and `bench/onboard/scenarios.py` read the new names.
 5. `constants.py`: no new constants; `KICK_ARM_TIMEOUT_MS` and `DAMP_BEAM_BLANK_MS` are the two limits on `kick_timer`.
-6. Re-run the board scenarios (`scenarios.run_all(False)`) with the new state names; add one for an AUTOKICK during
-   Coil Off Wait (behaviour 5) and one for a damp's kick below 100 V (it charges, then fires from Wait for Kick).
-7. `to-test/kick-hv-compensation/README.md`: its edits A1–A6 point at `kick_sm/` and `damp_sm/`; re-point them.
-8. Docs: `CHANGES-v2.md`, `docs/README.md`, the archive README; `chart-checklists/0-overview.md` rows 2–4 point at the
-   new sheets once the `.drawio` files are saved.
+6. Board scenarios use the new state names. `scenario_kick_during_damp` sends an AUTOKICK repeat in Coil Off Wait
+   (behaviour 5); `scenario_damp_kick_low_hv` (was `recharge_for_kick`) charges in Wait for Kick, then fires;
+   `scenario_idle_ends_kick` / `scenario_idle_stops_damp` replace the two Abort scenarios. **Open:** run them on the
+   board.
+7. `to-test/kick-hv-compensation/README.md` re-pointed: one edit in `mode_output_logic.py` and one switch
+   `KICK_COMP_ON`, since the damp's kick fires from the Kick sheet. `to-test/damp-impact-capture` reads `app.mode`.
+8. Docs: `CHANGES-v2.md`, `docs/README.md`, the archive README, `chart-checklists/0-overview.md` rows 2–4.
 9. The simulator (`sim/`) is already out of date (plan step 5) and stays so.
 
 The kick-now fallback (`chart-checklists/4-damp-kick-now.md`) stays as a fallback if the beam does not work during a

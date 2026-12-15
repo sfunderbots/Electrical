@@ -167,7 +167,9 @@ def run_demo(slow_motion):
                 app.inject_frame(test_constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(heartbeat_seq))
 
             # the ball: arrives a while after arming, leaves again
-            armed = app.kick.armed == 1 or app.damp.armed == 1
+            # /* CHANGED: was Kick's or Damp's armed */
+            armed = app.mode.armed == 1
+            # /* END ========================== */
             if armed and armed_since_ms is None:
                 armed_since_ms = now_ms
             elif not armed:

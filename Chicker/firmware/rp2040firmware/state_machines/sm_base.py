@@ -1,4 +1,4 @@
-# Shared parts of the chicker state machines (mode_sm.py, kick_sm/, damp_sm/, charge_sm/).
+# Shared parts of the chicker state machines (mode_sm/, charge_sm/).
 #
 # Each machine is written like a C switch (state) { case ...: }, one branch per chart state:
 #
@@ -25,7 +25,7 @@ import utime
 
 class StateMachine:
     """
-    What every machine shares (charge, mode, kick, damp).
+    What every machine shares (charge, mode).
 
     Functions:
       1. _change_state: goes to the next state
@@ -53,7 +53,7 @@ class StateMachine:
         return self.names[self.state]
 
 
-# /* NEW: moved from the old mode machine, Kick and Damp both cap */
+# /* NEW: moved from the old mode machine, Renew Command caps the kick and the damp */
 def capped(value, lowest, highest):
     """Cap, don't reject: an out-of-range kick or damp still runs."""
     capped_value = value

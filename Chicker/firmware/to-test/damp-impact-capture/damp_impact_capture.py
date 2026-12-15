@@ -24,7 +24,9 @@ import gc
 import utime
 from comms import protocol as P
 from hardware.kicker import ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM, ACT_ABORT
-from state_machines.damp_sm.damp_sm import CHARGE_HOLD
+# /* CHANGED: Damp is a sheet of the mode machine now */
+from state_machines.mode_sm.mode_sm import DAMP_CHARGE_HOLD
+# /* END ========================== */
 from hv_dma_capture import HvCapture
 
 # The Pi sends one every 200 ms
@@ -115,7 +117,7 @@ class DampCapture:
         self._capture_start_us = 0
         self._heartbeat_seq = 0
         self._prev_heartbeat_ms = utime.ticks_ms()
-        self._prev_damp_state = app.damp.state
+        self._prev_damp_state = app.mode.state
         self._prev_charge_state = app.charge.state
         # the firmware's own readers, put back when the recording ends
         self._board_hv_raw = None
@@ -188,13 +190,13 @@ class DampCapture:
     def _after_pass(self):
         """Start the recording at Charge Hold, log what the firmware did, stop when the buffer is full."""
         app = self.app
-        damp = app.damp
+        damp = app.mode
         damp_state_changed = damp.state != self._prev_damp_state
         charge_state_changed = app.charge.state != self._prev_charge_state
         self._prev_damp_state = damp.state
         self._prev_charge_state = app.charge.state
 
-        if not self.recording and not self.recording_done and damp.state == CHARGE_HOLD:
+        if not self.recording and not self.recording_done and damp.state == DAMP_CHARGE_HOLD:
             self._start_recording()
             self._log("damp=" + damp.state_name())
 
@@ -233,7 +235,7 @@ class DampCapture:
         self._restore_readers()
         self.recording = False
         self.recording_done = True
-        damp = self.app.damp
+        damp = self.app.mode
         self.meta.update({"hv_after": round(self.app.HV_voltage, 2), "rate_hz": capture.rate_hz, "n": capture.n,
                           "adc_vref": constants.ADC_VREF, "hv_divider": constants.HV_DIVIDER,
                           "freq_hz": damp.damp_freq, "duty_pct": damp.damp_duty_percent,
