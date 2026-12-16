@@ -11,25 +11,19 @@
 from machine import Pin
 import constants
 
-# /* CHANGED: pin names end in _PIN, like KICK_PIN */
 Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
 Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
 Pin(constants.KICK_PIN, Pin.OUT, value=0)
 Pin(constants.CHIP_PIN, Pin.OUT, value=0)
-# /* END ========================== */
 
 import sys
-# /* CHANGED: the fault blink and protocol for the crash path */
 import utime
 from comms import protocol as P
 from hardware.board import Board, fault_blink_level
-# /* END ========================== */
-# /* CHANGED: app.py is now loop.py, App is MainLoop */
 from loop import MainLoop
-# /* END ========================== */
 
 
-# /* NEW: the crash path, after the pins are safe */
+# the crash path, after the pins are safe
 def _send_crash_event(constants, board, main_loop):
     """One best-effort EV_FAULT (F_CRASH), so the Pi knows why before STATUS stops."""
     if board is not None:
@@ -67,44 +61,35 @@ def _stay_crashed(constants, main_loop):
         # dark pause = crashed; Disabled's is lit
         led.value(fault_blink_level(P.F_CRASH, time_crashed_ms, 0, constants))
         utime.sleep_ms(constants.FAULT_BLINK_STEP_MS)
-# /* END ========================== */
 
 
 def run(constants=constants):
     """Boot the board and loop forever. Any exception ends with every output safe, blinking until a power cycle."""
-    # /* CHANGED: a crash now stays crashed, blinking its code */
     board = None
     main_loop = None
-    # /* END ========================== */
     try:
         board = Board(constants)
-        # /* CHANGED: app.py is now loop.py, App is MainLoop */
         main_loop = MainLoop(board, constants)
         while True:
             main_loop.run_one_loop()
-        # /* END ========================== */
     except BaseException as e:      # noqa - includes KeyboardInterrupt on purpose
         try:
             if board is not None:
                 board.safe_shutdown(constants.CHG_DISCHARGE_DEADTIME_MS)
         finally:
-            # /* CHANGED: pin names end in _PIN, like KICK_PIN */
             Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
             Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
             Pin(constants.KICK_PIN, Pin.OUT, value=0)
-            # /* END ========================== */
-            # /* NEW: once the chipper is on a PIO, only this stops a runaway CHIP pin */
+            # once the chipper is on a PIO, only this stops a runaway CHIP pin
             Pin(constants.CHIP_PIN, Pin.OUT, value=0)
-            # /* END ========================== */
 
         print("chicker stopped, outputs safe:", repr(e))
         if not isinstance(e, KeyboardInterrupt):
             sys.print_exception(e)
 
-            # /* NEW: tell the Pi, then stay crashed; a restart would charge the faulted hardware again */
+            # tell the Pi, then stay crashed; a restart would charge the faulted hardware again
             _send_crash_event(constants, board, main_loop)
             _stay_crashed(constants, main_loop)
-            # /* END ========================== */
 
 
 if __name__ == "__main__":

@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // The damping duty formula, as in hardware/kicker.py.
 #include <math.h>
 #include <stddef.h>
@@ -70,4 +69,3 @@ float damp_duty(const Constants *constants, float damp_duty_percent, float start
 
     return adjusted_duty;
 }
-/* END ========================== */

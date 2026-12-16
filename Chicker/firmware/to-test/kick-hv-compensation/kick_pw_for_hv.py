@@ -2,7 +2,6 @@
 # The PC check at the bottom stays here, it is not copied to the board.
 
 
-# /* NEW ========================== */
 def kick_PW_for_HV(constants, kick_PW, HV_voltage):
     """kick_PW scaled from KICK_COMP_TABLE, for the HV read at the fire."""
     table = constants.KICK_COMP_TABLE
@@ -24,7 +23,6 @@ def kick_PW_for_HV(constants, kick_PW, HV_voltage):
 
     # the GUARD's 5000 us cap still holds after scaling
     return min(int(kick_PW * gain), constants.KICK_MAX_US)
-# /* END ========================== */
 
 
 if __name__ == "__main__":

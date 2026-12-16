@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // PASS / FAIL lines, like bench/onboard/scenarios.py. Runs on the PC only, never on the board.
 #ifndef TEST_HARNESS_H
 #define TEST_HARNESS_H
@@ -24,4 +23,3 @@ void test_mode_sm(void);
 void test_charge_sm(void);
 
 #endif
-/* END ========================== */

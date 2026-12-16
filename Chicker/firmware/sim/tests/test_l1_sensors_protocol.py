@@ -27,13 +27,11 @@ def test_hv_reading_tracks_simulated_bank():
 def test_battery_window_and_hysteresis():
     m = sensors.BatteryMonitor(constants)
     feed = lambda v, n=5: [m.update(v) for _ in range(n)][-1]
-    # /* CHANGED: thresholds now 14.4 on / 14.0 off */
     assert not feed(14.3)                        # below the turn-on threshold
     assert feed(15.0)                            # inside the window
     assert feed(14.2)                            # hysteresis: stays on down to 14.0
     assert not feed(13.9)
     assert not feed(14.3)                        # needs 14.4 again to come back
-    # /* END ========================== */
     assert feed(16.9)
     assert not feed(17.5)                        # over-voltage pack
     assert not feed(0.5)                         # unplugged

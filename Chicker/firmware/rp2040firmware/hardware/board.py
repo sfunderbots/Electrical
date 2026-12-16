@@ -13,13 +13,11 @@ CAN_FILTER_COUNT = 6
 # Boot self-test: how long to wait for a frame, and an ID the filter must block
 SELFTEST_REPLY_MS = 20
 SELFTEST_BLOCKED_MS = 10
-# /* NEW: a loopback frame is in well within this */
+# a loopback frame is in well within this
 SELFTEST_INT_WAIT_MS = 2
-# /* END ========================== */
 SELFTEST_BLOCKED_ID = 0x123
 
 
-# /* NEW: the fault blink, from the time, so the running loop can use it without sleeping */
 # main.py's crash loop (dark pause), loop.py in Disabled (lit pause), the bench's scenario numbers
 def fault_blink_round_ms(code, constants):
     """How long one round of code takes: its blinks, then the pause."""
@@ -68,7 +66,6 @@ def fault_blink_level(code, time_ms, pause_level, constants):
         level = pause_level
 
     return level
-# /* END ========================== */
 
 
 class CanPort:
@@ -82,11 +79,9 @@ class CanPort:
         self.selftest_msg = "not run"
         self.tx_errors = 0
 
-        # /* NEW ========================== */
         # MCP2515 INT, low while a frame waits. Trusted only once the boot self-test sees it work
         self._int_pin = Pin(constants.CAN_INT_PIN, Pin.IN, Pin.PULL_UP)
         self.int_pin_works = False
-        # /* END ========================== */
 
         # None = CAN off, recv and send then do nothing
         self._can = None
@@ -134,12 +129,11 @@ class CanPort:
                 can.recv()
 
             test_data = b"CHKR"
-            # /* CHANGED: INT high before the frame, low once it is in: then recv can trust it */
+            # INT high before the frame, low once it is in: then recv can trust it
             int_high_before = self._int_pin.value() == 1
             can.send(self._CanMsg(self.constants.CAN_ID_SELFTEST, test_data))
             utime.sleep_ms(SELFTEST_INT_WAIT_MS)
             self.int_pin_works = int_high_before and self._int_pin.value() == 0
-            # /* END ========================== */
             received_frame = self._wait_frame(can, SELFTEST_REPLY_MS)
             frame_came_back = (received_frame is not None
                                and received_frame.can_id == self.constants.CAN_ID_SELFTEST
@@ -175,10 +169,9 @@ class CanPort:
     def recv(self):
         """Return (can_id, data) or None."""
         frame = None
-        # /* CHANGED: INT high = nothing waiting, so no SPI read this pass */
+        # INT high = nothing waiting, so no SPI read this pass
         frame_may_wait = not self.int_pin_works or self._int_pin.value() == 0
         if self._can is not None and frame_may_wait and self._can.checkReceive():
-        # /* END ========================== */
             can_error, can_message = self._can.recv()
 
             # a driver error gives no message
@@ -206,17 +199,13 @@ class CanPort:
 class Board:
     """Sets up every pin and peripheral, safe levels first."""
     def __init__(self, constants):
-        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # Power-stage pins first, in the same state as the reset pull-downs (main.py did this too).
         self.charge = Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
         self.not_discharge = Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
-        # /* END ========================== */
 
-        # /* NEW: pins safe first, then the clock, before the PIO, SPI and ADC read it */
+        # pins safe first, then the clock, before the PIO, SPI and ADC read it
         machine.freq(constants.CPU_FREQ_HZ)
-        # /* END ========================== */
 
-        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # the chip is never fired, held low
         self.chip = Pin(constants.CHIP_PIN, Pin.OUT, value=0)
 
@@ -240,7 +229,6 @@ class Board:
         self.adc_batt = ADC(Pin(constants.ADC_BATT_PIN))
         self.adc_5v = ADC(Pin(constants.ADC_5V_PIN))
         self.adc_shell = ADC(Pin(constants.ADC_SHELL_PIN))
-        # /* END ========================== */
 
         # the PIO owns KICK_OUTPUT_PIN from here on (KICK_PIN, or the LED on a dry run)
         self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)

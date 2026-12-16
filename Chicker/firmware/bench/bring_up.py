@@ -1,4 +1,3 @@
-# /* CHANGED: rewritten 2026-12-14 in the firmware's style; stages 4-7 wait for the charge ceiling decision */
 """Staged hardware bring-up of the chicker board, one typed "y" per stage. Battery connected, bank empty.
 
     python -m bench.bring_up --port COM5     # pip install pyserial, close Thonny first (it holds the port)
@@ -500,4 +499,3 @@ def main(arguments=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-# /* END ========================== */

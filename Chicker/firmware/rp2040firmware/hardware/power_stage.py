@@ -36,7 +36,7 @@ class PowerStage:
         return (not self.discharging and
                 utime.ticks_diff(now_ms, self._dump_off_time) > self.constants.CHG_DISCHARGE_DEADTIME_MS)
 
-    # /* CHANGED: same names as the charge machine's requests */
+    # same names as the charge machine's requests
     def apply(self, charge_req, discharge_req, now_ms):
         """Drive CHARGE and ~DISCHARGE as wanted, waiting out the dead time between them."""
         dead_time_ms = self.constants.CHG_DISCHARGE_DEADTIME_MS
@@ -66,7 +66,6 @@ class PowerStage:
             self.charge_on = True
 
         self._verify()
-    # /* END ========================== */
 
     def _verify(self):
         """Read both pins back, a mismatch means broken hardware."""

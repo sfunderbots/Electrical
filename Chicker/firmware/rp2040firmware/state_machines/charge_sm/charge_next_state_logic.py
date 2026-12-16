@@ -1,7 +1,5 @@
-# /* CHANGED: moved out of state_machines/charge_sm.py */
 # NEXT STATE LOGIC of the charge machine: which state comes next, and nothing else.
 # What each state outputs is in charge_output_logic.py.
-# /* END ========================== */
 
 import utime
 from state_machines.charge_sm.charge_sm import (
@@ -74,10 +72,8 @@ class ChargeNextStateLogic:
         # default case: no state change, unless an arrow below is true
         next_state = None
 
-        # /* CHANGED: no first_cycle, the GUARD always has a last chg */
         # "time since last chg" on the chart
         time_since_last_chg = utime.ticks_diff(now_ms, self._last_chg_time)
-        # /* END ========================== */
 
         # ---- end state
         if self.state == DISABLED:
@@ -91,17 +87,13 @@ class ChargeNextStateLogic:
 
         # ---- battery start-up path
         elif self.state == WAIT_FOR_BAT:
-            # /* CHANGED: went to Startup */
             if inputs.battery_ok == 1 and inputs.chg_stop_mode_ctrl == 0:
                 next_state = NEW_CHARGE_FROM_BAT
-            # /* END ========================== */
 
         elif self.state == NEW_CHARGE_FROM_BAT:
             # "Wait for 2s" before charging, a safety feature
             if self.time_since_state_start(now_ms) >= constants.BATT_SETTLE_MS:
-                # /* CHANGED: went to Charge Toggle Reset from Bat, a copy */
                 next_state = CHARGE_TOGGLE_RESET
-                # /* END ========================== */
 
         # ---- mode-machine path
         elif self.state == INHIBITED:
@@ -119,14 +111,11 @@ class ChargeNextStateLogic:
 
         # ---- starting a cycle
         elif self.state == CHARGE_TOGGLE_RESET:
-            # /* CHANGED: the first cycle could go straight away (first_cycle) */
             # GUARD: 500 ms between cycles
             if time_since_last_chg >= constants.CHARGE_SPACING_MS:
                 next_state = CHARGE_TOGGLE_WAIT
-            # /* END ========================== */
 
         elif self.state == CHARGE_TOGGLE_WAIT:
-            # /* CHANGED: charge_on from the power stage; the not-granted timeout is new */
             # "time since last chg >= 50 && charge_on == 1": counts from the real CHARGE edge
             charge_high_for_50ms = inputs.charge_on == 1 and time_since_last_chg >= constants.CHARGE_START_CHECK_MS
 
@@ -141,7 +130,6 @@ class ChargeNextStateLogic:
                 next_state = FAULT_UVLO_THERMAL
             elif charge_never_granted:
                 next_state = FAULT_NOT_GRANTED
-            # /* END ========================== */
 
         # ---- has it charged?
         elif self.state == CHARGE_STARTED:
@@ -168,10 +156,8 @@ class ChargeNextStateLogic:
                 next_state = CHARGE_TOGGLE
 
         elif self.state == CHARGE_TOGGLE:
-            # /* CHANGED: waited CHARGE_TOGGLE_LOW_MS (50 ms), not in the old firmware */
             # next pass: CHARGE low for one pass, the LT3750 needs 20 us
             next_state = CHARGE_TOGGLE_WAIT
-            # /* END ========================== */
 
         else:
             # every state has a branch above, so never used

@@ -1,4 +1,3 @@
-# /* NEW ========================== */
 # Supervisor, chart page 1: no states, only the Ready line and three flowcharts.
 #
 #   update_ready        Ready: battery_ok && heartbeat_ok && !shell_fault && !charger_disabled
@@ -68,12 +67,10 @@ class Supervisor:
         # STATUS byte 3: the latest fault from any source, until reboot
         self.latest_fault = P.F_NONE
         self._prev_time_status = now_ms
-        # /* CHANGED: three numbers instead of a tuple, nothing new each pass */
         # -1 never matches, so the first pass always sends STATUS
         self._prev_status_mode = -1
         self._prev_status_flags = -1
         self._prev_status_fault = -1
-        # /* END ========================== */
 
     # ==================================================================== Ready
     def update_ready(self, battery_ok, heartbeat_ok, shell_fault, charger_disabled):
@@ -145,9 +142,7 @@ class Supervisor:
 
         # CAN_SEND_REJECT_EVENTS: code-only switch, team still deciding on reject events
         if self.constants.CAN_SEND_REJECT_EVENTS and not sent_recently:
-            # /* CHANGED: reason moved from b to c, command kind into b */
             self.queue_event(P.EV_CMD_REJECTED, can_id, command_kind, reject_reason)
-            # /* END ========================== */
 
             # Remember the CAN id, reason and time
             self._prev_reject = (can_id, reject_reason)
@@ -209,11 +204,10 @@ class Supervisor:
         for event_code, value_a, value_b, value_c in self._events:
             event_frame = P.encode_event(event_code, value_a, value_b, value_c)
             self._can.send(constants.CAN_ID_EVENT, event_frame)
-            # /* CHANGED: words first for people, then the numbers the bench parses */
+            # words first for people, then the numbers the bench parses
             event_words = P.describe_event(event_code, value_a, value_b, value_c)
             console.write("E %s | code=%d a=%d b=%d c=%d t=%d" % (event_words, event_code, value_a, value_b,
                                                                   value_c, now_ms))
-            # /* END ========================== */
 
         del self._events[:]
 
@@ -223,10 +217,9 @@ class Supervisor:
         status_period_passed = time_since_status >= constants.STATUS_PERIOD_MS
 
         # Byte 0, 1 or 3 changed? HV is left out, it changes every reading
-        # /* CHANGED: compared one by one, a tuple each pass fed the garbage collector */
+        # compared one by one, a tuple each pass fed the garbage collector
         status_changed = (mode_state != self._prev_status_mode or flags != self._prev_status_flags
                           or self.latest_fault != self._prev_status_fault)
-        # /* END ========================== */
 
         # 5 ms since last STATUS? Caps a flickering beam at 200 a second
         min_gap_passed = time_since_status >= constants.STATUS_MIN_GAP_MS
@@ -237,9 +230,7 @@ class Supervisor:
 
             # Remember the time and bytes 0, 1, 3, for the change check
             self._prev_time_status = now_ms
-            # /* CHANGED: the three bytes kept one by one */
+            # the three bytes kept one by one
             self._prev_status_mode = mode_state
             self._prev_status_flags = flags
             self._prev_status_fault = self.latest_fault
-            # /* END ========================== */
-# /* END ========================== */

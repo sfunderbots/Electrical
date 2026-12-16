@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // NEXT STATE LOGIC of the mode machine: which state comes next, and nothing else.
 // What each state outputs is in mode_output_logic.c.
 //
@@ -274,4 +273,3 @@ int mode_next_state_logic(const ModeSM *mode_sm, uint32_t now_ms, const ModeInpu
 
     return next_state;
 }
-/* END ========================== */

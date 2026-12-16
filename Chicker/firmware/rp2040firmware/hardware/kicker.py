@@ -13,9 +13,7 @@
 
 import machine
 import rp2
-# /* NEW ========================== */
 import utime
-# /* END ========================== */
 from machine import Pin
 
 
@@ -39,7 +37,6 @@ HZ_PER_MHZ = 1000000
 COMP_HOLD_FORCE = 1
 COMP_ROBOCUP = 2
 
-# /* NEW ========================== */
 # kicker_action: what the mode machine asks the driver for (chart page 7)
 # Each one is a tuple, the action first, then what it needs
 ACT_NONE = 0          # (ACT_NONE,)
@@ -48,10 +45,7 @@ ACT_START_PWM = 2     # (ACT_START_PWM, freq_hz, duty_pct, duration_us)
 ACT_RENEW_PWM = 3     # (ACT_RENEW_PWM, duration_us)
 ACT_SET_DUTY = 4      # (ACT_SET_DUTY, duty_pct)
 ACT_STOP_PWM = 5      # (ACT_STOP_PWM,)   ends a hold, a single kick pulse finishes
-# /* CHANGED: ACT_ABORT (6) removed, no machine sent it; abort() stays for stop_pwm() */
-# /* END ========================== */
 NO_KICKER_ACTION = (ACT_NONE,)
-# /* END ========================== */
 
 
 def cycles_per_us(sys_hz):
@@ -227,13 +221,11 @@ class Kicker:
         self.aborts = 0
         self.pulses = 0
 
-        # /* NEW ========================== */
         # "last pulse time" (pages 3, 4): any pulse, kick or damp
         # ms for the long waits; ticks_us wraps after ~9 min, so us only for the 4 ms settle
         # Boot counts as a pulse: the pin was LOW until now
         self.last_pulse_time_ms = utime.ticks_ms()
         self.last_pulse_time_us = utime.ticks_us()
-        # /* END ========================== */
 
     # ------------------------------------------------------------------ setup / checks
     def _init_sm(self):
@@ -279,7 +271,6 @@ class Kicker:
         """The kick pin right now, for telemetry."""
         return self._pin.value()
 
-    # /* NEW ========================== */
     def _remember_pulse_time(self):
         """A pulse went out now: the mode machine times its waits from it."""
         self.last_pulse_time_ms = utime.ticks_ms()
@@ -294,7 +285,6 @@ class Kicker:
         """Damp's Wait for Settle (4 ms after the Initial Kick)."""
         time_since_pulse_us = utime.ticks_diff(now_us, self.last_pulse_time_us)
         return time_since_pulse_us
-    # /* END ========================== */
 
     # ------------------------------------------------------------------ single pulses
     def pulse_words(self, width_us):
@@ -311,23 +301,20 @@ class Kicker:
 
     def fire(self, width_us):
         """Send one kick pulse. Returns False if the kicker failed its self-test."""
-        # /* CHANGED: no busy check, the 500 ms spacing covers it */
+        # no busy check, the 500 ms spacing covers it
         can_fire = self.ok
-        # /* END ========================== */
 
         if can_fire:
             self.push(self.pulse_words(width_us))
 
-            # /* NEW ========================== */
             self._remember_pulse_time()
-            # /* END ========================== */
 
         return can_fire
 
     # ------------------------------------------------------------------ damping PWM
     def start_pwm(self, freq_hz, duty_pct, duration_us):
         """Start a damping hold that stops by itself after duration_us (renew_pwm can extend it)."""
-        # /* CHANGED: no busy check or 6 s budget, Damp's Wait for Settle and Wait's timeout cover them */
+        # no busy check or 6 s budget, Damp's Wait for Settle and Wait's timeout cover them
         can_start = self.ok
         if can_start:
             self._pwm_freq = freq_hz
@@ -340,15 +327,13 @@ class Kicker:
             self.service()
 
         return can_start
-        # /* END ========================== */
 
     def renew_pwm(self, duration_us):
         """Renew a running hold: from now it runs for duration_us more (Damp's Renew Damp).
         Returns False if no hold is running."""
-        # /* CHANGED: no 6 s budget, Damp's Wait ends on its timeout or HV <= 30 V */
+        # no 6 s budget, Damp's Wait ends on its timeout or HV <= 30 V
         if self.pwm_running:
             self._pwm_periods_left = periods_in(self.cyc_per_us, self._pwm_high, self._pwm_low, duration_us)
-        # /* END ========================== */
 
         return self.pwm_running
 
@@ -361,10 +346,8 @@ class Kicker:
     def service(self):
         """Keep the FIFO topped up while a hold runs. Call every loop."""
         if self.pwm_running:
-            # /* NEW ========================== */
             # a running hold pulses every period, so its last pulse is now
             self._remember_pulse_time()
-            # /* END ========================== */
 
             pio_sm = self._sm
             if self._pwm_queued and self._pwm_periods_left > 0 and self.idle():
@@ -385,9 +368,6 @@ class Kicker:
             if self._pwm_periods_left == 0 and self.idle():
                 self.pwm_running = False
 
-    # /* CHANGED: fire_replacing_pwm removed, page 4 stops the PWM in its own state first */
-    # /* END ========================== */
-
     def stop_pwm(self):
         """End a damping hold. Returns True if the pin is LOW. A single kick pulse is left to finish."""
         pin_low = True
@@ -401,11 +381,9 @@ class Kicker:
         """Pin LOW within one PIO cycle, drop anything queued. Returns True if the pin reads LOW."""
         pio_sm = self._sm
 
-        # /* NEW ========================== */
         # the PWM's last pulse is when it stopped (Coil Off Wait)
         if self.pwm_running:
             self._remember_pulse_time()
-        # /* END ========================== */
 
         # 'jmp idle side 0': the encoding is the absolute address with side bit 0
         pio_sm.exec(self._idle_pc)

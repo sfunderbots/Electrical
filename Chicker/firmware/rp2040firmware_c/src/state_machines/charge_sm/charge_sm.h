@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // Charge machine, chart page 5 (flowcharts/charge-sm.drawio).
 // The same machine as rp2040firmware/state_machines/charge_sm/, state for state.
 #ifndef CHARGE_SM_H
@@ -27,9 +26,8 @@ typedef enum {
     FAULT_UVLO_THERMAL,         // "UVLO/thermal fault" (one pass)
     FAULT_TOO_SLOW,             // "Too slow to charge fault" (one pass)
     SAFE_CHARGE_TEST_DONE,      // "Safe Charge Test Done": bench test finished, not a fault (one pass)
-    /* NEW: the power stage never granted CHARGE */
+    // the power stage never granted CHARGE
     FAULT_NOT_GRANTED,          // "Charge not granted fault" (one pass)
-    /* END ========================== */
 
     CHARGE_STATE_COUNT
 } ChargeState;
@@ -49,10 +47,8 @@ typedef struct {
     // "done == 1, latched": DONE went high since CHARGE last went high
     uint8_t done_latched;
 
-    /* CHANGED: was charge_pin, the chart's name */
     // 1 = the power stage has granted CHARGE high
     uint8_t charge_on;
-    /* END ========================== */
 
     // only for the overvoltage ANY STATE box
     float HV_voltage;
@@ -77,10 +73,8 @@ typedef struct {
     // "time since last chg" counts from here; boot counts, the 2 s battery wait outlasts the 500 ms GUARD
     uint32_t last_chg_time_ms;
 
-    /* CHANGED: was prev_charge_pin */
     // charge_on on the previous pass
     uint8_t prev_charge_on;
-    /* END ========================== */
 
     // readings in a row at or above OVERVOLT_V
     uint32_t overvolt_readings;
@@ -99,4 +93,3 @@ int charge_next_state_logic(const ChargeSM *charge_sm, uint32_t now_ms, const Ch
 void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs);
 
 #endif
-/* END ========================== */

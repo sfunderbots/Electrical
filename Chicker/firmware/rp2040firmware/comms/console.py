@@ -110,9 +110,7 @@ class Console:
             data = P.encode_damp(damp_freq, damp_duty_percent, damp_timeout_ms, initial_kick_us)
             self._frame(constants.CAN_ID_DAMP, data)
         elif command_word == "shell":
-            # /* CHANGED: was CAN_ID_SHELL_CHECK, encode_shell_check */
             self._frame(constants.CAN_ID_SHELL_MONITOR, P.encode_shell_monitor(int(words[1])))
-            # /* END ========================== */
         elif command_word == "hb":
             self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
             self._frame(constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))

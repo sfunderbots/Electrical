@@ -7,7 +7,6 @@ import sys
 import time
 import collections
 
-# /* CHANGED: SPI_HOLD_US wait removed */
 from . import (
     CAN_CFGS,
     CAN_CLKOUT,
@@ -120,13 +119,12 @@ class CAN:
         self.setRegister(REGISTER.MCP_RXB0CTRL, 0)
         self.setRegister(REGISTER.MCP_RXB1CTRL, 0)
 
-        # /* CHANGED: error flags off INT, nothing cleared them so INT stuck low */
+        # error flags off INT, nothing cleared them so INT stuck low
         self.setRegister(
             REGISTER.MCP_CANINTE,
             CANINTF.CANINTF_RX0IF
             | CANINTF.CANINTF_RX1IF,
         )
-        # /* END ========================== */
 
         # Receives all valid messages with either Standard or Extended Identifiers that
         # meet filter criteria. RXF0 is applied for RXB0, RXF1 is applied for RXB1
@@ -205,9 +203,8 @@ class CAN:
         if not spifastend:
             self.SPI.end()
         else:
-            # /* CHANGED: no 50 us wait, as in spi.py */
+            # no 50 us wait, as in spi.py
             self.SPI._SPICS.value(1)
-            # /* END ========================== */
 
     def getStatus(self) -> int:
         self.SPI.start()

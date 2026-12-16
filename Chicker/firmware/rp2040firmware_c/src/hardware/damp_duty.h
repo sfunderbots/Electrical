@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // The damping duty formula, as in hardware/kicker.py (damp_duty, max_duty_for_power). Pure maths, no hardware.
 #ifndef DAMP_DUTY_H
 #define DAMP_DUTY_H
@@ -20,4 +19,3 @@ float damp_duty(const Constants *constants, float damp_duty_percent, float start
 float max_duty_for_power(const Constants *constants, float HV_voltage);
 
 #endif
-/* END ========================== */

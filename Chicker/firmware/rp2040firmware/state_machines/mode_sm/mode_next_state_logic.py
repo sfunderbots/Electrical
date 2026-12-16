@@ -1,4 +1,3 @@
-# /* CHANGED: was in mode_sm.py, kick_sm/ and damp_sm/ */
 # NEXT STATE LOGIC of the mode machine: which state comes next, and nothing else.
 # What each state outputs is in mode_output_logic.py.
 
@@ -232,4 +231,3 @@ class ModeNextStateLogic:
             next_state = DE_ARM_DAMP
 
         return next_state
-# /* END ========================== */

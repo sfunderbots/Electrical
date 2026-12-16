@@ -1,4 +1,3 @@
-# /* NEW ========================== */
 # Fake capacitor bank and LT3750 for USB-only tests. Answers what the firmware really drives:
 # CHARGE rising edge -> DONE high and the bank charges, DONE low at the target; dump on -> the bank
 # decays; each kick pulse and the damp PWM drain it. Rough numbers, the state machines only need
@@ -130,9 +129,7 @@ def run_demo(slow_motion):
     sys.path.insert(0, "/remote/bench/onboard")
     from comms import protocol as P
     from fake_board import FakeBoard, make_test_constants
-    # /* CHANGED: app.py is now loop.py, App is MainLoop */
     from loop import MainLoop
-    # /* END ========================== */
 
     test_constants = make_test_constants(slow_motion)
 
@@ -169,9 +166,7 @@ def run_demo(slow_motion):
                 app.inject_frame(test_constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(heartbeat_seq))
 
             # the ball: arrives a while after arming, leaves again
-            # /* CHANGED: was Kick's or Damp's armed */
             armed = app.mode.armed == 1
-            # /* END ========================== */
             if armed and armed_since_ms is None:
                 armed_since_ms = now_ms
             elif not armed:
@@ -197,4 +192,3 @@ def run_demo(slow_motion):
 # "mpremote run" runs this file as __main__, normal speed
 if __name__ == "__main__":
     run_demo(False)
-# /* END ========================== */

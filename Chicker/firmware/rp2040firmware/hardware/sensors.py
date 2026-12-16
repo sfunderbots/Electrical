@@ -18,9 +18,8 @@ def raw_to_volts(constants, raw_u16, divider, gain=1.0, offset=0.0):
 
 def hv_volts(constants, raw_u16):
     """Capacitor bank voltage."""
-    # /* CHANGED: scale worked out once in constants.py, this runs every pass */
+    # scale worked out once in constants.py, this runs every pass
     return raw_u16 * constants.HV_VOLTS_PER_COUNT + constants.HV_OFFSET_TRIM_V
-    # /* END ========================== */
 
 
 def batt_volts(constants, raw_u16):
@@ -135,7 +134,7 @@ class ShellMonitor:
             pass
 
 
-# /* NEW: the charge chart's "done ... latched" input, from hardware sensors */
+# the charge chart's "done ... latched" input, from hardware sensors
 class DoneLatch:
     """DONE went high since CHARGE last went high."""
     def __init__(self, done_pin):
@@ -152,4 +151,3 @@ class DoneLatch:
         """Once a pass. A new cycle starts when CHARGE goes high, so forget the old cycle's DONE while it is low."""
         if not charge_on:
             self.latched = 0
-# /* END ========================== */

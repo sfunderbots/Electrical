@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // kicker_action: what the mode machine asks the kicker driver for (chart page 7), as in hardware/kicker.py.
 // The driver itself (the PIO program) comes with the hardware layer.
 #ifndef KICKER_ACTION_H
@@ -24,4 +23,3 @@ typedef struct {
 } KickerAction;
 
 #endif
-/* END ========================== */

@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // The match values. Copied from rp2040firmware/constants.py: change both until the C version replaces it.
 #include "constants.h"
 
@@ -8,9 +7,8 @@ const Constants default_constants = {
     .NEW_CHARGE_WAIT_MS = 50,         // [RC26] "New Charge: Wait for 50ms" (CHARGE held low)
     .CHARGE_SPACING_MS = 500,         // [Henry] GUARD "time since last chg >= 500ms" before every new cycle
     .CHARGE_START_CHECK_MS = 50,      // [RC26] "Charge Toggle Wait: wait for 50ms", then check the DONE latch
-    /* NEW: no power-stage wait reaches this state, so 1 s is a stuck flag */
+    // no power-stage wait reaches this state, so 1 s is a stuck flag
     .CHARGE_GRANT_TIMEOUT_MS = 1000,  // [Henry] "charge_on == 0 && time in state >= 1000ms": not granted fault
-    /* END ========================== */
     .CHARGE_TIMEOUT_MS = 4500,        // [Henry] GUARD "time since last chg >= 4500ms": done still 1 = too slow
     .TOPOFF_PERIOD_MS = 5000,         // [Henry] GUARD "time since last chg >= 5000ms": toggle CHARGE to top off
     .SAFE_CHARGE = false,             // [Henry] safe_chg branch: charge to ~50 V once, then Disabled (bench)
@@ -25,9 +23,8 @@ const Constants default_constants = {
     .KICK_MIN_HV = 100.0f,            // [Henry] Wait for Kick: "HV >= 100V && kick_assigned"
     .KICK_ARM_TIMEOUT_MS = 2000,      // [RC26] an armed kick with no ball expires after this
     .KICK_MIN_INTERVAL_MS = 500,      // [Henry] "last kick >= 500ms": closer pulses combine into one
-    /* NEW: Kick sheet's EVERY PASS box, "PW/1000 + 25" */
+    // Kick sheet's EVERY PASS box, "PW/1000 + 25"
     .KICK_HV_SETTLE_MS = 25,          // [Henry] HV after the kick read this long after the pulse; well under NEW_CHARGE_WAIT_MS
-    /* END ========================== */
 
     // ---- damp (Damp sheet)
     .DAMP_MIN_HV = 180.0f,            // [Henry] damp "HV >= 180" before Damp Charge Hold
@@ -58,4 +55,3 @@ const Constants default_constants = {
     .DAMP_R_EFF_OHM = 1.72f,          // [BENCH] fitted to the kick-drop table
     .DAMP_MAX_HOLD_POWER_W = 500.0f,  // [BENCH] placeholder, set from the bench hold-power sweep
 };
-/* END ========================== */

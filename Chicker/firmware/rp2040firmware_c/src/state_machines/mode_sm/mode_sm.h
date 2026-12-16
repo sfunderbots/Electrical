@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // Mode machine (flowcharts/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio; docs/plans/MODE-MERGE-PLAN.md).
 // The same machine as rp2040firmware/state_machines/mode_sm/, state for state.
 #ifndef MODE_SM_H
@@ -111,7 +110,6 @@ typedef struct {
     // Initial Kick until the damp ends: an AUTOKICK is a real kick, not a switch
     uint8_t damp_active;
 
-    /* NEW: EV_KICK_FIRED waits for the HV after the kick (Kick sheet's EVERY PASS box) */
     // a kick fired and its EV_KICK_FIRED isn't sent yet
     uint8_t kick_fired_pending;
 
@@ -120,7 +118,6 @@ typedef struct {
 
     // "kick_fire_time": the pass the kick was asked for; the driver's pulse time is a pass late
     uint32_t kick_fire_time_ms;
-    /* END ========================== */
 
     // the damp: a DAMP is waiting for Damp Ready or Wait
     uint8_t new_damp_request;
@@ -137,14 +134,10 @@ typedef struct {
     // "hv_adjust_timer" counts from here, restarted by HV Duty Adjustment
     uint32_t hv_adjust_timer_start_ms;
 
-    /* NEW: EV_DAMP_DONE's start HV, from before the Initial Kick */
     // HV in the pass the Initial Kick was asked for
     float hv_before_damp;
-    /* END ========================== */
 
-    /* CHANGED: start HV no longer in EV_DAMP_DONE, hv_before_damp is */
     // Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE's hold ms
-    /* END ========================== */
     float pwm_start_HV_voltage;
     uint32_t pwm_start_time_ms;
 
@@ -172,4 +165,3 @@ int mode_next_state_logic(const ModeSM *mode_sm, uint32_t now_ms, const ModeInpu
 void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *inputs);
 
 #endif
-/* END ========================== */

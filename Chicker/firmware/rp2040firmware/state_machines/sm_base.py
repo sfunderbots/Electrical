@@ -15,10 +15,8 @@
 #   3. _output_logic()       sets the outputs from the new state alone
 # One arrow at most per loop pass, or the other machine can miss a flag.
 # The chart's ANY STATE boxes are checked before the per-state branches, so they always win.
-# /* CHANGED: outputs were set once on entry */
 # Outputs hold for the whole state (chart rule), so _output_logic runs every pass.
 # A one-time action sits in a one-pass state, so it still happens once.
-# /* END ========================== */
 
 import utime
 
@@ -53,7 +51,6 @@ class StateMachine:
         return self.names[self.state]
 
 
-# /* NEW: moved from the old mode machine, Renew Command caps the kick and the damp */
 def capped(value, lowest, highest):
     """Cap, don't reject: an out-of-range kick or damp still runs."""
     capped_value = value
@@ -63,4 +60,3 @@ def capped(value, lowest, highest):
         capped_value = lowest
 
     return capped_value
-# /* END ========================== */

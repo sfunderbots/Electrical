@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // Shared parts of the state machines, as in rp2040firmware/state_machines/sm_base.py.
 //
 // Each machine is a C switch (state) { case ...: }, one case per chart box. update_state does it in the usual steps:
@@ -46,4 +45,3 @@ static inline float capped_float(float value, float lowest, float highest)
 }
 
 #endif
-/* END ========================== */

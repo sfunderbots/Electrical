@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // NEXT STATE LOGIC of the charge machine: which state comes next, and nothing else.
 // What each state outputs is in charge_output_logic.c.
 //
@@ -13,10 +12,8 @@
 // Code-only, page 5 Open 7: nothing may pull the machine out of these, or a fault would not end in Disabled
 static bool is_fault_state(ChargeState state)
 {
-    /* CHANGED: FAULT_NOT_GRANTED added */
     return state == FAULT_OVERVOLTAGE || state == FAULT_UVLO_THERMAL || state == FAULT_TOO_SLOW
            || state == SAFE_CHARGE_TEST_DONE || state == FAULT_NOT_GRANTED;
-    /* END ========================== */
 }
 
 // ==================================================================== ANY STATE boxes
@@ -90,12 +87,11 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
             next_state = DISABLED;
             break;
 
-        /* NEW: Charge not granted fault */
+        // Charge not granted fault
         case FAULT_NOT_GRANTED:
             // next pass
             next_state = DISABLED;
             break;
-        /* END ========================== */
 
         // ---- battery start-up path
         case WAIT_FOR_BAT:
@@ -140,7 +136,6 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
             break;
 
         case CHARGE_TOGGLE_WAIT: {
-            /* CHANGED: charge_on from the power stage; the not-granted timeout is new */
             // "time since last chg >= 50 && charge_on == 1": counts from the real CHARGE edge
             bool charge_high_for_50ms = inputs->charge_on == 1
                                         && time_since_last_chg >= (int32_t)constants->CHARGE_START_CHECK_MS;
@@ -157,7 +152,6 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
             } else if (charge_never_granted) {
                 next_state = FAULT_NOT_GRANTED;
             }
-            /* END ========================== */
             break;
         }
 
@@ -217,4 +211,3 @@ int charge_next_state_logic(const ChargeSM *charge_sm, uint32_t now_ms, const Ch
 
     return next_state;
 }
-/* END ========================== */

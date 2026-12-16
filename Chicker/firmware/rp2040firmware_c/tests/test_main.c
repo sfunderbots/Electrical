@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // Runs every test on the PC and prints the count, like scenarios.run_all.
 #include "test_harness.h"
 
@@ -15,4 +14,3 @@ int main(void)
     // non-zero exit so a script can tell it failed
     return checks_failed == 0 ? 0 : 1;
 }
-/* END ========================== */

@@ -1,4 +1,3 @@
-# /* CHANGED: was set once on entry (fault reason, cycles, Disabled's event), plus a PINS table in charge_sm.py */
 # OUTPUT LOGIC of the charge machine: what each state outputs, and nothing else.
 # Which state comes next is in charge_next_state_logic.py.
 
@@ -103,17 +102,14 @@ class ChargeOutputLogic:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            # /* CHANGED: F_OVERVOLT renamed F_CHG_OVERVOLT */
             self.event = (P.EV_FAULT, P.F_CHG_OVERVOLT, HV_tenths, 0)
-            # /* END ========================== */
 
-        # /* NEW: Charge not granted fault */
+        # Charge not granted fault
         elif self.state == FAULT_NOT_GRANTED:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
             self.event = (P.EV_FAULT, P.F_CHG_NOT_GRANTED, HV_tenths, 0)
-        # /* END ========================== */
 
         elif self.state == SAFE_CHARGE_TEST_DONE:
             self.charge_req = False
@@ -121,13 +117,10 @@ class ChargeOutputLogic:
             self.charger_disabled = 0
 
             # the end of a bench test, not a fault
-            # /* CHANGED: HV moved from a to b, where every event keeps it */
             self.event = (P.EV_SAFE_CHG_DONE, 0, HV_tenths, 0)
-            # /* END ========================== */
 
         elif self.state == DISABLED:
             # faulty board, dump the caps until a power cycle
             self.charge_req = False
             self.discharge_req = True
             self.charger_disabled = 1
-# /* END ========================== */

@@ -1,4 +1,3 @@
-# /* NEW ========================== */
 # Every state machine on the real chip, end to end: the real MainLoop, PIO kicker, power stage pins and CAN,
 # with fake_plant.py answering in place of the bank and the LT3750. Each scenario starts a fresh board.
 # Checks the order of the states, the events sent to the Pi, and the time of every timed arrow:
@@ -9,9 +8,7 @@
 #   slow motion    mpremote mount . exec "import sys; sys.path.insert(0, '/remote/bench/onboard');
 #                                         import scenarios; scenarios.run_all(True)"
 # Slow motion stretches the kicker timings (fake_board.py) so the CAN LED shows each pulse and hold.
-# /* NEW: the shell with the real reed, you move the shell when it asks */
 #   real shell     ... import scenarios; scenarios.run_real_shell()
-# /* END ========================== */
 # See docs/plans/BOARD-TEST-PLAN.md, Session 1.
 
 import sys
@@ -21,17 +18,13 @@ sys.path.insert(0, "/remote/bench/onboard")
 
 import gc
 import utime
-# /* NEW: the real reed ADC, for run_real_shell */
+# the real reed ADC, for run_real_shell
 from machine import ADC, Pin
-# /* END ========================== */
 from comms import protocol as P
 from hardware import sensors
-# /* NEW: the scenario number uses the fault blink */
+# the scenario number uses the fault blink
 from hardware.board import fault_blink_level, fault_blink_round_ms
-# /* END ========================== */
-# /* CHANGED: app.py is now loop.py, App is MainLoop */
 from loop import MainLoop
-# /* END ========================== */
 from fake_board import FakeBoard, make_test_constants, BATTERY_V
 from fake_plant import FakePlant
 
@@ -55,14 +48,10 @@ SHORT_WAIT_MS = 200
 UNKNOWN_CAN_ID = 0x123
 COMMANDS_FOR_SPAM = 10
 
-# /* NEW: the pass profile (run_profile) */
 # long enough for ~100 passes, short enough to fit in a damp
 PROFILE_WINDOW_MS = 500
-# /* CHANGED: 300 ms, the per-pass heap reads slow each pass down */
 # collection off this long, well inside the free heap
 BYTES_WINDOW_MS = 300
-# /* END ========================== */
-# /* END ========================== */
 
 
 class Bench:
@@ -86,9 +75,7 @@ class Bench:
         self.plant = FakePlant(self.board, now_ms)
 
         # by name, so a scenario says "mode" instead of app.mode
-        # /* CHANGED: Kick and Damp are sheets of the mode machine now */
         self.machines = {"mode": self.app.mode, "charge": self.app.charge}
-        # /* END ========================== */
 
         # ---- the fake Pi
         self.heartbeat_on = True
@@ -116,14 +103,12 @@ class Bench:
         self.slowest_cycle_ms = 0
         self._prev_cycle_start_us = None
 
-        # /* NEW: the average tells spikes from a slow loop */
+        # the average tells spikes from a slow loop
         self.total_loop_us = 0
         self.pass_count = 0
-        # /* END ========================== */
 
-        # /* NEW: True only inside print_pass_bytes */
+        # True only inside print_pass_bytes
         self.measuring_bytes = False
-        # /* END ========================== */
 
         # every event on its way to CAN Send
         queue_event_in_supervisor = self.app.supervisor.queue_event
@@ -161,10 +146,9 @@ class Bench:
             self._heartbeat_seq = (self._heartbeat_seq + 1) & P.BYTE_MAX
             self.app.inject_frame(self.constants.CAN_ID_HEARTBEAT, P.encode_heartbeat(self._heartbeat_seq))
 
-        # /* NEW: the firmware's own bytes, while print_pass_bytes measures */
+        # the firmware's own bytes, while print_pass_bytes measures
         if self.measuring_bytes:
             bytes_before_loop = gc.mem_alloc()
-        # /* END ========================== */
 
         # the main loop alone, as the firmware times itself
         loop_start_us = utime.ticks_us()
@@ -172,18 +156,16 @@ class Bench:
         loop_us = utime.ticks_diff(utime.ticks_us(), loop_start_us)
         self.slowest_loop_us = max(self.slowest_loop_us, loop_us)
 
-        # /* NEW: a scheduled collection frees memory, so that pass is skipped */
+        # a scheduled collection frees memory, so that pass is skipped
         if self.measuring_bytes:
             loop_bytes = gc.mem_alloc() - bytes_before_loop
             if loop_bytes >= 0:
                 self.measured_loop_bytes += loop_bytes
                 self.measured_passes += 1
-        # /* END ========================== */
 
-        # /* NEW: summed for the average pass */
+        # summed for the average pass
         self.total_loop_us += loop_us
         self.pass_count += 1
-        # /* END ========================== */
 
         self._record_changes(pass_start_ms)
 
@@ -366,22 +348,19 @@ class Bench:
     def finish(self):
         """Every pin safe before the next scenario builds a new board."""
         self.board.safe_shutdown(self.constants.CHG_DISCHARGE_DEADTIME_MS)
-        # /* CHANGED: the average pass printed beside the slowest */
+        # the average pass printed beside the slowest
         average_loop_us = 0
         if self.pass_count > 0:
             average_loop_us = self.total_loop_us // self.pass_count
 
         print("  loop: slowest pass %d us, average pass %d us over %d passes, slowest cycle with the plant %d ms" % (
             self.slowest_loop_us, average_loop_us, self.pass_count, self.slowest_cycle_ms))
-        # /* END ========================== */
 
-        # /* NEW: shows how close to full the heap is */
         # collect first, so only live objects count
         gc.collect()
         print("  ram: %d bytes free, %d used" % (gc.mem_free(), gc.mem_alloc()))
-        # /* END ========================== */
 
-    # /* NEW: where a pass spends its time, and the memory it makes */
+    # where a pass spends its time, and the memory it makes
     # ==================================================================== profile of one pass
     def start_profile(self):
         """Time each part of the pass, until print_profile. Timers only, so passes run at normal speed."""
@@ -468,7 +447,7 @@ class Bench:
         passes_before = self.pass_count
         loop_us_before = self.total_loop_us
 
-        # /* CHANGED: counted around run_one_loop only, the fake plant and recording left out */
+        # counted around run_one_loop only, the fake plant and recording left out
         self.measuring_bytes = True
         gc.disable()
         try:
@@ -490,8 +469,6 @@ class Bench:
                     title, bytes_per_pass, self.measured_passes, free_bytes, fill_ms))
             else:
                 print("  memory: %s, 0 bytes a pass over %d passes" % (title, self.measured_passes))
-        # /* END ========================== */
-    # /* END ========================== */
 
 
 # ---------------------------------------------------------------------------------------- scenarios
@@ -707,14 +684,13 @@ def scenario_autokick(bench):
     # counted first, so exactly one pulse can be checked
     pulses_before = kicker.pulses
     bench.send_kick()
-    # /* CHANGED: one machine, the Kick sheet's states */
+    # one machine, the Kick sheet's states
     bench.wait_for_state("mode", "DeArmKick", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
     bench.check("kick armed", bench.app.mode.armed == 1, "armed=%d" % bench.app.mode.armed)
-    # /* END ========================== */
 
     # the ball breaks the beam: the interrupt assigns the kick
-    # /* CHANGED: beam time kept, for the beam to kick delay */
+    # beam time kept, for the beam to kick delay
     beam_ms = utime.ticks_ms()
     bench.board.set_beam(True)
     bench.wait_for_state("mode", "KickChargeHold", SHORT_WAIT_MS)
@@ -724,7 +700,6 @@ def scenario_autokick(bench):
     # the loop fires the pulse, so this grows with the pass time
     if fire_ms is not None:
         print("  info  beam to kick pulse: %d ms" % utime.ticks_diff(fire_ms, beam_ms))
-    # /* END ========================== */
 
     # the ball leaves
     bench.board.set_beam(False)
@@ -751,9 +726,7 @@ def scenario_arm_timeout(bench):
     bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "c", 1, events_before)
     bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
 
-    # /* CHANGED: was Autokick Mode; the Kick sheet waits for the next AUTOKICK */
     bench.check_state("mode", "KickReady")
-    # /* END ========================== */
 
 
 def scenario_kick_spacing(bench):
@@ -774,7 +747,6 @@ def scenario_kick_spacing(bench):
     bench.check_gap("next kick arms 500 ms after the last pulse", fire_ms, arm_ms, constants.KICK_MIN_INTERVAL_MS)
 
 
-# /* CHANGED: was scenario_idle_aborts_kick; Abort Kick removed, Idle Mode disarms */
 def scenario_idle_ends_kick(bench):
     """Idle while a kick is armed: Idle Mode, disarmed, nothing fires, LED low."""
     constants = bench.constants
@@ -797,7 +769,6 @@ def scenario_idle_ends_kick(bench):
     bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
     bench.check_pin("kick LED", 0)
     bench.check_state("charge", "Inhibited")
-# /* END ========================== */
 
 
 def start_damp(bench):
@@ -806,7 +777,6 @@ def start_damp(bench):
     bench.wait_until_ready()
     bench.charge_until_full()
 
-    # /* CHANGED: one machine, the Damp sheet's states */
     # Damp sheet: De-arm Damp -> Damp Ready -> Wait for Spacing and HV -> Damp Charge Hold -> Initial Kick
     bench.send_damp()
     bench.wait_for_state("mode", "DeArmDamp", SHORT_WAIT_MS)
@@ -814,7 +784,6 @@ def start_damp(bench):
     bench.wait_for_state("mode", "DampChargeHold", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
     initial_kick_ms = bench.wait_for_state("mode", "InitialKick", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "WaitForSettle", SHORT_WAIT_MS)
-    # /* END ========================== */
 
     # 5 x PW after the pulse ends, so 6 x PW after it starts
     settle_ms = (constants.DAMP_SETTLE_PW_MULTIPLE + 1) * constants.DAMP_INITIAL_KICK_US // 1000
@@ -854,10 +823,9 @@ def scenario_damp(bench):
     bench.check("PWM stopped", not bench.board.kicker.pwm_running, "")
     bench.check_pin("kick LED", 0)
 
-    # /* NEW: a pass longer than a segment empties the PWM queue */
+    # a pass longer than a segment empties the PWM queue
     underruns = bench.board.kicker.underruns
     bench.check("no PWM underruns", underruns == 0, "%d" % underruns)
-    # /* END ========================== */
 
 
 def scenario_damp_renew(bench):
@@ -873,10 +841,9 @@ def scenario_damp_renew(bench):
     damp_done_ms = bench.wait_for_state("mode", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("timeout restarted by the renew", damp_sent_ms, damp_done_ms, constants.TEST_DAMP_TIMEOUT_MS)
 
-    # /* NEW: the longest hold, so the likeliest to run dry */
+    # the longest hold, so the likeliest to run dry
     underruns = bench.board.kicker.underruns
     bench.check("no PWM underruns", underruns == 0, "%d" % underruns)
-    # /* END ========================== */
 
 
 def scenario_kick_during_damp(bench):
@@ -887,7 +854,6 @@ def scenario_kick_during_damp(bench):
     kick_sent_ms = utime.ticks_ms()
     bench.send_kick()
 
-    # /* CHANGED: the AUTOKICK stops the PWM itself; the beam can't see the ball while the plunger is out */
     # damp_active holds the AUTOKICK off, so it is still the Damp sheet inside the blank
     bench.run_for(constants.DAMP_BEAM_BLANK_MS // 2)
     status_mode = bench.app.mode.status_mode()
@@ -906,14 +872,12 @@ def scenario_kick_during_damp(bench):
     # the robot drives the ball into the beam
     bench.board.set_beam(True)
     bench.wait_for_state("mode", "KickWithPWAssigned", SHORT_WAIT_MS)
-    # /* END ========================== */
     bench.board.set_beam(False)
     bench.run_for(SHORT_WAIT_MS)
     bench.check_event("EV_DAMP_DONE at the stop", P.EV_DAMP_DONE, "a", None, events_before)
     bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
 
 
-# /* CHANGED: was scenario_recharge_for_kick; Recharge for Kick removed, Wait for Kick charges first */
 def scenario_damp_kick_low_hv(bench):
     """Kick during a damp with the bank under 100 V: Wait for Kick lets the charger top up, then the fire."""
     constants = bench.constants
@@ -923,16 +887,14 @@ def scenario_damp_kick_low_hv(bench):
     # too low to kick: the charger must top up first
     bench.plant.HV_voltage = constants.KICK_MIN_HV - 10.0
 
-    # /* CHANGED: the AUTOKICK stops the PWM itself, the ball comes in once Wait for Kick arms */
+    # the AUTOKICK stops the PWM itself, the ball comes in once Wait for Kick arms
     bench.wait_for_state("mode", "StopPWM", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
     bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
     bench.board.set_beam(True)
-    # /* END ========================== */
     recharge_timeout_ms = constants.CHARGE_SPACING_MS + constants.CHARGE_TIMEOUT_MS
     bench.wait_for_state("mode", "KickChargeHold", recharge_timeout_ms)
     bench.wait_for_state("mode", "KickWithPWAssigned", constants.CHARGE_TIMEOUT_MS)
     bench.board.set_beam(False)
-# /* END ========================== */
 
 
 def scenario_damp_low_hv(bench):
@@ -948,8 +910,7 @@ def scenario_damp_low_hv(bench):
     bench.check_event("EV_DAMP_DONE", P.EV_DAMP_DONE, "a", None, events_before)
 
 
-# /* NEW: the two damp states no scenario reached */
-# /* CHANGED: was scenario_idle_aborts_damp; Abort Damp removed, Idle Mode stops the PWM */
+# the two damp states no scenario reached
 def scenario_idle_stops_damp(bench):
     """Idle during the hold: Idle Mode's stop PWM ends it at once, LED low."""
     kicker = bench.board.kicker
@@ -965,10 +926,8 @@ def scenario_idle_stops_damp(bench):
 
     # Idle dumps the bank, same as during a kick
     bench.check_state("charge", "Inhibited")
-# /* END ========================== */
 
 
-# /* CHANGED: was scenario_damp_arm_timeout; the AUTOKICK now stops the PWM, so no ball times out on the Kick sheet */
 def scenario_damp_kick_no_ball(bench):
     """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED c = 1."""
     constants = bench.constants
@@ -1006,7 +965,6 @@ def scenario_damp_kick_in_blank(bench):
     bench.check_event("EV_ARM_EXPIRED, never armed", P.EV_ARM_EXPIRED, "c", 0, events_before)
     bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
     bench.check_pin("kick LED", 0)
-# /* END ========================== */
 
 
 def scenario_bad_frames(bench):
@@ -1037,17 +995,15 @@ def scenario_bad_frames(bench):
     bench.check_state("mode", "ChargeMode")
 
 
-# /* CHANGED: the two new damp scenarios added; the abort and recharge ones renamed for the merge */
 SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing, scenario_uvlo_fault,
              scenario_too_slow, scenario_overvoltage, scenario_battery_loss, scenario_heartbeat_loss,
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_ends_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
              scenario_damp_kick_low_hv, scenario_damp_low_hv, scenario_idle_stops_damp,
              scenario_damp_kick_no_ball, scenario_damp_kick_in_blank, scenario_bad_frames)
-# /* END ========================== */
 
 
-# /* NEW: not a test, so kept out of run_all */
+# not a test, so kept out of run_all
 def run_profile(slow_motion):
     """Where a pass spends its time and memory: charged in Charge Mode, then during a damp hold."""
     test_constants = make_test_constants(slow_motion)
@@ -1077,8 +1033,6 @@ def run_profile(slow_motion):
         bench.finish()
 
 
-# /* END ========================== */
-# /* NEW: the real reed on GPIO 28; a person moves the shell, so kept out of run_all */
 # each step waits this long for the shell to be moved
 OPERATOR_WAIT_MS = 20000
 
@@ -1089,10 +1043,8 @@ def run_real_shell():
     results = []
     bench = Bench(test_constants, results)
     try:
-        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # the real reed in place of the fake one; Board already set GPIO 9 to no pull
         bench.board.adc_shell = ADC(Pin(test_constants.ADC_SHELL_PIN))
-        # /* END ========================== */
 
         # the shell monitor is on at boot, so ready needs the reed closed
         print("\n== put the shell ON (reed closed)")
@@ -1130,8 +1082,7 @@ def run_real_shell():
     print("\n%d checks, %d failed" % (len(results), failures))
 
 
-# /* END ========================== */
-# /* NEW: which scenario is next, readable off the board */
+# which scenario is next, readable off the board
 def blink_number(constants, number):
     """One round of the number on the CAN LED, the crash blink's: long blinks for tens, short for units, then dark."""
     led = Pin(constants.CAN_LED_PIN, Pin.OUT, value=0)
@@ -1144,14 +1095,13 @@ def blink_number(constants, number):
         time_ms = utime.ticks_diff(utime.ticks_ms(), start_ms)
 
     led.value(0)
-# /* END ========================== */
 
 
 def run_all(slow_motion):
     """Every scenario on a fresh board, then the PASS / FAIL count."""
     test_constants = make_test_constants(slow_motion)
     results = []
-    # /* CHANGED: numbered, and in slow motion the number blinks first */
+    # numbered, and in slow motion the number blinks first
     for index, scenario in enumerate(SCENARIOS):
         scenario_number = index + 1
 
@@ -1161,7 +1111,6 @@ def run_all(slow_motion):
         # slow motion is the watched run, so show which scenario this is
         if slow_motion:
             blink_number(test_constants, scenario_number)
-    # /* END ========================== */
 
         # a fresh board each time, Disabled is one-way
         bench = Bench(test_constants, results)
@@ -1189,4 +1138,3 @@ def run_all(slow_motion):
 # "mpremote run" runs this file as __main__, normal speed
 if __name__ == "__main__":
     run_all(False)
-# /* END ========================== */

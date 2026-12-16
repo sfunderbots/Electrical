@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // The charge machine on the PC: a full cycle, the top-off, the hold, and the faults.
 #include <string.h>
 #include "test_harness.h"
@@ -12,9 +11,8 @@ static ChargeSM charge_sm;
 static ChargeInputs inputs;
 static uint32_t now_ms;
 
-/* NEW: 0 = the power stage holds CHARGE back, for the not-granted fault */
+// 0 = the power stage holds CHARGE back, for the not-granted fault
 static bool power_stage_grants;
-/* END ========================== */
 
 // a fresh machine, no battery, the mode machine asking for a dump
 static void start(void)
@@ -26,7 +24,6 @@ static void start(void)
     power_stage_grants = true;
 }
 
-/* CHANGED: charge_pin renamed charge_on; the power stage can refuse */
 // one pass; the power stage follows charge_req at once (its dead time is its own test)
 static void step(void)
 {
@@ -34,7 +31,6 @@ static void step(void)
     charge_sm_update_state(&charge_sm, now_ms, &inputs);
     inputs.charge_on = (charge_sm.charge_req && power_stage_grants) ? 1 : 0;
 }
-/* END ========================== */
 
 static void run_for(uint32_t time_ms)
 {
@@ -136,7 +132,6 @@ void test_charge_sm(void)
     step();
     CHECK("three readings -> overvoltage fault", in_state(FAULT_OVERVOLTAGE));
     CHECK("EV_FAULT b = HV in tenths", charge_sm.event.code == EV_FAULT && charge_sm.event.b == 2300);
-    /* NEW: Charge Toggle Wait's two new arrows */
     CHECK("EV_FAULT overvoltage", charge_sm.event.a == F_CHG_OVERVOLT);
 
     // a short hold-back just waits, no false UVLO/thermal fault
@@ -162,6 +157,4 @@ void test_charge_sm(void)
     CHECK("EV_FAULT not granted", charge_sm.event.code == EV_FAULT && charge_sm.event.a == F_CHG_NOT_GRANTED);
     step();
     CHECK("not granted fault -> Disabled", in_state(DISABLED) && charge_sm.charger_disabled == 1);
-    /* END ========================== */
 }
-/* END ========================== */

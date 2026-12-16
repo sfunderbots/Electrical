@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // The mode machine on the PC: each sheet, the renews, the damp's kick and the faults.
 #include <string.h>
 #include "test_harness.h"
@@ -160,13 +159,11 @@ static void test_kick_sheet(void)
     CHECK("a repeat during Kick Charge Hold keeps the kick", mode_sm.kick_assigned == 1);
     CHECK("done == 0 -> Kick with PW Assigned", in_state(KICK_WITH_PW_ASSIGNED));
     CHECK("fires the PW", mode_sm.kicker_action.type == ACT_FIRE_PW && mode_sm.kicker_action.width_us == 1000);
-    /* CHANGED: EV_KICK_FIRED now waits for the bank to drain */
     CHECK("no EV_KICK_FIRED in the fire pass", mode_sm.event.code == EV_NONE && mode_sm.kick_fired_pending == 1);
     uint32_t fire_ms = now_ms;
 
     // the bank drains through the coil
     inputs.HV_voltage = 180.0f;
-    /* END ========================== */
 
     step();
     CHECK("then De-arm Kick", in_state(DE_ARM_KICK) && mode_sm.kick_assigned == 0 && mode_sm.armed == 0);
@@ -175,7 +172,7 @@ static void test_kick_sheet(void)
     step();
     CHECK("one AUTOKICK = one kick", in_state(KICK_READY));
 
-    /* NEW: the EVERY PASS box sends it once PW/1000 + 25 ms have passed */
+    // the EVERY PASS box sends it once PW/1000 + 25 ms have passed
     uint32_t drain_time_ms = 1000u / 1000u + default_constants.KICK_HV_SETTLE_MS;
     while (mode_sm.event.code != EV_KICK_FIRED && now_ms - fire_ms < 100) {
         step();
@@ -187,7 +184,6 @@ static void test_kick_sheet(void)
           mode_sm.event.a == 1000 && mode_sm.event.b == 2000 && mode_sm.event.c == 1800);
     step();
     CHECK("sent once", mode_sm.event.code == EV_NONE && mode_sm.kick_fired_pending == 0);
-    /* END ========================== */
 
     printf("\n== kick timeout\n");
     to_wait_for_kick();
@@ -195,9 +191,7 @@ static void test_kick_sheet(void)
     CHECK("still waiting before 2 s", in_state(WAIT_FOR_KICK));
     step_until(TIMEOUT, 30);
     CHECK("2 s, no ball -> Timeout", in_state(TIMEOUT));
-    /* CHANGED: armed moved from b to c */
     CHECK("EV_ARM_EXPIRED c = 1", mode_sm.event.code == EV_ARM_EXPIRED && mode_sm.event.c == 1);
-    /* END ========================== */
 
     printf("\n== kick spacing and PW cap\n");
     to_idle();
@@ -252,14 +246,13 @@ static void test_damp_sheet(void)
     run_for(default_constants.DAMP_BEAM_BLANK_MS - 10);
     CHECK("still holding inside the 100 ms blank, not armed", mode_sm_status_mode(&mode_sm) == STATUS_DAMP
           && !in_state(STOP_PWM) && mode_sm.armed == 0);
-    /* CHANGED: b = HV before the Initial Kick (200 V), c = HV at the stop */
+    // b = HV before the Initial Kick (200 V), c = HV at the stop
     inputs.HV_voltage = 190.0f;
     step_until(STOP_PWM, 30);
     CHECK("after the blank -> Stop PWM", in_state(STOP_PWM) && mode_sm.kicker_action.type == ACT_STOP_PWM);
     CHECK("EV_DAMP_DONE at the stop", mode_sm.event.code == EV_DAMP_DONE);
     CHECK("EV_DAMP_DONE b = HV before the Initial Kick, c = HV now",
           mode_sm.event.b == 2000 && mode_sm.event.c == 1900);
-    /* END ========================== */
     CHECK("Stop PWM sets mode = AUTOKICK", mode_sm.mode == MODE_AUTOKICK);
     CHECK("Stop PWM clears damp_active, not armed", mode_sm.damp_active == 0 && mode_sm.armed == 0);
 
@@ -325,9 +318,7 @@ static void test_damp_sheet(void)
     CHECK("HV <= 30 V inside the blank -> Damp Done", in_state(DAMP_DONE));
     step();
     CHECK("the AUTOKICK -> Arm Expired", in_state(ARM_EXPIRED));
-    /* CHANGED: armed moved from b to c */
     CHECK("EV_ARM_EXPIRED c = 0, never armed", mode_sm.event.code == EV_ARM_EXPIRED && mode_sm.event.c == 0);
-    /* END ========================== */
 
     printf("\n== Idle and a fault during a damp\n");
     to_damp_wait();
@@ -349,4 +340,3 @@ void test_mode_sm(void)
     test_kick_sheet();
     test_damp_sheet();
 }
-/* END ========================== */

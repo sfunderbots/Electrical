@@ -1,4 +1,3 @@
-# /* CHANGED: was in mode_sm.py, kick_sm/ and damp_sm/ */
 # OUTPUT LOGIC of the mode machine: what each state outputs, and nothing else.
 # Which state comes next is in mode_next_state_logic.py.
 
@@ -101,21 +100,17 @@ class ModeOutputLogic:
             # one AUTOKICK = one kick, an AUTOKICK this pass was only a renew
             self.new_kick_request = 0
 
-            # /* CHANGED: was EV_KICK_FIRED here, now sent once the bank has drained */
             # the pulse starts later this pass, so this HV is from before it
             self.hv_before_kick = inputs.HV_voltage
             self.kick_fired_pending = 1
             self.kick_fire_time_ms = now_ms
-            # /* END ========================== */
 
         elif self.state == TIMEOUT:
             self.armed = 0
 
-            # /* CHANGED: HV in b, armed moved to c */
             # c = 1: it was armed, no ball came
             HV_tenths = int(inputs.HV_voltage * 10)
             self.event = (P.EV_ARM_EXPIRED, self.kick_PW, HV_tenths, 1)
-            # /* END ========================== */
 
             # a late ball must not be kicked
             self.new_kick_request = 0
@@ -157,19 +152,15 @@ class ModeOutputLogic:
             # the damp has started, so an AUTOKICK from here is a real kick
             self.damp_active = 1
 
-            # /* NEW: EV_DAMP_DONE's start HV now includes the Initial Kick */
             # the pulse starts later this pass, so this HV is from before it
             self.hv_before_damp = inputs.HV_voltage
-            # /* END ========================== */
 
         elif self.state == WAIT_FOR_SETTLE:
             self.armed = 0
             self.chg_hold_mode_ctrl = 1
 
         elif self.state == START_DAMPING_PWM:
-            # /* CHANGED: EV_DAMP_DONE's HV now from hv_before_damp */
             # Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE
-            # /* END ========================== */
             self._pwm_start_HV_voltage = inputs.HV_voltage
             self._pwm_start_time_ms = now_ms
             held_time_ms = 0
@@ -241,13 +232,11 @@ class ModeOutputLogic:
         elif self.state == ARM_EXPIRED:
             self.armed = 0
 
-            # /* CHANGED: HV in b, armed moved to c */
             # c = 0: asked inside the 100 ms blank, never armed (the Kick sheet's c = 1 is armed, no ball)
             HV_tenths = int(inputs.HV_voltage * 10)
             self.event = (P.EV_ARM_EXPIRED, self.kick_PW, HV_tenths, 0)
-            # /* END ========================== */
 
-        # /* NEW: Kick sheet's EVERY PASS box, after the state so a state's event goes first */
+        # Kick sheet's EVERY PASS box, after the state so a state's event goes first
         # ---------------------------------------------------------------- EVERY PASS (any state, not a state)
         # the pulse has ended and the HV settled; the charger can't restart for NEW_CHARGE_WAIT_MS
         # kick_fire_time, not the driver's pulse time: that is still the last pulse in the fire pass
@@ -265,7 +254,6 @@ class ModeOutputLogic:
             hv_before_kick_tenths = int(self.hv_before_kick * 10)
             hv_after_kick_tenths = int(hv_after_kick * 10)
             self.event = (P.EV_KICK_FIRED, self.kick_PW, hv_before_kick_tenths, hv_after_kick_tenths)
-        # /* END ========================== */
 
     # ==================================================================== used by two states each
     def _damp_duration_us(self):
@@ -276,7 +264,6 @@ class ModeOutputLogic:
 
     def _damp_done_event(self, now_ms, inputs):
         """EV_DAMP_DONE: how long the PWM held, HV before the Initial Kick and now. Stop PWM and Damp Done."""
-        # /* CHANGED: HV from before the Initial Kick, was from the PWM start */
         held_time_ms = utime.ticks_diff(now_ms, self._pwm_start_time_ms)
         hv_after_damp = inputs.HV_voltage
 
@@ -284,6 +271,4 @@ class ModeOutputLogic:
         hv_before_damp_tenths = int(self.hv_before_damp * 10)
         hv_after_damp_tenths = int(hv_after_damp * 10)
         damp_done_event = (P.EV_DAMP_DONE, held_time_ms, hv_before_damp_tenths, hv_after_damp_tenths)
-        # /* END ========================== */
         return damp_done_event
-# /* END ========================== */

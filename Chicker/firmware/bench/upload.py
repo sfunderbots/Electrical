@@ -1,4 +1,3 @@
-# /* NEW ========================== */
 # Upload the firmware and the onboard bench to the board, replacing old copies.
 #   python bench/upload.py              firmware to /, bench/onboard to /onboard (main.py left alone)
 #   python bench/upload.py --main       also main.py, so the firmware starts at power-up
@@ -107,4 +106,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-# /* END ========================== */

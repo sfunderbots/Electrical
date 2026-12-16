@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // Every constant the state machines read, as in rp2040firmware/constants.py (same names, same source tags).
 // A struct, not #defines, so the tests can run a copy with changed timings (as make_test_constants does).
 #ifndef CONSTANTS_H
@@ -13,9 +12,8 @@ typedef struct {
     uint32_t NEW_CHARGE_WAIT_MS;
     uint32_t CHARGE_SPACING_MS;
     uint32_t CHARGE_START_CHECK_MS;
-    /* NEW: Charge not granted fault */
+    // Charge not granted fault
     uint32_t CHARGE_GRANT_TIMEOUT_MS;
-    /* END ========================== */
     uint32_t CHARGE_TIMEOUT_MS;
     uint32_t TOPOFF_PERIOD_MS;
     bool SAFE_CHARGE;
@@ -30,9 +28,8 @@ typedef struct {
     float KICK_MIN_HV;
     uint32_t KICK_ARM_TIMEOUT_MS;
     uint32_t KICK_MIN_INTERVAL_MS;
-    /* NEW: Kick sheet's EVERY PASS box */
+    // Kick sheet's EVERY PASS box
     uint32_t KICK_HV_SETTLE_MS;
-    /* END ========================== */
 
     // ---- damp (Damp sheet)
     float DAMP_MIN_HV;
@@ -68,4 +65,3 @@ typedef struct {
 extern const Constants default_constants;
 
 #endif
-/* END ========================== */

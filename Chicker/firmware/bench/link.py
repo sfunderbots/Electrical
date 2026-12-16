@@ -1,4 +1,3 @@
-# /* CHANGED: rewritten 2026-12-14 in the firmware's style, same three classes */
 """Talk to the chicker board over USB serial, or to the simulator through the same functions.
 
 The board prints one line per message (console.write in the firmware):
@@ -173,4 +172,3 @@ class SimLink(Link):
 
         self._lines_read = len(usb_output)
         return lines
-# /* END ========================== */

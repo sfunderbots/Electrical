@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // OUTPUT LOGIC of the mode machine: what each state outputs, and nothing else.
 // Which state comes next is in mode_next_state_logic.c.
 //
@@ -25,7 +24,6 @@ static uint32_t damp_duration_us(const ModeSM *mode_sm)
     return (mode_sm->damp_timeout_ms + extra_time_ms) * 1000u;
 }
 
-/* CHANGED: HV from before the Initial Kick, was from the PWM start */
 // EV_DAMP_DONE: how long the PWM held, HV before the Initial Kick and now. Stop PWM and Damp Done
 static Event damp_done_event(const ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *inputs)
 {
@@ -40,7 +38,6 @@ static Event damp_done_event(const ModeSM *mode_sm, uint32_t now_ms, const ModeI
     };
     return damp_done;
 }
-/* END ========================== */
 
 // ==================================================================== called by update_state
 // Outputs are 0 / none unless the state says otherwise (chart note). armed is set by each state
@@ -125,22 +122,18 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             // one AUTOKICK = one kick, an AUTOKICK this pass was only a renew
             mode_sm->new_kick_request = 0;
 
-            /* CHANGED: was EV_KICK_FIRED here, now sent once the bank has drained */
             // the pulse starts later this pass, so this HV is from before it
             mode_sm->hv_before_kick = inputs->HV_voltage;
             mode_sm->kick_fired_pending = 1;
             mode_sm->kick_fire_time_ms = now_ms;
-            /* END ========================== */
             break;
 
         case TIMEOUT:
             mode_sm->armed = 0;
 
-            /* CHANGED: HV in b, armed moved to c */
             // c = 1: it was armed, no ball came
             mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW,
                                       .b = (int32_t)(inputs->HV_voltage * 10.0f), .c = 1 };
-            /* END ========================== */
 
             // a late ball must not be kicked
             mode_sm->new_kick_request = 0;
@@ -187,10 +180,8 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             // the damp has started, so an AUTOKICK from here is a real kick
             mode_sm->damp_active = 1;
 
-            /* NEW: EV_DAMP_DONE's start HV now includes the Initial Kick */
             // the pulse starts later this pass, so this HV is from before it
             mode_sm->hv_before_damp = inputs->HV_voltage;
-            /* END ========================== */
             break;
 
         case WAIT_FOR_SETTLE:
@@ -199,9 +190,7 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             break;
 
         case START_DAMPING_PWM:
-            /* CHANGED: EV_DAMP_DONE's HV now from hv_before_damp */
             // Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE
-            /* END ========================== */
             mode_sm->pwm_start_HV_voltage = inputs->HV_voltage;
             mode_sm->pwm_start_time_ms = now_ms;
 
@@ -280,11 +269,9 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
         case ARM_EXPIRED:
             mode_sm->armed = 0;
 
-            /* CHANGED: HV in b, armed moved to c */
             // c = 0: asked inside the 100 ms blank, never armed (the Kick sheet's c = 1 is armed, no ball)
             mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW,
                                       .b = (int32_t)(inputs->HV_voltage * 10.0f), .c = 0 };
-            /* END ========================== */
             break;
 
         default:
@@ -292,7 +279,7 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             break;
     }
 
-    /* NEW: Kick sheet's EVERY PASS box, after the state so a state's event goes first */
+    // Kick sheet's EVERY PASS box, after the state so a state's event goes first
     // ---------------------------------------------------------------- EVERY PASS (any state, not a state)
     // the pulse has ended and the HV settled; the charger can't restart for NEW_CHARGE_WAIT_MS
     // kick_fire_time, not the driver's pulse time: that is still the last pulse in the fire pass
@@ -311,6 +298,4 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
                                   .b = (int32_t)(mode_sm->hv_before_kick * 10.0f),
                                   .c = (int32_t)(hv_after_kick * 10.0f) };
     }
-    /* END ========================== */
 }
-/* END ========================== */

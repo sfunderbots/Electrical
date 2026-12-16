@@ -1,4 +1,3 @@
-# /* CHANGED: Mode, Kick and Damp were three machines, now one on three sheets */
 # Mode machine (flowcharts/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio; docs/plans/MODE-MERGE-PLAN.md).
 # STATUS byte 0 is status_mode(): which sheet the machine is on, so the Pi sees its command took effect.
 
@@ -128,7 +127,6 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # Initial Kick until the damp ends: an AUTOKICK is a real kick, not a switch
         self.damp_active = 0
 
-        # /* NEW: EV_KICK_FIRED waits for the HV after the kick (Kick sheet's EVERY PASS box) */
         # a kick fired and its EV_KICK_FIRED isn't sent yet
         self.kick_fired_pending = 0
 
@@ -137,7 +135,6 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
 
         # "kick_fire_time": the pass the kick was asked for; the driver's pulse time is a pass late
         self.kick_fire_time_ms = 0
-        # /* END ========================== */
 
         # ---- the damp: a DAMP is waiting for Damp Ready or Wait
         self.new_damp_request = 0
@@ -154,14 +151,10 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # "hv_adjust_timer" counts from here, restarted by HV Duty Adjustment
         self._hv_adjust_timer_start_ms = now_ms
 
-        # /* NEW: EV_DAMP_DONE's start HV, from before the Initial Kick */
         # HV in the pass the Initial Kick was asked for
         self.hv_before_damp = 0.0
-        # /* END ========================== */
 
-        # /* CHANGED: start HV no longer in EV_DAMP_DONE, hv_before_damp is */
         # Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE's hold ms
-        # /* END ========================== */
         self._pwm_start_HV_voltage = 0.0
         self._pwm_start_time_ms = now_ms
 
@@ -235,4 +228,3 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         else:
             # IDLE or CHARGE: nothing to latch, Which Mode? switches
             pass
-# /* END ========================== */

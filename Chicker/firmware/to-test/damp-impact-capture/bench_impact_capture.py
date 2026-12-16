@@ -35,9 +35,7 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
     if target_v > MAX_TARGET_V:
         raise ValueError("target_v is limited to %.0f V on this bench script" % MAX_TARGET_V)
     gc.collect()
-    # /* CHANGED: pin names end in _PIN, like KICK_PIN */
     cap = HvCapture(constants.ADC_HV_PIN, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
-    # /* END ========================== */
     from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
     from hardware.power_stage import PowerStage
     board = Board(constants)
@@ -124,9 +122,7 @@ def _capture_kick_and_hold(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initia
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
         meta["kick_at_sample"] = _sample_at(t0, cap.rate_hz)
-        # /* CHANGED: was DAMP_SETTLE_US, the pulse plays first, then 5 x PW */
         utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
-        # /* END ========================== */
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = _sample_at(t0, cap.rate_hz)
@@ -140,9 +136,7 @@ def _hold_then_poll(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick)
     _say("no rp2.DMA: polling capture (slower, uneven); the hold starts before the capture")
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
-        # /* CHANGED: was DAMP_SETTLE_US, the pulse plays first, then 5 x PW */
         utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
-        # /* END ========================== */
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = 0

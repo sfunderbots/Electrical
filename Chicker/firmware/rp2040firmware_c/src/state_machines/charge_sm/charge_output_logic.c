@@ -1,4 +1,3 @@
-/* NEW ========================== */
 // OUTPUT LOGIC of the charge machine: what each state outputs, and nothing else.
 // Which state comes next is in charge_next_state_logic.c.
 //
@@ -108,19 +107,16 @@ void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs)
             charge_sm->charge_req = false;
             charge_sm->discharge_req = false;
             charge_sm->charger_disabled = 0;
-            /* CHANGED: F_OVERVOLT renamed F_CHG_OVERVOLT */
             charge_sm->event = (Event){ .code = EV_FAULT, .a = F_CHG_OVERVOLT, .b = HV_tenths, .c = 0 };
-            /* END ========================== */
             break;
 
-        /* NEW: Charge not granted fault */
+        // Charge not granted fault
         case FAULT_NOT_GRANTED:
             charge_sm->charge_req = false;
             charge_sm->discharge_req = false;
             charge_sm->charger_disabled = 0;
             charge_sm->event = (Event){ .code = EV_FAULT, .a = F_CHG_NOT_GRANTED, .b = HV_tenths, .c = 0 };
             break;
-        /* END ========================== */
 
         case SAFE_CHARGE_TEST_DONE:
             charge_sm->charge_req = false;
@@ -128,9 +124,7 @@ void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs)
             charge_sm->charger_disabled = 0;
 
             // the end of a bench test, not a fault
-            /* CHANGED: HV moved from a to b, where every event keeps it */
             charge_sm->event = (Event){ .code = EV_SAFE_CHG_DONE, .a = 0, .b = HV_tenths, .c = 0 };
-            /* END ========================== */
             break;
 
         case DISABLED:
@@ -145,4 +139,3 @@ void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs)
             break;
     }
 }
-/* END ========================== */

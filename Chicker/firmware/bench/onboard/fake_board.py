@@ -1,4 +1,3 @@
-# /* NEW ========================== */
 # Stand-in board for USB-only tests: the real chip, pins, PIO and CAN, with fake inputs.
 # Runs from the PC with "mpremote mount", so nothing is stored on the board.
 # Real pins: CHARGE and ~DISCHARGE. The kicker drives the CAN LED, the real KICK pin is held low.
@@ -47,10 +46,8 @@ def make_test_constants(slow_motion):
         if not name.startswith("__"):
             setattr(test_constants, name, getattr(real_constants, name))
 
-    # /* CHANGED: pin names end in _PIN, like KICK_PIN */
     # the LED blinks for the kicker, KICK stays low
     test_constants.KICK_OUTPUT_PIN = test_constants.CAN_LED_PIN
-    # /* END ========================== */
 
     # the PC pauses the board, the watchdog would reset it
     test_constants.WATCHDOG_MS = 0
@@ -138,13 +135,11 @@ class FakeADC:
 class FakeBoard(Board):
     """The real Board, with the sensor inputs swapped for fakes before MainLoop sets its interrupts."""
     def __init__(self, constants):
-        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # a stretched pulse must never reach the IGBT
         kicker_on_kick_pin = constants.KICK_OUTPUT_PIN != constants.CAN_LED_PIN
         kick_limit_raised = constants.KICK_MAX_US > real_constants.KICK_MAX_US
         if kicker_on_kick_pin and kick_limit_raised:
             raise ValueError("slow motion needs KICK_OUTPUT_PIN = CAN_LED_PIN")
-        # /* END ========================== */
 
         Board.__init__(self, constants)
 
@@ -171,4 +166,3 @@ class FakeBoard(Board):
             self.beam.set_level(broken_level)
         else:
             self.beam.set_level(1 - broken_level)
-# /* END ========================== */

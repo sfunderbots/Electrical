@@ -496,11 +496,9 @@ def test_pi_can_ignore_the_shell_until_reboot():
     s.charge()
     s.run(700)
     assert s.app.power.charge_on
-    # /* CHANGED: the shell choice now lasts until reboot */
     s.heartbeat_ms = 0                                    # Pi gone: dumps, but its shell choice is kept
     s.run(s.constants.HEARTBEAT_TIMEOUT_MS + 100)
     assert s.mode == "StartBKBM" and not s.app.shell_check_enabled and s.app.power.discharging
-    # /* END ========================== */
     s.assert_safe()
 
 
