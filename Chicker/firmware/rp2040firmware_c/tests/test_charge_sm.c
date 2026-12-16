@@ -12,6 +12,10 @@ static ChargeSM charge_sm;
 static ChargeInputs inputs;
 static uint32_t now_ms;
 
+/* NEW: 0 = the power stage holds CHARGE back, for the not-granted fault */
+static bool power_stage_grants;
+/* END ========================== */
+
 // a fresh machine, no battery, the mode machine asking for a dump
 static void start(void)
 {
@@ -19,15 +23,18 @@ static void start(void)
     charge_sm_init(&charge_sm, &default_constants, now_ms);
     memset(&inputs, 0, sizeof inputs);
     inputs.chg_stop_mode_ctrl = 1;
+    power_stage_grants = true;
 }
 
+/* CHANGED: charge_pin renamed charge_on; the power stage can refuse */
 // one pass; the power stage follows charge_req at once (its dead time is its own test)
 static void step(void)
 {
     now_ms += PASS_MS;
     charge_sm_update_state(&charge_sm, now_ms, &inputs);
-    inputs.charge_pin = charge_sm.charge_req ? 1 : 0;
+    inputs.charge_on = (charge_sm.charge_req && power_stage_grants) ? 1 : 0;
 }
+/* END ========================== */
 
 static void run_for(uint32_t time_ms)
 {
@@ -129,5 +136,32 @@ void test_charge_sm(void)
     step();
     CHECK("three readings -> overvoltage fault", in_state(FAULT_OVERVOLTAGE));
     CHECK("EV_FAULT b = HV in tenths", charge_sm.event.code == EV_FAULT && charge_sm.event.b == 2300);
+    /* NEW: Charge Toggle Wait's two new arrows */
+    CHECK("EV_FAULT overvoltage", charge_sm.event.a == F_CHG_OVERVOLT);
+
+    // a short hold-back just waits, no false UVLO/thermal fault
+    to_charge_toggle_wait();
+    power_stage_grants = false;
+    inputs.charge_on = 0;
+    inputs.done_latched = 0;
+    run_for(default_constants.CHARGE_START_CHECK_MS + 100);
+    CHECK("CHARGE held back: waits in Charge Toggle Wait", in_state(CHARGE_TOGGLE_WAIT) && charge_sm.charge_req);
+    power_stage_grants = true;
+    inputs.done_latched = 1;
+    run_for(default_constants.CHARGE_START_CHECK_MS + 10);
+    CHECK("granted later -> Charge Started", in_state(CHARGE_STARTED));
+
+    // never granted: the not-granted fault at 1 s
+    to_charge_toggle_wait();
+    power_stage_grants = false;
+    inputs.charge_on = 0;
+    run_for(default_constants.CHARGE_GRANT_TIMEOUT_MS - 10);
+    CHECK("not granted, under 1 s: still waiting", in_state(CHARGE_TOGGLE_WAIT));
+    step_until(FAULT_NOT_GRANTED, 20);
+    CHECK("not granted for 1 s -> not granted fault", in_state(FAULT_NOT_GRANTED));
+    CHECK("EV_FAULT not granted", charge_sm.event.code == EV_FAULT && charge_sm.event.a == F_CHG_NOT_GRANTED);
+    step();
+    CHECK("not granted fault -> Disabled", in_state(DISABLED) && charge_sm.charger_disabled == 1);
+    /* END ========================== */
 }
 /* END ========================== */

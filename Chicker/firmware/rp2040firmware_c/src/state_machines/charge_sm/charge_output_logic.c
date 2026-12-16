@@ -108,8 +108,19 @@ void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs)
             charge_sm->charge_req = false;
             charge_sm->discharge_req = false;
             charge_sm->charger_disabled = 0;
-            charge_sm->event = (Event){ .code = EV_FAULT, .a = F_OVERVOLT, .b = HV_tenths, .c = 0 };
+            /* CHANGED: F_OVERVOLT renamed F_CHG_OVERVOLT */
+            charge_sm->event = (Event){ .code = EV_FAULT, .a = F_CHG_OVERVOLT, .b = HV_tenths, .c = 0 };
+            /* END ========================== */
             break;
+
+        /* NEW: Charge not granted fault */
+        case FAULT_NOT_GRANTED:
+            charge_sm->charge_req = false;
+            charge_sm->discharge_req = false;
+            charge_sm->charger_disabled = 0;
+            charge_sm->event = (Event){ .code = EV_FAULT, .a = F_CHG_NOT_GRANTED, .b = HV_tenths, .c = 0 };
+            break;
+        /* END ========================== */
 
         case SAFE_CHARGE_TEST_DONE:
             charge_sm->charge_req = false;

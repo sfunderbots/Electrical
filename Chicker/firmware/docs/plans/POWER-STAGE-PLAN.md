@@ -345,7 +345,7 @@ Notes for drawing it:
   timeout fires and stays.
 * **The blink counts out the fault code:** 1 s dark, then tens as long blinks (1.5 s), units as short ones (0.2 s);
   0.4 s between blinks, 1.5 s between the tens and the units, 4 s dark before it repeats. Every power-stage fault
-  (11-19) starts with one long blink; one digit means it isn't the power stage. 5 = 5 short (`F_CRASH`, any other
+  (11-19) starts with one long blink; one digit means it isn't the power stage. 6 = 6 short (`F_CRASH`, any other
   exception), 11 = 1 long + 1 short, 16 = 1 long + 6 short. Filming it with a phone makes it easy to count.
 * **No EV_KICK_FIRED for a kick that faulted.** The Kick sheet sends `EV_KICK_FIRED` PW/1000 + 25 ms after the fire;
   a fault in the fire pass, or the 10 ms fire check, crashes the firmware before then, so the Pi gets the EV_FAULT
@@ -360,14 +360,18 @@ driver or pin** (0 KICK / 1 CHIP; for code 19, 0 CHARGE / 1 ~DISCHARGE / 2 both;
 code alone says what happened, so STATUS byte 3 (or a blink count) needs nothing else; KICK / CHIP stays in c
 rather than doubling every pulse code for a chipper that doesn't exist yet.
 
-Renumbered 2026-12-16 so the blink tells the source: one digit is not the power stage, 11-19 are the power
-stage in its chart's order (Kick/Chip Action top to bottom, then Pins). 6-10 are unused.
+Renumbered 2026-12-16 so the blink tells the source: one digit is not the power stage (1-4 the charge machine,
+5-6 the board), 11-19 are the power stage in its chart's order (Kick/Chip Action top to bottom, then Pins). 7-10
+are unused.
 
 | Code | Name | Meaning |
 |---|---|---|
-| 1-3 | `F_CHG_*`, `F_OVERVOLT` | the charge machine's; Disabled, not a crash (blinks with a lit pause) |
-| 4 | `F_CAN_INIT` (was 8) | CAN start failed at power-up (Supervisor) |
-| 5 | `F_CRASH` (was 13) | any other exception reached `main.py` (a bug, a failed import, ...); sent best effort after the pins are safe |
+| 1 | `F_CHG_UVLO_THERMAL` | Charge Toggle Wait: CHARGE high 50 ms, DONE never latched (LT3750 UVLO / thermal shutdown, or a broken CHARGE / DONE line). Disabled, not a crash (blinks with a lit pause) |
+| 2 | `F_CHG_TOO_SLOW` | Charge Started: DONE still high 4500 ms after CHARGE went high. Disabled |
+| 3 | `F_CHG_OVERVOLT` (was `F_OVERVOLT`) | HV >= 225 V for 3 readings in a row, any state. Disabled |
+| 4 | `F_CHG_NOT_GRANTED` (new) | Charge Toggle Wait: the power stage never let CHARGE go high (`charge_on == 0`) within 1 s; a stuck driver flag. Disabled |
+| 5 | `F_CAN_INIT` (was 4, before that 8) | CAN start failed at power-up (Supervisor) |
+| 6 | `F_CRASH` (was 5, before that 13) | any other exception reached `main.py` (a bug, a failed import, ...); sent best effort after the pins are safe |
 | 11 | `F_DRIVER_SELFTEST` (was `F_KICKER_SELFTEST` = 5, now covers the chipper) | a driver's boot self-test failed. c: driver |
 | 12 | `F_NO_PULSE_AFTER_FIRE` | no pulse on KICK / CHIP in the 10 ms after a fire or start PWM: the pin never went high. c: driver |
 | 13 | `F_STUCK_HIGH_AFTER_FIRE` | KICK / CHIP rose but never fell in the 10 ms after a fire or start PWM: a burnt pin, or the PIO stuck high. c: driver |
@@ -412,7 +416,7 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
   `board.kicker`, then for its own `chipper_action` with `board.chipper`; step 7 forwards the power stage's event.
 * `main.py` `except`, after the pins are safe: one `EV_FAULT (F_CRASH)` in its own `try` (a dead CAN bus can't stop
   the shutdown), skipped for `PowerStageError` (already sent) and Ctrl-C; then a loop that never returns: it feeds the watchdog
-  (`main_loop.wdt`, if it has started) and blinks the fault code on `CAN_LED_PIN` (`PowerStageError`'s code, else 13),
+  (`main_loop.wdt`, if it has started) and blinks the fault code on `CAN_LED_PIN` (`PowerStageError`'s code, else 6),
   until a power cycle (Ctrl-C ends it, so Thonny still gets the REPL). The `finally`
   also holds `CHIP_PIN` low, like `KICK_PIN`: once the chipper is on a PIO, only that stops a runaway chip pin.
 * `protocol.py`, `protocol.h`: the codes 11 to 19 and `FAULT_NAMES` are in (renumbered 2026-12-16);
@@ -431,8 +435,15 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
 ## Open
 
 * **C20 (replaces C16):** the charge machine takes `time_since_last_chg` from the power stage instead of the pin;
-  `charge_pin`, `prev_charge_pin` and its own `last_chg_time` go. Charge Toggle Wait's 50 ms is time in the state.
-  Waits for Henry to add the input to the charge chart.
+  its own `last_chg_time` and `prev_charge_on` go. Waits for the power stage to be built.
+* **Charge Toggle Wait waits for the grant (2026-12-16, drawn and built):** the charge machine takes `charge_on`
+  from the power stage (the code's `charge_pin` input renamed). Charge Toggle Wait leaves on
+  `time since last chg >= 50 && charge_on == 1`, so a CHARGE the power stage holds back makes it wait instead of a
+  false UVLO/thermal fault. `charge_on == 0 && time in state >= 1000ms` goes to Charge not granted fault
+  (`F_CHG_NOT_GRANTED` = 4, then Disabled): no power-stage wait reaches this state on the charts, so 1 s means a
+  stuck driver flag (`kicker_idle` stuck at 0 with the pin quiet), which no power-stage pin check sees.
+  `CHARGE_GRANT_TIMEOUT_MS = 1000`. A request that drops while it waits is not owed: whatever drops it (a hold, a
+  stop, no battery) would cut a running cycle short too, and the charge machine asks again from New Charge.
 * **C17:** `F_FIRE_WHILE_CHARGING` (now 17), agreed (one code for KICK and CHIP).
 * **C18:** `F_CHARGE_AND_DISCHARGE` (now 18), agreed.
 * **Pin checks:** `F_NO_PULSE_AFTER_FIRE` (now 12) and `F_PULSE_AFTER_STOP` (now 14), agreed.
@@ -442,17 +453,18 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
   `pulse_fall_seen`), `F_STUCK_HIGH_AFTER_STOP` (15, `pin_high` after a stop), `F_STUCK_HIGH_AT_REST` (16,
   `pin_high` while idle). EV_FAULT: a = code, b = HV, c = driver / pin. Agreed.
 * **Crash path (C28 to C43):** every power-stage fault forces all four outputs safe and crashes one pass later, from
-  the power stage itself, after step 7 has sent the event; `F_CHG_PIN_READBACK` (now 19); `F_CRASH` (now 5) and the crash
+  the power stage itself, after step 7 has sent the event; `F_CHG_PIN_READBACK` (now 19); `F_CRASH` (now 6) and the crash
   blink from `main.py`; the Pi's STATUS timeout; the drivers lock out after `shutdown()`; `main.py`'s `finally`
   holds CHIP low too. Agreed.
 * **Stay crashed (2026-12-16):** no restart after a crash; `main.py` feeds the watchdog and blinks the fault code
-  (long = tens, short = units) until a power cycle. Agreed. **Built** (2026-12-16): `F_CRASH = 5`,
+  (long = tens, short = units) until a power cycle. Agreed. **Built** (2026-12-16): `F_CRASH` (now 6),
   `board.fault_blink_level()`, the `FAULT_BLINK_*` constants, `main.py`'s `_send_crash_event()` / `_stay_crashed()`
   and CHIP low in its `finally`. Charge faults don't crash (Disabled is already one-way and keeps STATUS going), but
   `loop.py` blinks their code the same way with a **lit** pause: lit pause = Disabled, still running; dark = crashed.
-  Every round starts with 1 s dark, so a lit pause can't swallow the first blink. Every crash blinks 5 for now; once
+  Every round starts with 1 s dark, so a lit pause can't swallow the first blink. Every crash blinks 6 for now; once
   `PowerStageError` exists, it blinks the error's own
   code and skips the F_CRASH event (already sent).
-* **Fault codes renumbered (2026-12-16):** one digit = not the power stage (1-3 charge, 4 `F_CAN_INIT`, 5
-  `F_CRASH`), 11-19 = the power stage in chart order, 6-10 unused; the long blink is 1.5 s (2 s felt too long on the board). Agreed and built.
+* **Fault codes renumbered (2026-12-16):** one digit = not the power stage (1-4 charge, with `F_OVERVOLT`
+  renamed `F_CHG_OVERVOLT` and `F_CHG_NOT_GRANTED` = 4; 5 `F_CAN_INIT`, 6 `F_CRASH`), 11-19 = the power stage in
+  chart order, 7-10 unused; the long blink is 1.5 s (2 s felt too long on the board). Agreed and built.
 * **`dischg_on`** replaces `discharging` (the chart's name); the code's `power.discharging` follows when built.

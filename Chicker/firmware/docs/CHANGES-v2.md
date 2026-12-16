@@ -249,17 +249,22 @@ Changes for the Pi (mode review T-4):
   (`KICK_HV_SETTLE_MS`), not in the fire pass. The Kick sheet's EVERY PASS box sends it, so a mode change in that
   time doesn't lose it. `EV_DAMP_DONE` b is now the HV before the Initial Kick (was at the PWM start), so the drop
   covers the whole damp.
-* `F_CRASH = 5` (2026-12-16): any exception that reaches `main.py` makes the pins safe, sends one best-effort
-  `EV_FAULT` (a = 5, b = the last HV), then stays crashed until a power cycle: it feeds the watchdog so the board
+* `F_CRASH = 6` (2026-12-16): any exception that reaches `main.py` makes the pins safe, sends one best-effort
+  `EV_FAULT` (a = 6, b = the last HV), then stays crashed until a power cycle: it feeds the watchdog so the board
   never restarts and charges again, and blinks the code on the CAN LED (1 s dark, long 1.5 s blink = tens, short = units,
   then a 4 s dark pause). Ctrl-C still stops it for Thonny. STATUS stops for good, so the Pi's timeout fires.
-* Charge faults (1–3) blink their code the same way once the charger is Disabled, but with a **lit** 4 s pause: the
+* Charge faults (1–4) blink their code the same way once the charger is Disabled, but with a **lit** 4 s pause: the
   board is still running and STATUS keeps going. Lit pause = Disabled, dark pause = crashed. The LED stops showing
   the break-beam then (`loop.py` `_fault_led()`); not on a dry run, where the kicker's PIO owns the LED.
 * Fault codes renumbered again (2026-12-16) so the blink tells the source: 1-3 charge, 4 `F_CAN_INIT` (was 8),
   5 `F_CRASH`, 6-10 unused, 11-19 the power stage in its chart's order (11 `F_DRIVER_SELFTEST`, was
   `F_KICKER_SELFTEST` = 5; 15 `F_STUCK_HIGH_AFTER_STOP`, was `F_KICKER_READBACK` = 6); `F_KICKER_REFUSED` (7)
-  removed. Every power-stage code blinks one long (1.5 s) blink first.
+  removed. Every power-stage code blinks one long (1.5 s) blink first. Then 1-4 charge (`F_OVERVOLT` renamed
+  `F_CHG_OVERVOLT`, `F_CHG_NOT_GRANTED` = 4 new), 5 `F_CAN_INIT`, 6 `F_CRASH`, 7-10 unused.
+* Charge Toggle Wait (2026-12-16) waits for the power stage's `charge_on` (the charge machine's `charge_pin` input
+  renamed): it leaves on `time since last chg >= 50 && charge_on == 1`, so a CHARGE held back waits instead of a
+  false UVLO/thermal fault. If CHARGE is not granted within 1 s (`CHARGE_GRANT_TIMEOUT_MS`), the new Charge not
+  granted fault sends `EV_FAULT (F_CHG_NOT_GRANTED)` and goes to Disabled. Python and C port, with C tests.
 
 Still to decide with the team: reject messages on the bus (T-2), command sequence numbers echoed in STATUS (T-3).
 

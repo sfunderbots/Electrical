@@ -29,12 +29,15 @@
 /* END ========================== */
 
 // ---- fault codes (STATUS byte 3, EVENT FAULT a)
+/* CHANGED: 1-4 the charge machine, 5-6 the board; kept in step with protocol.py */
 #define F_CHG_UVLO_THERMAL 1
 #define F_CHG_TOO_SLOW 2
-#define F_OVERVOLT 3
+#define F_CHG_OVERVOLT 3           // was F_OVERVOLT
+#define F_CHG_NOT_GRANTED 4        // the power stage never let CHARGE go high within 1 s
+#define F_CAN_INIT 5               // CAN start failed at power-up, was 4
+#define F_CRASH 6                  // an exception reached main.py: the board stays crashed, blinking this code. Was 5
+/* END ========================== */
 /* NEW: the 2026-12-16 numbering, kept in step with protocol.py; 11-19 = power stage */
-#define F_CAN_INIT 4               // CAN start failed at power-up
-#define F_CRASH 5                  // an exception reached main.py: the board stays crashed, blinking this code
 #define F_DRIVER_SELFTEST 11       // a driver's boot self-test failed
 #define F_NO_PULSE_AFTER_FIRE 12   // no rising edge within 10 ms of a fire
 #define F_STUCK_HIGH_AFTER_FIRE 13 // rose but never fell within 10 ms of a fire

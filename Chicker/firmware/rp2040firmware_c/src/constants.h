@@ -13,6 +13,9 @@ typedef struct {
     uint32_t NEW_CHARGE_WAIT_MS;
     uint32_t CHARGE_SPACING_MS;
     uint32_t CHARGE_START_CHECK_MS;
+    /* NEW: Charge not granted fault */
+    uint32_t CHARGE_GRANT_TIMEOUT_MS;
+    /* END ========================== */
     uint32_t CHARGE_TIMEOUT_MS;
     uint32_t TOPOFF_PERIOD_MS;
     bool SAFE_CHARGE;

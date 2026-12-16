@@ -7,7 +7,7 @@ import utime
 from state_machines.charge_sm.charge_sm import (
     WAIT_FOR_BAT, NEW_CHARGE_FROM_BAT, INHIBITED, NOT_CHARGING, NEW_CHARGE, CHARGE_TOGGLE_RESET, CHARGE_TOGGLE_WAIT,
     CHARGE_STARTED, CHARGED_TO_50V, ASSUMING_CHARGED, CHARGE_TOGGLE, DISABLED, FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL,
-    FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE, FAULT_STATES)
+    FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE, FAULT_NOT_GRANTED, FAULT_STATES)
 
 
 class ChargeNextStateLogic:
@@ -126,13 +126,22 @@ class ChargeNextStateLogic:
             # /* END ========================== */
 
         elif self.state == CHARGE_TOGGLE_WAIT:
-            # "wait for 50ms", then DONE must have gone high at some point
-            charge_high_for_50ms = inputs.charge_pin == 1 and time_since_last_chg >= constants.CHARGE_START_CHECK_MS
+            # /* CHANGED: charge_on from the power stage; the not-granted timeout is new */
+            # "time since last chg >= 50 && charge_on == 1": counts from the real CHARGE edge
+            charge_high_for_50ms = inputs.charge_on == 1 and time_since_last_chg >= constants.CHARGE_START_CHECK_MS
+
+            # a request the power stage never grants means a stuck flag
+            charge_never_granted = inputs.charge_on == 0 and \
+                self.time_since_state_start(now_ms) >= constants.CHARGE_GRANT_TIMEOUT_MS
+
             if charge_high_for_50ms and inputs.done_latched == 1:
                 next_state = CHARGE_STARTED
             elif charge_high_for_50ms and inputs.done_latched == 0:
                 # no edge: UVLO, thermal shutdown, or a broken CHARGE / DONE line
                 next_state = FAULT_UVLO_THERMAL
+            elif charge_never_granted:
+                next_state = FAULT_NOT_GRANTED
+            # /* END ========================== */
 
         # ---- has it charged?
         elif self.state == CHARGE_STARTED:

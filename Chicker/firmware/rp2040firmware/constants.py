@@ -81,6 +81,9 @@ BATT_SETTLE_MS = 2000            # [RC26] "New Charge from Bat: Wait for 2s"
 NEW_CHARGE_WAIT_MS = 50          # [RC26] "New Charge: Wait for 50ms" (CHARGE held low)
 CHARGE_SPACING_MS = 500          # [Henry] GUARD "time since last chg >= 500ms" before every new cycle
 CHARGE_START_CHECK_MS = 50       # [RC26] "Charge Toggle Wait: wait for 50ms", then check the DONE edge latch
+# /* NEW: no power-stage wait reaches this state, so 1 s is a stuck flag */
+CHARGE_GRANT_TIMEOUT_MS = 1000   # [Henry] "charge_on == 0 && time in state >= 1000ms": Charge not granted fault
+# /* END ========================== */
 CHARGE_TIMEOUT_MS = 4500         # [Henry] GUARD "time since last chg >= 4500ms": done still 1 = too slow
 TOPOFF_PERIOD_MS = 5000          # [Henry] GUARD "time since last chg >= 5000ms": toggle CHARGE to top off
 # /* CHANGED: CHARGE_TOGGLE_LOW_MS (50 ms) removed, Charge Toggle is one pass as in the old firmware */

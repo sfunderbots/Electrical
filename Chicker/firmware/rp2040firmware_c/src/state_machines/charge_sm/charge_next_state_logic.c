@@ -13,8 +13,10 @@
 // Code-only, page 5 Open 7: nothing may pull the machine out of these, or a fault would not end in Disabled
 static bool is_fault_state(ChargeState state)
 {
+    /* CHANGED: FAULT_NOT_GRANTED added */
     return state == FAULT_OVERVOLTAGE || state == FAULT_UVLO_THERMAL || state == FAULT_TOO_SLOW
-           || state == SAFE_CHARGE_TEST_DONE;
+           || state == SAFE_CHARGE_TEST_DONE || state == FAULT_NOT_GRANTED;
+    /* END ========================== */
 }
 
 // ==================================================================== ANY STATE boxes
@@ -88,6 +90,13 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
             next_state = DISABLED;
             break;
 
+        /* NEW: Charge not granted fault */
+        case FAULT_NOT_GRANTED:
+            // next pass
+            next_state = DISABLED;
+            break;
+        /* END ========================== */
+
         // ---- battery start-up path
         case WAIT_FOR_BAT:
             if (inputs->battery_ok == 1 && inputs->chg_stop_mode_ctrl == 0) {
@@ -131,15 +140,24 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
             break;
 
         case CHARGE_TOGGLE_WAIT: {
-            // "wait for 50ms", then DONE must have gone high at some point
-            bool charge_high_for_50ms = inputs->charge_pin == 1
+            /* CHANGED: charge_on from the power stage; the not-granted timeout is new */
+            // "time since last chg >= 50 && charge_on == 1": counts from the real CHARGE edge
+            bool charge_high_for_50ms = inputs->charge_on == 1
                                         && time_since_last_chg >= (int32_t)constants->CHARGE_START_CHECK_MS;
+
+            // a request the power stage never grants means a stuck flag
+            bool charge_never_granted = inputs->charge_on == 0
+                                        && time_in_state >= (int32_t)constants->CHARGE_GRANT_TIMEOUT_MS;
+
             if (charge_high_for_50ms && inputs->done_latched == 1) {
                 next_state = CHARGE_STARTED;
             } else if (charge_high_for_50ms && inputs->done_latched == 0) {
                 // no edge: UVLO, thermal shutdown, or a broken CHARGE / DONE line
                 next_state = FAULT_UVLO_THERMAL;
+            } else if (charge_never_granted) {
+                next_state = FAULT_NOT_GRANTED;
             }
+            /* END ========================== */
             break;
         }
 

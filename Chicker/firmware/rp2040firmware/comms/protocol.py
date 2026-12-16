@@ -92,14 +92,17 @@ REJ_UNHANDLED = 10        # decode passed a frame kind CAN Receive has no branch
 # /* CHANGED: renumbered, F_POWER_READBACK dropped (nothing sent it), F_INTERNAL renamed */
 # Fault codes (STATUS byte 3, EVENT FAULT a), grouped by source. Byte 3 keeps the latest one until reboot.
 F_NONE = 0
-# ---- one digit, not the power stage: 1-3 the charge machine (Disabled, lit pause), 4-5 the board
+# /* CHANGED: 1-4 the charge machine (Disabled, lit pause), 5-6 the board */
+# ---- one digit, not the power stage: 1-4 the charge machine (Disabled, lit pause), 5-6 the board
 F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / thermal shutdown (element 8)
 F_CHG_TOO_SLOW = 2        # DONE still high 4500 ms after the toggle (element 10)
-F_OVERVOLT = 3            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
+F_CHG_OVERVOLT = 3        # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV. Was F_OVERVOLT
+F_CHG_NOT_GRANTED = 4     # the power stage never let CHARGE go high within 1 s (Charge Toggle Wait)
+F_CAN_INIT = 5            # CAN start failed at power-up (Supervisor), was 4
+F_CRASH = 6               # an exception reached main.py: the board stays crashed, blinking this code. Was 5
+# 7-10 unused
+# /* END ========================== */
 # /* CHANGED: regrouped 2026-12-16: one digit = not the power stage, 11-19 = power stage (blinks 1 long + n short) */
-F_CAN_INIT = 4            # CAN start failed at power-up (Supervisor), was 8
-F_CRASH = 5               # an exception reached main.py: the board stays crashed, blinking this code
-# 6-10 unused
 # ---- the power stage, in its chart's order; each crashes the firmware one pass later
 F_DRIVER_SELFTEST = 11    # a driver's boot self-test failed (Kick/Chip Action), was F_KICKER_SELFTEST = 5
 F_NO_PULSE_AFTER_FIRE = 12    # no rising edge within 10 ms of a fire
@@ -145,10 +148,10 @@ EV_SAFE_CHG_DONE = 10     # b = HV dV: safe_chg bench test finished, Disabled un
 # /* NEW: USB only, so a person can read the E lines without the tables */
 EVENT_NAMES = ("NONE", "BOOT", "KICK_FIRED", "DAMP_DONE", "ARM_EXPIRED", "FAULT", "CMD_REJECTED",
                "HEARTBEAT_LOST", "DAMP_ABORTED", "SHELL_READING", "SAFE_CHG_DONE")
-# index = F_* code, 4 is unused
-# /* CHANGED: the 2026-12-16 numbering, 6-10 unused */
-FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "OVERVOLT", "CAN_INIT", "CRASH",
-               "UNUSED_6", "UNUSED_7", "UNUSED_8", "UNUSED_9", "UNUSED_10",
+# /* CHANGED: the 2026-12-16 numbering, 4 = CHG_NOT_GRANTED, 7-10 unused */
+# index = F_* code
+FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "CHG_OVERVOLT", "CHG_NOT_GRANTED", "CAN_INIT", "CRASH",
+               "UNUSED_7", "UNUSED_8", "UNUSED_9", "UNUSED_10",
                "DRIVER_SELFTEST", "NO_PULSE_AFTER_FIRE", "STUCK_HIGH_AFTER_FIRE", "PULSE_AFTER_STOP",
                "STUCK_HIGH_AFTER_STOP", "STUCK_HIGH_AT_REST", "FIRE_WHILE_CHARGING", "CHARGE_AND_DISCHARGE",
                "CHG_PIN_READBACK")

@@ -635,7 +635,7 @@ def scenario_overvoltage(bench):
     bench.check("HV at the fault is at or above 225 V", bench.app.HV_voltage >= constants.OVERVOLT_V,
                 "%.1f V" % bench.app.HV_voltage)
     bench.wait_for_state("charge", "Disabled", SHORT_WAIT_MS)
-    bench.check_event("EV_FAULT overvoltage", P.EV_FAULT, "a", P.F_OVERVOLT, events_before)
+    bench.check_event("EV_FAULT overvoltage", P.EV_FAULT, "a", P.F_CHG_OVERVOLT, events_before)
     bench.wait_for_pin("~DISCHARGE", 0, SHORT_WAIT_MS)
 
 

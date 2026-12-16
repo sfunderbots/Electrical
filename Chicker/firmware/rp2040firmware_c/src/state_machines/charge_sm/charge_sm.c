@@ -12,7 +12,9 @@
 static const char *const CHARGE_STATE_NAMES[CHARGE_STATE_COUNT] = {
     "WaitForBat", "NewChargeFromBat", "Inhibited", "NotCharging", "NewCharge", "ChargeToggleReset",
     "ChargeToggleWait", "ChargeStarted", "ChargedTo50V", "AssumingCharged", "ChargeToggle", "Disabled",
-    "FaultOvervoltage", "FaultUVLOThermal", "FaultTooSlow", "SafeChargeTestDone",
+    /* CHANGED: FaultNotGranted added */
+    "FaultOvervoltage", "FaultUVLOThermal", "FaultTooSlow", "SafeChargeTestDone", "FaultNotGranted",
+    /* END ========================== */
 };
 
 void charge_sm_init(ChargeSM *charge_sm, const Constants *constants, uint32_t now_ms)
@@ -29,19 +31,21 @@ void charge_sm_init(ChargeSM *charge_sm, const Constants *constants, uint32_t no
 
     // What the arrows depend on
     charge_sm->last_chg_time_ms = now_ms;
-    charge_sm->prev_charge_pin = 0;
+    charge_sm->prev_charge_on = 0;
     charge_sm->overvolt_readings = 0;
 }
 
 void charge_sm_update_state(ChargeSM *charge_sm, uint32_t now_ms, const ChargeInputs *inputs)
 {
+    /* CHANGED: charge_pin renamed charge_on */
     // 1. "time since last chg" starts when the CHARGE pin really goes high.
-    //    The power stage can hold it back for its 50 ms dead time.
-    if (inputs->charge_pin == 1 && charge_sm->prev_charge_pin == 0) {
+    //    The power stage can hold it back (dead time, kicker busy).
+    if (inputs->charge_on == 1 && charge_sm->prev_charge_on == 0) {
         charge_sm->last_chg_time_ms = now_ms;
     }
 
-    charge_sm->prev_charge_pin = inputs->charge_pin;
+    charge_sm->prev_charge_on = inputs->charge_on;
+    /* END ========================== */
 
     // Count readings in a row, one noisy reading is not an overvoltage
     if (inputs->HV_voltage >= charge_sm->constants->OVERVOLT_V) {

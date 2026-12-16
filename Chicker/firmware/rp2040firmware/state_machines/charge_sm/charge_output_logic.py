@@ -6,7 +6,7 @@ from comms import protocol as P
 from state_machines.charge_sm.charge_sm import (
     WAIT_FOR_BAT, NEW_CHARGE_FROM_BAT, INHIBITED, NOT_CHARGING, NEW_CHARGE, CHARGE_TOGGLE_RESET, CHARGE_TOGGLE_WAIT,
     CHARGE_STARTED, CHARGED_TO_50V, ASSUMING_CHARGED, CHARGE_TOGGLE, DISABLED, FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL,
-    FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE)
+    FAULT_TOO_SLOW, SAFE_CHARGE_TEST_DONE, FAULT_NOT_GRANTED)
 
 
 class ChargeOutputLogic:
@@ -103,7 +103,17 @@ class ChargeOutputLogic:
             self.charge_req = False
             self.discharge_req = False
             self.charger_disabled = 0
-            self.event = (P.EV_FAULT, P.F_OVERVOLT, HV_tenths, 0)
+            # /* CHANGED: F_OVERVOLT renamed F_CHG_OVERVOLT */
+            self.event = (P.EV_FAULT, P.F_CHG_OVERVOLT, HV_tenths, 0)
+            # /* END ========================== */
+
+        # /* NEW: Charge not granted fault */
+        elif self.state == FAULT_NOT_GRANTED:
+            self.charge_req = False
+            self.discharge_req = False
+            self.charger_disabled = 0
+            self.event = (P.EV_FAULT, P.F_CHG_NOT_GRANTED, HV_tenths, 0)
+        # /* END ========================== */
 
         elif self.state == SAFE_CHARGE_TEST_DONE:
             self.charge_req = False

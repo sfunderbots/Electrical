@@ -250,7 +250,9 @@ class MainLoop:
         # /* CHANGED: read from sensors.DoneLatch */
         charge_inputs.done_latched = self.done_latch.latched
         # /* END ========================== */
-        charge_inputs.charge_pin = 1 if self.power.charge_on else 0
+        # /* CHANGED: was charge_pin, the charge chart's name */
+        charge_inputs.charge_on = 1 if self.power.charge_on else 0
+        # /* END ========================== */
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
 

@@ -174,7 +174,7 @@ def test_overvoltage_disables_after_3_readings():
     # X-1: ANY STATE HV >= 225 V for 3 readings in a row -> Disabled ("Overvoltage"), reading sent to the Pi
     s = _ready_and_charging(physics=dict(lt_fault="no_regulation"))
     s.run_until(lambda: s.charge_state == "Disabled", 9000, "disabled")
-    assert _fault(s) == P.F_OVERVOLT
+    assert _fault(s) == P.F_CHG_OVERVOLT
     ev = [e for _, e in s.events() if e["code"] == P.EV_FAULT][0]
     assert ev["b"] >= 10 * s.constants.OVERVOLT_V                           # the HV that tripped it, in dV
     s.run(3000)
