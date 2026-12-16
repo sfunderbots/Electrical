@@ -8,6 +8,7 @@ int main(void)
 {
     test_mode_sm();
     test_charge_sm();
+    test_power_stage();
 
     printf("\n%d checks, %d failed\n", checks_run, checks_failed);
 

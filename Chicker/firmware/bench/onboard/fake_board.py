@@ -20,6 +20,8 @@ SLOW_WAIT_MS = 1000
 # no on-time or power cap, a 250 ms blink must get through
 SLOW_DAMP_MAX_ON_US = 1000000
 SLOW_DAMP_MAX_HOLD_POWER_W = 1000000000.0
+# the power stage's pin checks wait past the 60 ms kick and the 2 Hz PWM's 250 ms high, or they see it stuck high
+SLOW_PULSE_CHECK_MS = 600
 
 # ---- normal speed: what the Pi sends
 NORMAL_KICK_PW_US = 500
@@ -65,6 +67,7 @@ def make_test_constants(slow_motion):
         test_constants.DAMP_FREQ_MIN = 1
         test_constants.DAMP_MAX_ON_US = SLOW_DAMP_MAX_ON_US
         test_constants.DAMP_MAX_HOLD_POWER_W = SLOW_DAMP_MAX_HOLD_POWER_W
+        test_constants.PULSE_CHECK_MS = SLOW_PULSE_CHECK_MS
         test_constants.DAMP_ADJUST_PERIOD_MS = SLOW_DAMP_SEGMENT_MS
         test_constants.DAMP_SEGMENT_MS = SLOW_DAMP_SEGMENT_MS
         test_constants.DAMP_COIL_OFF_WAIT_MS = SLOW_WAIT_MS

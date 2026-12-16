@@ -54,4 +54,9 @@ const Constants default_constants = {
     .DAMP_CATCH_BOOST = 2.0f,         // [RC26] percent
     .DAMP_R_EFF_OHM = 1.72f,          // [BENCH] fitted to the kick-drop table
     .DAMP_MAX_HOLD_POWER_W = 500.0f,  // [BENCH] placeholder, set from the bench hold-power sweep
+
+    // ---- power stage
+    .CHG_DISCHARGE_DEADTIME_MS = 50,  // [NEW] dead time in both directions
+    // longer than the longest kick (5 ms) and one PWM period (1 ms at DAMP_FREQ_MIN)
+    .PULSE_CHECK_MS = 10,             // the pin checks run this long after a fire or a stop PWM
 };

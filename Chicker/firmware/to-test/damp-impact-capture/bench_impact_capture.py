@@ -39,7 +39,7 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
     from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
     from hardware.power_stage import PowerStage
     board = Board(constants)
-    power = PowerStage(constants, board.charge, board.not_discharge, utime.ticks_ms())
+    power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper, utime.ticks_ms())
     kicker = board.kicker
     meta = {"mode": mode, "target_v": target_v, "freq_hz": freq_hz, "duty_pct": duty_pct, "hold_ms": hold_ms,
             "initial_kick_us": constants.DAMP_INITIAL_KICK_US if initial_kick else 0}
@@ -104,8 +104,8 @@ def _charge_to(board, power, target_v):
             break
         if utime.ticks_diff(now, t0) > CHARGE_TIMEOUT_MS:
             raise RuntimeError("did not reach %.0f V in %d ms (HV %.1f V)" % (target_v, CHARGE_TIMEOUT_MS, hv))
-        power.apply(True, False, now)          # dump off first, CHARGE only after the 50 ms dead time
-    power.apply(False, False, utime.ticks_ms())
+        power.apply(True, False)          # dump off first, CHARGE only after the 50 ms dead time
+    power.apply(False, False)
     utime.sleep_ms(50)
     hv = _hv(board)
     if hv > target_v + OVERSHOOT_V:
@@ -158,9 +158,9 @@ def _dump(board, power):
     t0 = utime.ticks_ms()
     while True:
         now = utime.ticks_ms()
-        power.apply(False, True, now)
+        power.apply(False, True)
         hv = _hv(board)
-        if power.discharging and hv < DUMP_DONE_V:
+        if power.dischg_on and hv < DUMP_DONE_V:
             _say("bank dumped: %.1f V" % hv)
             return
         if utime.ticks_diff(now, t0) > DUMP_TIMEOUT_MS:

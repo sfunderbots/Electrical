@@ -30,6 +30,7 @@ ADC_HV_PIN = 29
 # KICK_PIN normally; CAN_LED_PIN for an LED dry run, KICK_PIN then held low.
 KICK_OUTPUT_PIN = KICK_PIN
 KICK_PIO_SM = 0          # PIO0 state machine 0
+CHIP_PIO_SM = 1          # PIO0 state machine 1, the same program as the kicker's
 
 # ---------------------------------------------------------------------------
 # CPU
@@ -64,6 +65,8 @@ BATT_DEBOUNCE_SAMPLES = 3     # [NEW] consecutive samples before the state flips
 # Power stage interlock (CHARGE / ~DISCHARGE)
 # ---------------------------------------------------------------------------
 CHG_DISCHARGE_DEADTIME_MS = 50   # [NEW] dead time in both directions
+# longer than the longest kick (5 ms) and one PWM period (1 ms at DAMP_FREQ_MIN)
+PULSE_CHECK_MS = 10              # power stage: the pin checks run this long after a fire or a stop PWM
 
 # ---------------------------------------------------------------------------
 # Charge state machine (Henry's charge chart; docs/reviews/CHARGE-STATE-MACHINE-REVIEW.md)

@@ -21,5 +21,6 @@ extern int checks_failed;
 
 void test_mode_sm(void);
 void test_charge_sm(void);
+void test_power_stage(void);
 
 #endif

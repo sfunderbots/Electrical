@@ -7,8 +7,10 @@ checks as `kicker_action`, and a `{chipper-driver}` (a second copy of the kicker
 the PIO. A chip action added later only has to feed `chipper_action` in from a machine in place of the hardcoded
 none; the safety is already there. In this plan, CHARGE, ~DISCHARGE, KICK and CHIP always mean the pins.
 
-Status 2026-12-15: **drawn (`flowcharts/power-stage.png`), not built.** Henry draws the chart from the flowcharts
-below; the code follows the chart. **Once drawn, the chart is the source; where this plan and the chart differ, the
+Status 2026-12-16: **drawn (`flowcharts/power-stage.png`) and built**, in the Python (`power_stage.py`,
+`kicker.py`, `board.py`, `loop.py`, `main.py`) and the C port (`power_stage.{h,c}`, `hal.h`,
+`tests/test_power_stage.c`). Not yet imported on the board: the kicker's hard edge interrupt and the chipper's PIO
+(state machine 1) are only proven there. Henry draws the chart; the code follows the chart. **Once drawn, the chart is the source; where this plan and the chart differ, the
 chart is right.**
 
 ## Why
@@ -387,6 +389,18 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
 
 ## Code changes, after the chart
 
+Built 2026-12-16 as listed below, with these differences, the chart winning:
+
+* The Crash Check runs first in the pass (the chart: "first check in loop"), before the sensors, not at step 5.
+  It also clears the last pass's `event` and takes the HV for b.
+* `run_actions(kicker_action)` and `apply(charge_req, discharge_req)` take no `now_ms`: the clock is read where each
+  pin is written or each check is timed.
+* A bench dry fire hands the power stage `none` in place of the mode machine's action, so its checks still run.
+* The bench's slow motion sets `PULSE_CHECK_MS = 600`: its 60 ms kick and 2 Hz PWM would read as stuck high at 10 ms.
+* The edge interrupt switches itself off by clearing its enable bits in IO_BANK0 (`machine.mem32`), as a hard
+  interrupt may not allocate; the driver sets them again at each fire or stop, after clearing old edges.
+* `loop.py`'s watchdog no longer checks `readback_ok`: a readback fault now crashes one pass later instead.
+
 * `power_stage.py`: `crash_check()` (Flowchart 0); `run_action(action, driver)` (Flowchart 1, moved from
   `loop._run_kicker_action`, with the fault codes); `apply()` (Flowchart 2) with the `F_CHARGE_AND_DISCHARGE` check
   and `kicker_idle` on CHARGE high; `_force_safe_all()` (CHARGE low, discharge on, both drivers `shutdown()`); the
@@ -467,4 +481,10 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
 * **Fault codes renumbered (2026-12-16):** one digit = not the power stage (1-4 charge, with `F_OVERVOLT`
   renamed `F_CHG_OVERVOLT` and `F_CHG_NOT_GRANTED` = 4; 5 `F_CAN_INIT`, 6 `F_CRASH`), 11-19 = the power stage in
   chart order, 7-10 unused; the long blink is 1.5 s (2 s felt too long on the board). Agreed and built.
-* **`dischg_on`** replaces `discharging` (the chart's name); the code's `power.discharging` follows when built.
+* **`dischg_on`** replaces `discharging` (the chart's name). Built.
+* **Stop PWM every pass (found while building, 2026-12-16):** Not Ready, Idle Mode and Charge Mode output
+  `stop PWM` every pass, so on the chart each pass restarts the 10 ms stop check and it never completes in those
+  states. A stop that failed there (the PIO still pulsing) is caught only indirectly: the driver isn't idle, so
+  CHARGE waits and the charge machine's `F_CHG_NOT_GRANTED` fires after 1 s (in Idle the bank dumps anyway).
+  Fix on the chart: the stop branch only restarts the check when a hold was running, or the Mode sheet states
+  output `stop PWM` for one pass only. Waits for Henry.

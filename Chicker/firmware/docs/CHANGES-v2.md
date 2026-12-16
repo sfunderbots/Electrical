@@ -196,18 +196,36 @@ power stage below it enforces the dead time on its own.
   stalls the pin goes low by itself within 50 ms. A hold runs for its timeout + 50 ms and then stops by itself.
 * Abort forces the pin low within one PIO cycle. Boot self-test checks the PIO program before anything can fire.
 * No machine sends an abort action, so `ACT_ABORT` is removed. `abort()` stays: Stop PWM uses it.
-* A renew PWM with no hold running is refused (`F_KICKER_REFUSED`). It can't happen as built: the hold runs for
-  the timeout + 50 ms and `damp_timer` restarts in the same pass, so Wait always times out first.
+* A renew PWM with no hold running does nothing. It can't happen as built: the hold runs for the timeout + 50 ms
+  and `damp_timer` restarts in the same pass, so Wait always times out first.
 * **Last pulse time:** the driver remembers when the last pulse went out (a kick, or each pass of a damping hold).
   The mode machine times its waits from it (500 ms spacing, the settle after the Initial Kick, the 50 ms coil wait).
-* The mode machine only asks for actions (fire, start / renew / stop PWM, set duty); `loop.py` runs them after it, and
-  an action the driver refuses is sent to the Pi as a fault.
+* The mode machine only asks for actions (fire, start / renew / stop PWM, set duty); the power stage checks each
+  one and hands it to the driver's `run()`.
+* **Pin checks (2026-12-16):** one hard interrupt on both edges of the pin sets `pulse_rise_seen` /
+  `pulse_fall_seen` and switches itself off once both are in, so a 30-40 kHz PWM can't flood it. A fire or start PWM
+  clears them before the PIO starts, a stop PWM after its abort. `pin_high()` reads the pin, `driver_idle()` is no
+  hold and nothing in the PIO.
+* **Lockout:** after `shutdown()` every call (fire, start, renew, set duty, stop, service) does nothing, whoever
+  calls; only a reboot clears it.
+* **The chipper** is a second `Kicker` on CHIP, PIO0 state machine 1, with its own self-test. Nothing asks it for a
+  pulse yet; the power stage runs its checks every pass with `chipper_action = none`.
 
 ### Power stage (`power_stage.py`, review X-5)
 
+* Built from `flowcharts/power-stage.png` (2026-12-16): the Crash Check first in every pass, Kick/Chip Action for
+  the kicker then the chipper, Pins after the charge machine. Every rule is in `docs/plans/POWER-STAGE-PLAN.md`.
 * **The dump must be off for > 50 ms before CHARGE may go high**, and CHARGE must be low for > 50 ms before the dump
   turns on. If the charge machine asks too early, the pin simply waits. The 50 ms is measured from the real pin edges.
-* Every pin write is read back; a mismatch forces both pins safe and stops the firmware.
+* **CHARGE also waits while the kicker or chipper is busy**, and a fire or PWM start while CHARGE is high is a fault
+  (`F_FIRE_WHILE_CHARGING`), not fired.
+* **Pin checks on KICK / CHIP:** 10 ms after a fire the pin must have risen and fallen, 10 ms after a stop PWM no
+  pulse and the pin low, and whenever the driver is idle the pin low. The boot self-test is checked every pass.
+* Every CHARGE / ~DISCHARGE write is read back. Asking for CHARGE and the discharge at once is a fault.
+* **Every fault** sets the EV_FAULT (b = HV, c = driver or pin), forces all four outputs safe (drivers shut down,
+  CHARGE low, discharge on), and the firmware crashes one pass later, after CAN Send. `main.py` then blinks that
+  code (not `F_CRASH`) until a power cycle.
+* The C port has the same power stage behind `hal.h`, tested on the PC (`tests/test_power_stage.c`).
 
 ### Break-beam
 
@@ -320,7 +338,9 @@ pulse length, no kick while idle, ...).
 
 ## Not done yet
 
-* The simulator, for the new machines (above).
+* The simulator, for the new machines (above), and for the power stage: its kicker fakes have no edge interrupt,
+  `pin_high()` or chipper, and `test_l4_power_stage.py` uses the old interlock.
+* A board import and a bench run of the new power stage (the edge interrupt and the chipper's PIO).
 * `bench/bring_up.py` (the staged hardware bring-up) still uses the old charge ceiling, an immediate-kick option from
   an early protocol draft and the old mode names (telemetry now prints `mode=IdleMode`); its tests are skipped. It is
   rewritten once the bench charge ceiling / `safe_chg` question is decided (charge review element 9).

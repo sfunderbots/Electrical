@@ -1,14 +1,15 @@
 # Wires the board, the state machines, the power stage and the kicker together.
 #
 # One main-loop pass (run_one_loop), always in this order:
+#   0. the power stage's Crash Check: last pass's fault has been sent, so crash now
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
 #   2. supervisor's Ready line, then CAN Receive: recognised frames restart the heartbeat timer,
 #      commands wait for the mode machine
 #   3. Break-beam, once per pass: Assign Kick on the Mode sheet
 #   4. mode machine (Mode, Kick and Damp sheets), one command per pass from the supervisor
-#   5. Run the mode machine's kicker action, then service the hold
+#   5. the power stage checks the kicker and chipper and hands on their actions, then the holds are serviced
 #   6. DONE latch, charge machine, then the power stage drives CHARGE / ~DISCHARGE
-#   7. supervisor's CAN Send (EVENT / STATUS frames), USB telemetry, feed the watchdog
+#   7. supervisor's CAN Send (EVENT / STATUS frames, the power stage's event too), USB telemetry, feed the watchdog
 # The only place signals move between machines, only those in the overview. No machine touches a pin.
 
 import gc
@@ -24,7 +25,7 @@ from state_machines.charge_sm.charge_sm import ChargeSM, ChargeInputs
 from supervisor import Supervisor
 from state_machines.mode_sm.mode_sm import (ModeSM, ModeInputs, NOT_READY, IDLE_MODE, CHARGE_MODE, DE_ARM_KICK,
                                             KICK_READY, DE_ARM_DAMP, DAMP_READY)
-from hardware.kicker import ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM
+from hardware.kicker import NO_KICKER_ACTION
 
 
 class MainLoop:
@@ -34,7 +35,7 @@ class MainLoop:
         self.constants = constants
         now_ms = utime.ticks_ms()
         self._boot_time = now_ms
-        self.power = PowerStage(constants, board.charge, board.not_discharge, now_ms)
+        self.power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper, now_ms)
         self.charge = ChargeSM(constants, now_ms)
 
         # before the beam interrupt starts, it calls its Assign Kick
@@ -97,10 +98,12 @@ class MainLoop:
             self.console = console.Console(constants, self)
 
         self.supervisor.queue_event(P.EV_BOOT, board.reset_cause, 0, constants.FW_VERSION_CODE)
+        # the power stage sends F_DRIVER_SELFTEST on the first pass; this is only the USB line
         if not board.kicker.ok:
-            # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
-            self.supervisor.queue_event(P.EV_FAULT, P.F_DRIVER_SELFTEST, 0, 0)
             self._log("kicker self-test failed: " + board.kicker.selftest_msg)
+
+        if not board.chipper.ok:
+            self._log("chipper self-test failed: " + board.chipper.selftest_msg)
 
         if not board.can.ok:
             self.supervisor.queue_event(P.EV_FAULT, P.F_CAN_INIT, 0, 0)
@@ -125,6 +128,9 @@ class MainLoop:
         board = self.board
         constants = self.constants
         kicker = board.kicker
+
+        # 0. Crash Check, first in the pass; b of any EV_FAULT this pass is the last HV reading
+        self.power.crash_check(self.HV_voltage)
 
         # 1. sensors
         self._read_sensors(now_ms)
@@ -171,13 +177,17 @@ class MainLoop:
         mode_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(utime.ticks_us())
         self.mode.update_state(now_ms, mode_inputs)
 
-        # 5. Run kicker actions (kicker driver)
-        # a bench dry fire runs in Idle, whose stop PWM would end it at once
+        # 5. Kick/Chip Action (power stage), then the drivers keep their holds fed
+        # a bench dry fire runs in Idle, whose stop PWM would end it at once; the checks still run
         dry_fire_running = self.dry_fire_until is not None and utime.ticks_diff(self.dry_fire_until, now_ms) > 0
-        if not dry_fire_running:
-            self._run_kicker_action(self.mode.kicker_action)
+        if dry_fire_running:
+            kicker_action = NO_KICKER_ACTION
+        else:
+            kicker_action = self.mode.kicker_action
 
+        self.power.run_actions(kicker_action)
         kicker.service()
+        board.chipper.service()
 
         # 6. DONE latch, charge machine, then the pins
         # the reset is in sensors.DoneLatch
@@ -195,7 +205,7 @@ class MainLoop:
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
 
-        self.power.apply(self.charge.charge_req, self.charge.discharge_req, now_ms)
+        self.power.apply(self.charge.charge_req, self.charge.discharge_req)
 
         # the fault code on the LED once the charger is Disabled
         self._fault_led(now_ms)
@@ -253,44 +263,6 @@ class MainLoop:
 
         self.supervisor.receive_frame(can_id, data, now_ms)
 
-    # ==================================================================== Run kicker actions (kicker driver)
-    def _run_kicker_action(self, kicker_action):
-        """Do one machine's kicker_action this pass. A failed one sends EV_FAULT."""
-        kicker = self.board.kicker
-        action_type = kicker_action[0]
-        if action_type == ACT_NONE:
-            # nothing asked this pass
-            action_ok = True
-        elif action_type == ACT_FIRE_PW:
-            action_ok = kicker.fire(kicker_action[1])
-        elif action_type == ACT_START_PWM:
-            action_ok = kicker.start_pwm(kicker_action[1], kicker_action[2], kicker_action[3])
-        elif action_type == ACT_RENEW_PWM:
-            action_ok = kicker.renew_pwm(kicker_action[1])
-        elif action_type == ACT_SET_DUTY:
-            # never fails, ignored with no hold running
-            kicker.set_duty(kicker_action[1])
-            action_ok = True
-        elif action_type == ACT_STOP_PWM:
-            action_ok = kicker.stop_pwm()
-        else:
-            # firmware bug: an action with no branch here, tell the Pi
-            action_ok = False
-
-        if not action_ok:
-            # stop PWM? Only it fails because the pin stayed high
-            # the new codes, until the power stage takes these checks over
-            if action_type == ACT_STOP_PWM:
-                fault = P.F_STUCK_HIGH_AFTER_STOP
-            else:
-                # the driver refuses only after its boot self-test failed
-                fault = P.F_DRIVER_SELFTEST
-
-            self._log("kicker refused action %d" % action_type)
-
-            # b = which action, the supervisor keeps a in STATUS byte 3
-            self.supervisor.queue_event(P.EV_FAULT, fault, action_type, 0)
-
     # ==================================================================== reporting
     def _shell_event(self):
         """Tell the Pi what the reed switch says, and whether the board acts on it."""
@@ -327,6 +299,9 @@ class MainLoop:
         self._queue_machine_event(self.mode.event)
         self._queue_machine_event(self.charge.event)
 
+        # the power stage's fault: sent this pass, the Crash Check raises next pass
+        self._queue_machine_event(self.power.event)
+
     def _queue_machine_event(self, machine_event):
         """One machine's event output, None = no event this pass."""
         if machine_event is not None:
@@ -339,7 +314,7 @@ class MainLoop:
 
         # FL_ARMED: the mode machine's armed
         armed = self.mode.armed == 1
-        flags = supervisor.status_flags(self.power.charge_on, self.power.discharging, self.HV_voltage,
+        flags = supervisor.status_flags(self.power.charge_on, self.power.dischg_on, self.HV_voltage,
                                         armed, self.beam_on)
 
         # STATUS byte 0: which sheet, not the state
@@ -363,7 +338,7 @@ class MainLoop:
                           now_ms, mode.state_name(), mode.status_mode(), self.charge.state_name(),
                           self.HV_voltage, self.battery.voltage, self.voltage_5V, self.board.done.value(),
                           1 if self.beam_on else 0, 1 if self.power.charge_on else 0,
-                          0 if self.power.discharging else 1, kicker.pin_level(),
+                          0 if self.power.dischg_on else 1, kicker.pin_level(),
                           mode.armed, mode.kick_assigned, mode.adjusted_duty, self.supervisor.latest_fault,
                           kicker.pulses, kicker.aborts, kicker.underruns,
                           self.supervisor.frames_recognised, self.board.can.tx_errors,
@@ -430,7 +405,7 @@ class MainLoop:
                 self._log("watchdog started (%d ms)" % constants.WATCHDOG_MS)
         else:
             time_since_HV = utime.ticks_diff(now_ms, self._prev_time_HV)
-            loop_healthy = time_since_HV <= constants.HV_STALE_MS and self.power.readback_ok
+            loop_healthy = time_since_HV <= constants.HV_STALE_MS
             if loop_healthy:
                 self.wdt.feed()
 
@@ -443,7 +418,7 @@ class MainLoop:
         # Not Ready and Idle Mode never fire, so nothing else pulses the kicker
         mode_state = self.mode.state
         board_idle = mode_state == NOT_READY or mode_state == IDLE_MODE
-        board_safe = board_idle and self.power.discharging and bank_empty
+        board_safe = board_idle and self.power.dischg_on and bank_empty
 
         if dry_fire_type == "abort":
             self._log("dry abort -> pin %d" % (0 if kicker.abort() else 1))

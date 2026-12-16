@@ -6,6 +6,6 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p tests/build
 gcc -std=c11 -Wall -Wextra -Werror -O2 \
-    src/constants.c src/hardware/damp_duty.c src/state_machines/*/*.c tests/*.c \
+    src/constants.c src/hardware/damp_duty.c src/hardware/power_stage.c src/state_machines/*/*.c tests/*.c \
     -o tests/build/run_tests -lm
 ./tests/build/run_tests

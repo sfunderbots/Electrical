@@ -368,12 +368,13 @@ class Bench:
 
         # every call run_one_loop makes, in its order
         self.profile_owners = (
+            ("crash check", app.power, "crash_check"),
             ("sensors", app, "_read_sensors"),
             ("CAN poll", app, "_poll_can"),
             ("supervisor", app.supervisor, "update_ready"),
             ("break-beam", app, "_breakbeam_handler"),
             ("mode", app.mode, "update_state"),
-            ("kicker actions", app, "_run_kicker_action"),
+            ("kick/chip action", app.power, "run_actions"),
             ("kicker service", self.board.kicker, "service"),
             ("charge", app.charge, "update_state"),
             ("power stage", app.power, "apply"),

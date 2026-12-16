@@ -149,7 +149,7 @@ class DampCapture:
 
         _say("dumping (IDLE command)")
         self.send(constants.CAN_ID_MODE, P.encode_mode(P.MODE_IDLE))
-        is_dumped = lambda: app.power.discharging and app.HV_voltage < DUMP_DONE_V
+        is_dumped = lambda: app.power.dischg_on and app.HV_voltage < DUMP_DONE_V
         self.run_until(is_dumped, DUMP_TIMEOUT_MS, "dumping")
         _say("bank dumped: %.1f V" % app.HV_voltage)
 

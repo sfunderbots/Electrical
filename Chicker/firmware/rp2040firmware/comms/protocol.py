@@ -116,6 +116,10 @@ FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "CHG_OVERVOLT", "CHG_
                "DRIVER_SELFTEST", "NO_PULSE_AFTER_FIRE", "STUCK_HIGH_AFTER_FIRE", "PULSE_AFTER_STOP",
                "STUCK_HIGH_AFTER_STOP", "STUCK_HIGH_AT_REST", "FIRE_WHILE_CHARGING", "CHARGE_AND_DISCHARGE",
                "CHG_PIN_READBACK")
+
+# EV_FAULT c, index = the c value
+FAULT_DRIVER_NAMES = ("KICK", "CHIP")
+FAULT_PIN_NAMES = ("CHARGE", "~DISCHARGE", "both")
 # index = REJ_* code
 REJECT_NAMES = ("NONE", "BAD_LENGTH", "BAD_VALUE", "OUT_OF_RANGE", "NOT_CHARGING", "FAULTED", "UNKNOWN_ID",
                 "HV_NOT_READY", "KICKER_UNAVAILABLE", "NOT_READY", "UNHANDLED")
@@ -151,6 +155,12 @@ def describe_event(event_code, value_a, value_b, value_c):
         details = "width=%dus hv=%s armed=%s" % (value_a, _decivolts(value_b), "yes" if value_c == 1 else "no")
     elif event_code == EV_FAULT:
         details = "fault=%s hv=%s" % (_name(FAULT_NAMES, value_a), _decivolts(value_b))
+
+        # c: which pin for the readback, which driver for the other power-stage codes
+        if value_a == F_CHG_PIN_READBACK:
+            details += " pin=%s" % _name(FAULT_PIN_NAMES, value_c)
+        elif value_a >= F_DRIVER_SELFTEST and value_a != F_CHARGE_AND_DISCHARGE:
+            details += " driver=%s" % _name(FAULT_DRIVER_NAMES, value_c)
     elif event_code == EV_CMD_REJECTED:
         details = "can_id=0x%X kind=%d reason=%s" % (value_a, value_b, _name(REJECT_NAMES, value_c))
     elif event_code == EV_HEARTBEAT_LOST:

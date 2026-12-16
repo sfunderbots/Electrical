@@ -206,8 +206,8 @@ class Board:
         # pins safe first, then the clock, before the PIO, SPI and ADC read it
         machine.freq(constants.CPU_FREQ_HZ)
 
-        # the chip is never fired, held low
-        self.chip = Pin(constants.CHIP_PIN, Pin.OUT, value=0)
+        # held low as a GPIO until the chipper's PIO takes it
+        self.chip_gpio = Pin(constants.CHIP_PIN, Pin.OUT, value=0)
 
         # the real KICK pin is held low as a GPIO until the PIO takes it
         self.kick_gpio = Pin(constants.KICK_PIN, Pin.OUT, value=0)
@@ -232,6 +232,9 @@ class Board:
 
         # the PIO owns KICK_OUTPUT_PIN from here on (KICK_PIN, or the LED on a dry run)
         self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)
+
+        # nothing asks it for a pulse yet; the power stage already checks it like the kicker
+        self.chipper = Kicker(constants, constants.CHIP_PIN, constants.CHIP_PIO_SM)
         self.can = CanPort(constants)
 
         # sent in EV_BOOT, shows a watchdog reset
@@ -255,8 +258,8 @@ class Board:
         try:
             # CHARGE first, so the dump never fights the charger
             self.charge.value(0)
-            self.chip.value(0)
             self.kicker.shutdown()
+            self.chipper.shutdown()
         finally:
             self.charge.value(0)
 
