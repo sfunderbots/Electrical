@@ -12,23 +12,25 @@ FW_VERSION_CODE = 200    # sent in the BOOT event, major * 100 + minor
 # ---------------------------------------------------------------------------
 # Pins [SCH]
 # ---------------------------------------------------------------------------
-PIN_CHIP = 2            # chip IGBT gate driver - never fired, held low
-PIN_KICK = 3            # kick IGBT gate driver
-PIN_DONE = 4            # LT3750 DONE (open collector: high = charging)
-PIN_CHARGE = 5          # LT3750 CHARGE (rising edge starts a cycle)
-PIN_CAN_LED = 6
-PIN_NOT_DISCHARGE = 8   # ~DISCHARGE: low = dump bank into the 1k resistors
-PIN_SHELL_OFF = 9       # [SCH] shell reed switch, not read: digital can't tell the three levels apart
-PIN_CAN_INT = 20
-PIN_BREAKBEAM = 23
-PIN_ADC_BATT = 26
-PIN_ADC_5V = 27
-PIN_ADC_SHELL = 28      # shell reed switch, flywire from the SHELL_OFF net
-PIN_ADC_HV = 29
+# /* CHANGED: pin names end in _PIN, like KICK_PIN */
+CHIP_PIN = 2            # chip IGBT gate driver - never fired, held low
+KICK_PIN = 3            # kick IGBT gate driver
+DONE_PIN = 4            # LT3750 DONE (open collector: high = charging)
+CHARGE_PIN = 5          # LT3750 CHARGE (rising edge starts a cycle)
+CAN_LED_PIN = 6
+NOT_DISCHARGE_PIN = 8   # ~DISCHARGE: low = dump bank into the 1k resistors
+SHELL_OFF_PIN = 9       # [SCH] shell reed switch, not read: digital can't tell the three levels apart
+CAN_INT_PIN = 20
+BREAKBEAM_PIN = 23
+ADC_BATT_PIN = 26
+ADC_5V_PIN = 27
+ADC_SHELL_PIN = 28      # shell reed switch, flywire from the SHELL_OFF net
+ADC_HV_PIN = 29
 
-# Pin the kick PIO program drives. Set to PIN_CAN_LED for an LED dry run:
-# the real KICK pin is then held low as a plain GPIO.
-KICK_OUTPUT_PIN = PIN_KICK
+# Not a real pin: a setting for which pin the kick PIO drives.
+# KICK_PIN normally; CAN_LED_PIN for an LED dry run, KICK_PIN then held low.
+KICK_OUTPUT_PIN = KICK_PIN
+# /* END ========================== */
 KICK_PIO_SM = 0          # PIO0 state machine 0
 
 # ---------------------------------------------------------------------------
@@ -99,6 +101,10 @@ KICK_ARM_TIMEOUT_MS = 2000       # [RC26] AUTOKICK_EXPIRE_THRESH_MS: an armed ki
                                  #        (Henry: "definitely include the 2s timeout, it's dangerous otherwise")
 KICK_MIN_INTERVAL_MS = 500       # [Henry] "last kick >= 500ms": two pulses closer than this combine into one
                                  #         oversized kick. Starting guess, tune on the field (mode KCK-2)
+# /* NEW: Kick sheet's EVERY PASS box, "PW/1000 + 25" */
+KICK_HV_SETTLE_MS = 25           # [Henry] EV_KICK_FIRED's HV after is read this long after the pulse ends.
+                                 #         Keep well under NEW_CHARGE_WAIT_MS, or the charger's refill shows
+# /* END ========================== */
 KICK_TAIL_LOW_US = 1             # low time appended after a single pulse
 BEAM_ACTIVE_LOW = True           # [RC26] pin level 0 = beam broken = "Breakbeam == ON" (confirm on the bench)
 

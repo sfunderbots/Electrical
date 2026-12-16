@@ -34,7 +34,7 @@ FAULT_STATES = (FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL, FAULT_TOO_SLOW, SAFE_CHAR
 
 
 class ChargeInputs:
-    """Everything the charge machine reads, filled by app.py every loop pass."""
+    """Everything the charge machine reads, filled by loop.py every loop pass."""
     # /* CHANGED: chg_ok renamed battery_ok, as on the chart */
     __slots__ = ("battery_ok", "chg_stop_mode_ctrl", "chg_hold_mode_ctrl", "done_state", "done_latched",
                  "charge_pin", "HV_voltage")
@@ -100,7 +100,7 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         self._prev_charge_pin = 0              # the CHARGE pin on the previous pass
         self._overvolt_readings = 0            # readings in a row at or above OVERVOLT_V
 
-    # ==================================================================== called by app.py
+    # ==================================================================== called by loop.py
     def update_state(self, now_ms, inputs):
         """
         Runs once per main loop pass.

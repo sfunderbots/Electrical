@@ -32,7 +32,7 @@ class CanPort:
 
         # /* NEW ========================== */
         # MCP2515 INT, low while a frame waits. Trusted only once the boot self-test sees it work
-        self._int_pin = Pin(constants.PIN_CAN_INT, Pin.IN, Pin.PULL_UP)
+        self._int_pin = Pin(constants.CAN_INT_PIN, Pin.IN, Pin.PULL_UP)
         self.int_pin_works = False
         # /* END ========================== */
 
@@ -154,39 +154,43 @@ class CanPort:
 class Board:
     """Sets up every pin and peripheral, safe levels first."""
     def __init__(self, constants):
+        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # Power-stage pins first, in the same state as the reset pull-downs (main.py did this too).
-        self.charge = Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
-        self.not_discharge = Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
+        self.charge = Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
+        self.not_discharge = Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
+        # /* END ========================== */
 
         # /* NEW: pins safe first, then the clock, before the PIO, SPI and ADC read it */
         machine.freq(constants.CPU_FREQ_HZ)
         # /* END ========================== */
 
+        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # the chip is never fired, held low
-        self.chip = Pin(constants.PIN_CHIP, Pin.OUT, value=0)
+        self.chip = Pin(constants.CHIP_PIN, Pin.OUT, value=0)
 
         # the real KICK pin is held low as a GPIO until the PIO takes it
-        self.kick_gpio = Pin(constants.PIN_KICK, Pin.OUT, value=0)
+        self.kick_gpio = Pin(constants.KICK_PIN, Pin.OUT, value=0)
 
         # the LED shows the beam, unless the kicker drives it
         self.led = None
-        if constants.KICK_OUTPUT_PIN != constants.PIN_CAN_LED:
-            self.led = Pin(constants.PIN_CAN_LED, Pin.OUT, value=0)
+        if constants.KICK_OUTPUT_PIN != constants.CAN_LED_PIN:
+            self.led = Pin(constants.CAN_LED_PIN, Pin.OUT, value=0)
 
-        # app.py adds the DONE and beam interrupts
-        self.done = Pin(constants.PIN_DONE, Pin.IN)
-        self.beam = Pin(constants.PIN_BREAKBEAM, Pin.IN)
+        # loop.py adds the DONE and beam interrupts
+        self.done = Pin(constants.DONE_PIN, Pin.IN)
+        self.beam = Pin(constants.BREAKBEAM_PIN, Pin.IN)
 
         # no pull, it would shift the reed voltage on the same net
-        self.shell = Pin(constants.PIN_SHELL_OFF, Pin.IN, None)
+        self.shell = Pin(constants.SHELL_OFF_PIN, Pin.IN, None)
 
         # bank, battery, 5 V rail and shell reed
-        self.adc_hv = ADC(Pin(constants.PIN_ADC_HV))
-        self.adc_batt = ADC(Pin(constants.PIN_ADC_BATT))
-        self.adc_5v = ADC(Pin(constants.PIN_ADC_5V))
-        self.adc_shell = ADC(Pin(constants.PIN_ADC_SHELL))
+        self.adc_hv = ADC(Pin(constants.ADC_HV_PIN))
+        self.adc_batt = ADC(Pin(constants.ADC_BATT_PIN))
+        self.adc_5v = ADC(Pin(constants.ADC_5V_PIN))
+        self.adc_shell = ADC(Pin(constants.ADC_SHELL_PIN))
+        # /* END ========================== */
 
-        # the PIO owns the kick pin from here on
+        # the PIO owns KICK_OUTPUT_PIN from here on (KICK_PIN, or the LED on a dry run)
         self.kicker = Kicker(constants, constants.KICK_OUTPUT_PIN, constants.KICK_PIO_SM)
         self.can = CanPort(constants)
 

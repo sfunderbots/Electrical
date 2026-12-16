@@ -53,7 +53,7 @@ STATUS_DAMP = const(4)
 
 
 class ModeInputs:
-    """Everything the mode machine reads, filled by app.py every loop pass."""
+    """Everything the mode machine reads, filled by loop.py every loop pass."""
     __slots__ = ("ready", "command", "HV_voltage", "done_state", "time_since_last_pulse_ms",
                  "time_since_last_pulse_us")
 
@@ -128,6 +128,17 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # Initial Kick until the damp ends: an AUTOKICK is a real kick, not a switch
         self.damp_active = 0
 
+        # /* NEW: EV_KICK_FIRED waits for the HV after the kick (Kick sheet's EVERY PASS box) */
+        # a kick fired and its EV_KICK_FIRED isn't sent yet
+        self.kick_fired_pending = 0
+
+        # HV in the pass the kick was asked for
+        self.hv_before_kick = 0.0
+
+        # "kick_fire_time": the pass the kick was asked for; the driver's pulse time is a pass late
+        self.kick_fire_time_ms = 0
+        # /* END ========================== */
+
         # ---- the damp: a DAMP is waiting for Damp Ready or Wait
         self.new_damp_request = 0
 
@@ -143,14 +154,21 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # "hv_adjust_timer" counts from here, restarted by HV Duty Adjustment
         self._hv_adjust_timer_start_ms = now_ms
 
-        # Code-only, not on the chart: for the duty formula and the EV_DAMP_DONE payload
+        # /* NEW: EV_DAMP_DONE's start HV, from before the Initial Kick */
+        # HV in the pass the Initial Kick was asked for
+        self.hv_before_damp = 0.0
+        # /* END ========================== */
+
+        # /* CHANGED: start HV no longer in EV_DAMP_DONE, hv_before_damp is */
+        # Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE's hold ms
+        # /* END ========================== */
         self._pwm_start_HV_voltage = 0.0
         self._pwm_start_time_ms = now_ms
 
         # current damping duty (%), also in the telemetry
         self.adjusted_duty = 0.0
 
-    # ==================================================================== called by app.py
+    # ==================================================================== called by loop.py
     def update_state(self, now_ms, inputs):
         """Runs once per main loop pass. Takes one arrow at most."""
         # 1. Renew Command, before the state's arrows

@@ -106,21 +106,31 @@ F_CAN_INIT = 8            # CAN start failed at power-up
 # /* END ========================== */
 
 # Events
-EV_BOOT = 1               # a = reset cause, b = FW major*100 + minor
-EV_KICK_FIRED = 2         # a = width_us, b = hv_before dV, c = hv_after dV
-EV_DAMP_DONE = 3          # a = hold_ms actual, b = hv_start dV, c = hv_end dV
-# /* CHANGED: b added (decided 2026-12-13) */
-EV_ARM_EXPIRED = 4        # a = kick width, b = 1 armed, no ball; 0 asked, never armed (damp ended in the 100 ms)
+# /* CHANGED: FW version moved from b to c, b kept for HV */
+EV_BOOT = 1               # a = reset cause, c = FW major*100 + minor
+# /* END ========================== */
+# /* CHANGED: HV after added, sent once the bank has drained; damp's b from before the Initial Kick */
+EV_KICK_FIRED = 2         # a = width_us, b = HV dV before the kick, c = HV dV after it (PW/1000 + 25 ms later)
+EV_DAMP_DONE = 3          # a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end
+# /* END ========================== */
+# /* CHANGED: HV added in b, armed moved to c */
+EV_ARM_EXPIRED = 4        # a = kick width, b = HV dV, c = 1 armed, no ball; 0 asked, never armed (damp ended in the 100 ms)
 # /* END ========================== */
 EV_FAULT = 5              # a = fault code, b = HV at the time dV
-EV_CMD_REJECTED = 6       # a = CAN id, b = reason
+# /* CHANGED: reason moved from b to c, command kind into b */
+EV_CMD_REJECTED = 6       # a = CAN id, b = command kind, c = reason
+# /* END ========================== */
 # /* CHANGED: were EV_COMMS_LOST and EV_SHELL */
-EV_HEARTBEAT_LOST = 7
+# /* CHANGED: values added, were all 0 */
+EV_HEARTBEAT_LOST = 7     # a = heartbeat gaps so far, b = HV dV
+# /* END ========================== */
 EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
 EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = shell_monitor_on
 # /* END ========================== */
 # /* NEW ========================== */
-EV_SAFE_CHG_DONE = 10     # a = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
+# /* CHANGED: HV moved from a to b, where every event keeps it */
+EV_SAFE_CHG_DONE = 10     # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
+# /* END ========================== */
 # /* END ========================== */
 
 # /* NEW: USB only, so a person can read the E lines without the tables */
@@ -153,28 +163,46 @@ def _decivolts(tenths):
 def describe_event(event_code, value_a, value_b, value_c):
     """An event in words for the USB E line. The Pi gets only the numbers."""
     if event_code == EV_BOOT:
-        details = "reset_cause=%d fw=v%d.%02d" % (value_a, value_b // 100, value_b % 100)
+        # /* CHANGED: FW version now in c */
+        details = "reset_cause=%d fw=v%d.%02d" % (value_a, value_c // 100, value_c % 100)
+        # /* END ========================== */
     elif event_code == EV_KICK_FIRED:
+        # /* CHANGED: HV after is measured now */
         details = "width=%dus hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+        # /* END ========================== */
     elif event_code == EV_DAMP_DONE:
-        details = "held=%dms hv_start=%s hv_end=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+        # /* CHANGED: names match the Damp sheet */
+        details = "held=%dms hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+        # /* END ========================== */
     elif event_code == EV_ARM_EXPIRED:
-        # b: 1 = armed and no ball came, 0 = asked but the damp ended first
-        details = "width=%dus armed=%s" % (value_a, "yes" if value_b == 1 else "no")
+        # /* CHANGED: HV now in b, armed in c */
+        # c: 1 = armed and no ball came, 0 = asked but the damp ended first
+        details = "width=%dus hv=%s armed=%s" % (value_a, _decivolts(value_b), "yes" if value_c == 1 else "no")
+        # /* END ========================== */
     elif event_code == EV_FAULT:
         details = "fault=%s hv=%s" % (_name(FAULT_NAMES, value_a), _decivolts(value_b))
     elif event_code == EV_CMD_REJECTED:
-        details = "can_id=0x%X reason=%s" % (value_a, _name(REJECT_NAMES, value_b))
+        # /* CHANGED: command kind now in b, reason in c */
+        details = "can_id=0x%X kind=%d reason=%s" % (value_a, value_b, _name(REJECT_NAMES, value_c))
+        # /* END ========================== */
+    # /* NEW: heartbeat lost now carries values */
+    elif event_code == EV_HEARTBEAT_LOST:
+        details = "hb_gaps=%d hv=%s" % (value_a, _decivolts(value_b))
+    # /* END ========================== */
     elif event_code == EV_DAMP_ABORTED:
         details = "reason=%s" % _name(REJECT_NAMES, value_a)
     elif event_code == EV_SHELL_READING:
         details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
                                                         "on" if value_c == 1 else "off")
     elif event_code == EV_SAFE_CHG_DONE:
-        details = "hv=%s" % _decivolts(value_a)
+        # /* CHANGED: HV now in b */
+        details = "hv=%s" % _decivolts(value_b)
+        # /* END ========================== */
     else:
-        # EV_HEARTBEAT_LOST carries no values
+        # /* CHANGED: heartbeat lost has values now, only unknown codes here */
+        # an unknown code, no values to decode
         details = ""
+        # /* END ========================== */
 
     return _name(EVENT_NAMES, event_code) + " " + details
 # /* END ========================== */

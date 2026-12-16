@@ -22,6 +22,9 @@ const Constants default_constants = {
     .KICK_MIN_HV = 100.0f,            // [Henry] Wait for Kick: "HV >= 100V && kick_assigned"
     .KICK_ARM_TIMEOUT_MS = 2000,      // [RC26] an armed kick with no ball expires after this
     .KICK_MIN_INTERVAL_MS = 500,      // [Henry] "last kick >= 500ms": closer pulses combine into one
+    /* NEW: Kick sheet's EVERY PASS box, "PW/1000 + 25" */
+    .KICK_HV_SETTLE_MS = 25,          // [Henry] HV after the kick read this long after the pulse; well under NEW_CHARGE_WAIT_MS
+    /* END ========================== */
 
     // ---- damp (Damp sheet)
     .DAMP_MIN_HV = 180.0f,            // [Henry] damp "HV >= 180" before Damp Charge Hold

@@ -6,8 +6,8 @@
 #   send_reject_event   Send Reject Event: at most once per REJECT_EVENT_GAP_MS for the same CAN id and reason
 #   can_send            CAN Send: every queued event, then STATUS if it is due
 #
-# Checklist: docs/archive/chart-checklists/1-supervisor.md. The inputs come from the sensors (page 6) and the charge
-# machine, through app.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
+# Checklist: docs/archive/chart-checklists/1-supervisor.md. The inputs come from the sensors and the charge
+# machine, through loop.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
 # frames). It never touches a pin.
 
 import utime
@@ -49,7 +49,7 @@ class Supervisor:
         # ---- set by the Pi's SHELL_MONITOR frame, lasts until reboot
         self.shell_monitor_on = constants.SHELL_MONITOR_ON_AT_BOOT
 
-        # ---- heartbeat timer (page 6): None until the first recognised frame
+        # ---- heartbeat timer (sensors): None until the first recognised frame
         self.heartbeat_time = None
 
         # code-only diagnostics, printed in the USB telemetry
@@ -145,7 +145,9 @@ class Supervisor:
 
         # CAN_SEND_REJECT_EVENTS: code-only switch, team still deciding on reject events
         if self.constants.CAN_SEND_REJECT_EVENTS and not sent_recently:
-            self.queue_event(P.EV_CMD_REJECTED, can_id, reject_reason, command_kind)
+            # /* CHANGED: reason moved from b to c, command kind into b */
+            self.queue_event(P.EV_CMD_REJECTED, can_id, command_kind, reject_reason)
+            # /* END ========================== */
 
             # Remember the CAN id, reason and time
             self._prev_reject = (can_id, reject_reason)

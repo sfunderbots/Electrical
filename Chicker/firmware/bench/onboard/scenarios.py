@@ -1,5 +1,5 @@
 # /* NEW ========================== */
-# Every state machine on the real chip, end to end: the real App, PIO kicker, power stage pins and CAN,
+# Every state machine on the real chip, end to end: the real MainLoop, PIO kicker, power stage pins and CAN,
 # with fake_plant.py answering in place of the bank and the LT3750. Each scenario starts a fresh board.
 # Checks the order of the states, the events sent to the Pi, and the time of every timed arrow:
 # never early, and late by at most two loop passes (one to see the input, one to act on it).
@@ -26,7 +26,9 @@ from machine import ADC, Pin
 # /* END ========================== */
 from comms import protocol as P
 from hardware import sensors
-from app import App
+# /* CHANGED: app.py is now loop.py, App is MainLoop */
+from loop import MainLoop
+# /* END ========================== */
 from fake_board import FakeBoard, make_test_constants, BATTERY_V
 from fake_plant import FakePlant
 
@@ -62,7 +64,7 @@ BYTES_WINDOW_MS = 300
 
 class Bench:
     """
-    The real App on the stand-in board, with the fake plant and the fake Pi.
+    The real MainLoop on the stand-in board, with the fake plant and the fake Pi.
 
     Functions:
       1. run_one_pass / run_for: the main loop, with the plant and the heartbeat
@@ -76,7 +78,7 @@ class Bench:
         self.constants = test_constants
         self.results = results
         self.board = FakeBoard(test_constants)
-        self.app = App(self.board, test_constants)
+        self.app = MainLoop(self.board, test_constants)
         now_ms = utime.ticks_ms()
         self.plant = FakePlant(self.board, now_ms)
 
@@ -505,7 +507,7 @@ def scenario_no_battery(bench):
     events_before = len(bench.events)
     bench.send_mode(P.MODE_CHARGE)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("charge rejected, not ready", P.EV_CMD_REJECTED, "b", P.REJ_NOT_READY, events_before)
+    bench.check_event("charge rejected, not ready", P.EV_CMD_REJECTED, "c", P.REJ_NOT_READY, events_before)
 
     # battery back: the board must become ready by itself
     bench.plant.battery_voltage = BATTERY_V
@@ -596,7 +598,7 @@ def scenario_uvlo_fault(bench):
     events_before = len(bench.events)
     bench.send_mode(P.MODE_CHARGE)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("charge rejected, faulted", P.EV_CMD_REJECTED, "b", P.REJ_FAULTED, events_before)
+    bench.check_event("charge rejected, faulted", P.EV_CMD_REJECTED, "c", P.REJ_FAULTED, events_before)
 
 
 def scenario_too_slow(bench):
@@ -729,7 +731,7 @@ def scenario_autokick(bench):
 
 
 def scenario_arm_timeout(bench):
-    """AUTOKICK and no ball: Timeout after 2 s, EV_ARM_EXPIRED b = 1, nothing fired."""
+    """AUTOKICK and no ball: Timeout after 2 s, EV_ARM_EXPIRED c = 1, nothing fired."""
     constants = bench.constants
     kicker = bench.board.kicker
     bench.wait_until_ready()
@@ -743,7 +745,7 @@ def scenario_arm_timeout(bench):
     timeout_ms = bench.wait_for_state("mode", "Timeout", constants.KICK_ARM_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("armed kick expires after 2 s", autokick_ms, timeout_ms, constants.KICK_ARM_TIMEOUT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "b", 1, events_before)
+    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "c", 1, events_before)
     bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
 
     # /* CHANGED: was Autokick Mode; the Kick sheet waits for the next AUTOKICK */
@@ -965,7 +967,7 @@ def scenario_idle_stops_damp(bench):
 
 # /* CHANGED: was scenario_damp_arm_timeout; the AUTOKICK now stops the PWM, so no ball times out on the Kick sheet */
 def scenario_damp_kick_no_ball(bench):
-    """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED b = 1."""
+    """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED c = 1."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
@@ -978,14 +980,14 @@ def scenario_damp_kick_no_ball(bench):
     timeout_ms = bench.wait_for_state("mode", "Timeout", constants.KICK_ARM_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("armed kick expires 2 s after the AUTOKICK", autokick_ms, timeout_ms, constants.KICK_ARM_TIMEOUT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "b", 1, events_before)
+    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "c", 1, events_before)
     bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
     bench.check_state("mode", "KickReady")
     bench.check_pin("kick LED", 0)
 
 
 def scenario_damp_kick_in_blank(bench):
-    """AUTOKICK, then the damp ends inside the 100 ms blank: Arm Expired, EV_ARM_EXPIRED b = 0."""
+    """AUTOKICK, then the damp ends inside the 100 ms blank: Arm Expired, EV_ARM_EXPIRED c = 0."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
@@ -998,7 +1000,7 @@ def scenario_damp_kick_in_blank(bench):
     # Arm Expired lasts one pass, so wait for it straight away
     bench.wait_for_state("mode", "ArmExpired", SHORT_WAIT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, never armed", P.EV_ARM_EXPIRED, "b", 0, events_before)
+    bench.check_event("EV_ARM_EXPIRED, never armed", P.EV_ARM_EXPIRED, "c", 0, events_before)
     bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
     bench.check_pin("kick LED", 0)
 # /* END ========================== */
@@ -1013,7 +1015,7 @@ def scenario_bad_frames(bench):
     # a MODE frame with no data
     bench.send_frame(constants.CAN_ID_MODE, bytes())
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("short MODE frame rejected", P.EV_CMD_REJECTED, "b", P.REJ_BAD_LENGTH, events_before)
+    bench.check_event("short MODE frame rejected", P.EV_CMD_REJECTED, "c", P.REJ_BAD_LENGTH, events_before)
     bench.check_state("mode", "IdleMode")
     events_before = len(bench.events)
 
@@ -1028,7 +1030,7 @@ def scenario_bad_frames(bench):
         bench.send_mode(P.MODE_CHARGE)
 
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("command burst capped", P.EV_CMD_REJECTED, "b", P.REJ_KICKER_UNAVAILABLE, events_before)
+    bench.check_event("command burst capped", P.EV_CMD_REJECTED, "c", P.REJ_KICKER_UNAVAILABLE, events_before)
     bench.check_state("mode", "ChargeMode")
 
 
@@ -1084,8 +1086,10 @@ def run_real_shell():
     results = []
     bench = Bench(test_constants, results)
     try:
+        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # the real reed in place of the fake one; Board already set GPIO 9 to no pull
-        bench.board.adc_shell = ADC(Pin(test_constants.PIN_ADC_SHELL))
+        bench.board.adc_shell = ADC(Pin(test_constants.ADC_SHELL_PIN))
+        # /* END ========================== */
 
         # the shell monitor is on at boot, so ready needs the reed closed
         print("\n== put the shell ON (reed closed)")

@@ -4,7 +4,7 @@
 supervisor and Charge stay as built here.
 
 Status 2026-12-12: **design agreed with Henry. Not drawn, not built.** Charts come first (one page per machine in
-the mode `.drawio`), then the code, reviewed element by element as before. **Draw from `../chart-checklists/`**: every
+the mode `.drawio`), then the code, reviewed element by element as before. **Draw from `../archive/chart-checklists/`**: every
 box, output and arrow of every page. Where this plan and a checklist differ, the checklist is right.
 
 ## Why
@@ -61,7 +61,7 @@ in the same pass, so a battery-loss stop is as fast as now.
 ## Supervisor
 
 **No states.** The Ready line and the CAN Receive and CAN Send flowcharts (CAN Send lists every STATUS byte and flag). The sensors (Battery, Heartbeat,
-Shell machines, Shell filter, Break-beam) are on their own page: `../chart-checklists/6-sensors.md`.
+Shell machines, Shell filter, Break-beam) are on their own page: `../archive/chart-checklists/6-sensors.md`.
 
 `ready = battery_ok && heartbeat_ok && !shell_fault && !charger_disabled`. The old chart's Wait for Bat, Start BKBM,
 Heartbeat Lost, Shell Off and Locked each did the same stop, so they are one line now. The Pi sees which input
@@ -221,11 +221,11 @@ Kick, Kick Charge Hold, Damp Done, Arm Expired, Abort Damp, De-arm Damp. One sta
   (decided 2026-12-13).
 - A kick during a damp waits for the beam. Arm Kick sets the latched `(kick_armed)` (Wait passes on the AUTOKICK's
   `new_kick_request`), De-arm Damp clears it; the loop states output `armed = kick_armed`. Assumption (DMP-5): the Pi sends that AUTOKICK only once the ball has pushed the plunger back in,
-  so the beam works. The fire-when-asked fallback is `../chart-checklists/4-damp-kick-now.md`; the constant
+  so the beam works. The fire-when-asked fallback is `../archive/chart-checklists/4-damp-kick-now.md`; the constant
   `DAMP_KICK_WAITS_FOR_BEAM` (1 = beam, page 4) picks one.
 - Damp arms the kick `DAMP_BEAM_BLANK_MS` after the AUTOKICK (`kick_blank_timer`, on Wait's arrow into Arm Kick),
   because the plunger can bounce and flicker the beam. Start at 100 ms, tune on the bench. An AUTOKICK whose damp ends
-  inside that time gets EV_ARM_EXPIRED with b = 0 (never armed); b = 1 for an armed kick with no ball.
+  inside that time gets EV_ARM_EXPIRED with c = 0 (never armed); c = 1 for an armed kick with no ball.
 
 - DAMP while the PWM runs → Renew Damp → Wait (element 17).
 - DAMP while in Ready (the last damp ended) → a full new damp with an Initial Kick.

@@ -111,7 +111,9 @@ class ChargeOutputLogic:
             self.charger_disabled = 0
 
             # the end of a bench test, not a fault
-            self.event = (P.EV_SAFE_CHG_DONE, HV_tenths, 0, 0)
+            # /* CHANGED: HV moved from a to b, where every event keeps it */
+            self.event = (P.EV_SAFE_CHG_DONE, 0, HV_tenths, 0)
+            # /* END ========================== */
 
         elif self.state == DISABLED:
             # faulty board, dump the caps until a power cycle

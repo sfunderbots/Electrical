@@ -14,15 +14,19 @@
 
 // ---- events (EVENT frame); 0 means no event this pass
 #define EV_NONE 0
-#define EV_BOOT 1
-#define EV_KICK_FIRED 2       // a = width_us, b = HV dV
-#define EV_DAMP_DONE 3        // a = hold_ms actual, b = hv_start dV, c = hv_end dV
-#define EV_ARM_EXPIRED 4      // a = kick width, b = 1 armed, no ball; 0 asked, never armed
+/* CHANGED: layouts match protocol.py, HV in b */
+#define EV_BOOT 1             // a = reset cause, c = FW major*100 + minor
+#define EV_KICK_FIRED 2       // a = width_us, b = HV dV before, c = HV dV after (PW/1000 + 25 ms later)
+#define EV_DAMP_DONE 3        // a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end
+#define EV_ARM_EXPIRED 4      // a = kick width, b = HV dV, c = 1 armed, no ball; 0 asked, never armed
 #define EV_FAULT 5            // a = fault code, b = HV dV
-#define EV_CMD_REJECTED 6
-#define EV_HEARTBEAT_LOST 7
+#define EV_CMD_REJECTED 6     // a = CAN id, b = command kind, c = reason
+#define EV_HEARTBEAT_LOST 7   // a = heartbeat gaps so far, b = HV dV
+/* END ========================== */
 #define EV_SHELL_READING 9
-#define EV_SAFE_CHG_DONE 10   // a = HV dV
+/* CHANGED: HV moved from a to b, where every event keeps it */
+#define EV_SAFE_CHG_DONE 10   // b = HV dV
+/* END ========================== */
 
 // ---- fault codes (STATUS byte 3, EVENT FAULT a)
 #define F_CHG_UVLO_THERMAL 1

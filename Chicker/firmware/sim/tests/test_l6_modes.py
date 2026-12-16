@@ -47,7 +47,7 @@ def test_boot_waits_for_battery_then_the_first_heartbeat():
     s.charge()                                           # commands before the board is ready are dropped
     s.run(100)
     rej = [e for _, e in s.events() if e["code"] == P.EV_CMD_REJECTED]
-    assert rej and rej[-1]["b"] == P.REJ_NOT_READY
+    assert rej and rej[-1]["c"] == P.REJ_NOT_READY
     s.heartbeat()
     s.run(50)
     assert s.mode == "WaitForMessage" and s.app.mode.chg_stop_mode_ctrl == 1   # idle: charging stopped, dumping
@@ -220,7 +220,7 @@ def test_bad_frames_and_heartbeats_never_dearm():
     s.send(s.constants.CAN_ID_MODE, b"\x07")                    # unknown mode
     s.run(1500)                                           # 7 heartbeats meanwhile (and under the 2 s arm timeout)
     assert s.mode == "WaitForKick" and s.app.mode.armed
-    reasons = [e["b"] for _, e in s.events() if e["code"] == P.EV_CMD_REJECTED]
+    reasons = [e["c"] for _, e in s.events() if e["code"] == P.EV_CMD_REJECTED]
     assert P.REJ_OUT_OF_RANGE in reasons and P.REJ_BAD_VALUE in reasons
     s.assert_safe()
 

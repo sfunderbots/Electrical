@@ -12,7 +12,7 @@ Updated 2026-12-12.
   The state machines were rewritten on 2026-12-04 (one state per chart box) and the shell reed check was added.
 * Simulator: the last full run (2026-10-26, before that rewrite) passed 90 tests, 3 skipped (bench rehearsal):
   `sim/results/test-run-2026-10-26.txt`. Not re-run since.
-* Next design step: the mode machine split, `docs/plans/MODE-SPLIT-PLAN.md`, drawn from `docs/chart-checklists/`.
+* Next design step: the mode machine split, `docs/plans/MODE-SPLIT-PLAN.md`, drawn from `docs/archive/chart-checklists/`.
 * Summary for the team: `docs/CHANGES-v2.md`.
 * **Never run on the real board yet.** The simulator runs the firmware under normal desktop Python, not MicroPython
   on an RP2040, so everything below is about closing that gap safely.

@@ -130,7 +130,9 @@ def run_demo(slow_motion):
     sys.path.insert(0, "/remote/bench/onboard")
     from comms import protocol as P
     from fake_board import FakeBoard, make_test_constants
-    from app import App
+    # /* CHANGED: app.py is now loop.py, App is MainLoop */
+    from loop import MainLoop
+    # /* END ========================== */
 
     test_constants = make_test_constants(slow_motion)
 
@@ -146,7 +148,7 @@ def run_demo(slow_motion):
 
     board = FakeBoard(test_constants)
     try:
-        app = App(board, test_constants)
+        app = MainLoop(board, test_constants)
         now_ms = utime.ticks_ms()
         plant = FakePlant(board, now_ms)
         prev_time_heartbeat = now_ms

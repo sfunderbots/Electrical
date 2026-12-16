@@ -25,18 +25,22 @@ static uint32_t damp_duration_us(const ModeSM *mode_sm)
     return (mode_sm->damp_timeout_ms + extra_time_ms) * 1000u;
 }
 
-// EV_DAMP_DONE: how long the PWM held, HV at its start and now. Stop PWM and Damp Done
+/* CHANGED: HV from before the Initial Kick, was from the PWM start */
+// EV_DAMP_DONE: how long the PWM held, HV before the Initial Kick and now. Stop PWM and Damp Done
 static Event damp_done_event(const ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *inputs)
 {
+    float hv_after_damp = inputs->HV_voltage;
+
     // voltages are sent in tenths of a volt
     Event damp_done = {
         .code = EV_DAMP_DONE,
         .a = time_since(now_ms, mode_sm->pwm_start_time_ms),
-        .b = (int32_t)(mode_sm->pwm_start_HV_voltage * 10.0f),
-        .c = (int32_t)(inputs->HV_voltage * 10.0f),
+        .b = (int32_t)(mode_sm->hv_before_damp * 10.0f),
+        .c = (int32_t)(hv_after_damp * 10.0f),
     };
     return damp_done;
 }
+/* END ========================== */
 
 // ==================================================================== called by update_state
 // Outputs are 0 / none unless the state says otherwise (chart note). armed is set by each state
@@ -118,19 +122,25 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             mode_sm->chg_hold_mode_ctrl = 1;
             mode_sm->kicker_action = (KickerAction){ .type = ACT_FIRE_PW, .width_us = mode_sm->kick_PW };
 
-            // voltages are sent in tenths of a volt
-            mode_sm->event = (Event){ .code = EV_KICK_FIRED, .a = (int32_t)mode_sm->kick_PW,
-                                      .b = (int32_t)(inputs->HV_voltage * 10.0f), .c = 0 };
-
             // one AUTOKICK = one kick, an AUTOKICK this pass was only a renew
             mode_sm->new_kick_request = 0;
+
+            /* CHANGED: was EV_KICK_FIRED here, now sent once the bank has drained */
+            // the pulse starts later this pass, so this HV is from before it
+            mode_sm->hv_before_kick = inputs->HV_voltage;
+            mode_sm->kick_fired_pending = 1;
+            mode_sm->kick_fire_time_ms = now_ms;
+            /* END ========================== */
             break;
 
         case TIMEOUT:
             mode_sm->armed = 0;
 
-            // b = 1: it was armed, no ball came
-            mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW, .b = 1, .c = 0 };
+            /* CHANGED: HV in b, armed moved to c */
+            // c = 1: it was armed, no ball came
+            mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW,
+                                      .b = (int32_t)(inputs->HV_voltage * 10.0f), .c = 1 };
+            /* END ========================== */
 
             // a late ball must not be kicked
             mode_sm->new_kick_request = 0;
@@ -176,6 +186,11 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
 
             // the damp has started, so an AUTOKICK from here is a real kick
             mode_sm->damp_active = 1;
+
+            /* NEW: EV_DAMP_DONE's start HV now includes the Initial Kick */
+            // the pulse starts later this pass, so this HV is from before it
+            mode_sm->hv_before_damp = inputs->HV_voltage;
+            /* END ========================== */
             break;
 
         case WAIT_FOR_SETTLE:
@@ -184,7 +199,9 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
             break;
 
         case START_DAMPING_PWM:
-            // Code-only, not on the chart: start HV and time for the duty formula and EV_DAMP_DONE
+            /* CHANGED: EV_DAMP_DONE's HV now from hv_before_damp */
+            // Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE
+            /* END ========================== */
             mode_sm->pwm_start_HV_voltage = inputs->HV_voltage;
             mode_sm->pwm_start_time_ms = now_ms;
 
@@ -263,13 +280,37 @@ void mode_output_logic(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *input
         case ARM_EXPIRED:
             mode_sm->armed = 0;
 
-            // b = 0: asked inside the 100 ms blank, never armed (the Kick sheet's b = 1 is armed, no ball)
-            mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW, .b = 0, .c = 0 };
+            /* CHANGED: HV in b, armed moved to c */
+            // c = 0: asked inside the 100 ms blank, never armed (the Kick sheet's c = 1 is armed, no ball)
+            mode_sm->event = (Event){ .code = EV_ARM_EXPIRED, .a = (int32_t)mode_sm->kick_PW,
+                                      .b = (int32_t)(inputs->HV_voltage * 10.0f), .c = 0 };
+            /* END ========================== */
             break;
 
         default:
             // every state has a case above, so never used
             break;
     }
+
+    /* NEW: Kick sheet's EVERY PASS box, after the state so a state's event goes first */
+    // ---------------------------------------------------------------- EVERY PASS (any state, not a state)
+    // the pulse has ended and the HV settled; the charger can't restart for NEW_CHARGE_WAIT_MS
+    // kick_fire_time, not the driver's pulse time: that is still the last pulse in the fire pass
+    uint32_t kick_drain_time_ms = mode_sm->kick_PW / 1000u + constants->KICK_HV_SETTLE_MS;
+    int32_t time_since_kick_fire_ms = time_since(now_ms, mode_sm->kick_fire_time_ms);
+    int kick_drained = time_since_kick_fire_ms >= (int32_t)kick_drain_time_ms;
+
+    // a state's event this pass wins; the kick's waits a pass, kick_fired_pending keeps it
+    if (mode_sm->kick_fired_pending == 1 && kick_drained && mode_sm->event.code == EV_NONE) {
+        mode_sm->kick_fired_pending = 0;
+        float hv_after_kick = inputs->HV_voltage;
+        mode_sm->kick_fire_time_ms = 0;
+
+        // voltages are sent in tenths of a volt
+        mode_sm->event = (Event){ .code = EV_KICK_FIRED, .a = (int32_t)mode_sm->kick_PW,
+                                  .b = (int32_t)(mode_sm->hv_before_kick * 10.0f),
+                                  .c = (int32_t)(hv_after_kick * 10.0f) };
+    }
+    /* END ========================== */
 }
 /* END ========================== */

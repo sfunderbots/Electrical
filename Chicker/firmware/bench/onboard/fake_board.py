@@ -47,8 +47,10 @@ def make_test_constants(slow_motion):
         if not name.startswith("__"):
             setattr(test_constants, name, getattr(real_constants, name))
 
+    # /* CHANGED: pin names end in _PIN, like KICK_PIN */
     # the LED blinks for the kicker, KICK stays low
-    test_constants.KICK_OUTPUT_PIN = test_constants.PIN_CAN_LED
+    test_constants.KICK_OUTPUT_PIN = test_constants.CAN_LED_PIN
+    # /* END ========================== */
 
     # the PC pauses the board, the watchdog would reset it
     test_constants.WATCHDOG_MS = 0
@@ -97,7 +99,7 @@ class FakeInputPin:
         return self.level
 
     def irq(self, trigger=0, handler=None):
-        """Same call as machine.Pin.irq, app.py sets its handlers with it."""
+        """Same call as machine.Pin.irq, loop.py sets its handlers with it."""
         self._trigger = trigger
         self._handler = handler
 
@@ -134,13 +136,15 @@ class FakeADC:
 
 # ---------------------------------------------------------------------------------------- the board
 class FakeBoard(Board):
-    """The real Board, with the sensor inputs swapped for fakes before App sets its interrupts."""
+    """The real Board, with the sensor inputs swapped for fakes before MainLoop sets its interrupts."""
     def __init__(self, constants):
+        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
         # a stretched pulse must never reach the IGBT
-        kicker_on_kick_pin = constants.KICK_OUTPUT_PIN != constants.PIN_CAN_LED
+        kicker_on_kick_pin = constants.KICK_OUTPUT_PIN != constants.CAN_LED_PIN
         kick_limit_raised = constants.KICK_MAX_US > real_constants.KICK_MAX_US
         if kicker_on_kick_pin and kick_limit_raised:
-            raise ValueError("slow motion needs KICK_OUTPUT_PIN = PIN_CAN_LED")
+            raise ValueError("slow motion needs KICK_OUTPUT_PIN = CAN_LED_PIN")
+        # /* END ========================== */
 
         Board.__init__(self, constants)
 

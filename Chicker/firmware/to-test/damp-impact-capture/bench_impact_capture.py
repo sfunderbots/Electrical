@@ -35,7 +35,9 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
     if target_v > MAX_TARGET_V:
         raise ValueError("target_v is limited to %.0f V on this bench script" % MAX_TARGET_V)
     gc.collect()
-    cap = HvCapture(constants.PIN_ADC_HV, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
+    # /* CHANGED: pin names end in _PIN, like KICK_PIN */
+    cap = HvCapture(constants.ADC_HV_PIN, rate_hz, int(rate_hz * capture_s))   # big buffer first, while RAM is free
+    # /* END ========================== */
     from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
     from hardware.power_stage import PowerStage
     board = Board(constants)

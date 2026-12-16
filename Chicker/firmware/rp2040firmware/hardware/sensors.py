@@ -1,6 +1,8 @@
-# ADC conversions, the battery verdict and the shell switch. Pure apart from the raw reads done in app.py.
+# ADC conversions, the battery verdict, the shell switch and the DONE latch. Pure apart from the raw reads done in
+# loop.py and the DONE interrupt.
 
 import utime
+from machine import Pin
 
 # What the shell reed switch says (EVENT SHELL, field a). Only SHELL_IS_ON is safe to charge with.
 SHELL_IS_ON = 0
@@ -131,3 +133,23 @@ class ShellMonitor:
         else:
             # not sure yet, keep the last answer
             pass
+
+
+# /* NEW: the charge chart's "done ... latched" input, from hardware sensors */
+class DoneLatch:
+    """DONE went high since CHARGE last went high."""
+    def __init__(self, done_pin):
+        self.latched = 0
+
+        # On a full bank DONE can pulse for less than one loop pass, so the interrupt catches it
+        done_pin.irq(trigger=Pin.IRQ_RISING, handler=self._done_rose)
+
+    def _done_rose(self, pin):
+        """DONE went high: the charger started. Runs in an interrupt, kept tiny."""
+        self.latched = 1
+
+    def update(self, charge_on):
+        """Once a pass. A new cycle starts when CHARGE goes high, so forget the old cycle's DONE while it is low."""
+        if not charge_on:
+            self.latched = 0
+# /* END ========================== */

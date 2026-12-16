@@ -48,7 +48,8 @@ ACT_START_PWM = 2     # (ACT_START_PWM, freq_hz, duty_pct, duration_us)
 ACT_RENEW_PWM = 3     # (ACT_RENEW_PWM, duration_us)
 ACT_SET_DUTY = 4      # (ACT_SET_DUTY, duty_pct)
 ACT_STOP_PWM = 5      # (ACT_STOP_PWM,)   ends a hold, a single kick pulse finishes
-ACT_ABORT = 6         # (ACT_ABORT,)      pin low now, cuts a pulse in flight
+# /* CHANGED: ACT_ABORT (6) removed, no machine sent it; abort() stays for stop_pwm() */
+# /* END ========================== */
 NO_KICKER_ACTION = (ACT_NONE,)
 # /* END ========================== */
 

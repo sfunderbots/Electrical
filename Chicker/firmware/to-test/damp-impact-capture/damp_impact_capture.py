@@ -14,16 +14,18 @@
 from machine import Pin
 import constants
 
+# /* CHANGED: pin names end in _PIN, like KICK_PIN */
 # Power pins safe before anything else, as main.py
-Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
-Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-Pin(constants.PIN_KICK, Pin.OUT, value=0)
-Pin(constants.PIN_CHIP, Pin.OUT, value=0)
+Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
+Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
+Pin(constants.KICK_PIN, Pin.OUT, value=0)
+Pin(constants.CHIP_PIN, Pin.OUT, value=0)
+# /* END ========================== */
 
 import gc
 import utime
 from comms import protocol as P
-from hardware.kicker import ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM, ACT_ABORT
+from hardware.kicker import ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM
 # /* CHANGED: Damp is a sheet of the mode machine now */
 from state_machines.mode_sm.mode_sm import DAMP_CHARGE_HOLD
 # /* END ========================== */
@@ -41,7 +43,7 @@ DUMP_TIMEOUT_MS = 30000
 DMA_LAG_SAMPLES = 2
 
 KICKER_ACTION_NAMES = {ACT_FIRE_PW: "fire", ACT_START_PWM: "start_pwm", ACT_RENEW_PWM: "renew_pwm",
-                       ACT_SET_DUTY: "set_duty", ACT_STOP_PWM: "stop_pwm", ACT_ABORT: "abort"}
+                       ACT_SET_DUTY: "set_duty", ACT_STOP_PWM: "stop_pwm"}
 
 
 def run(hold_ms=3000, rate_hz=12500, capture_s=3.0, countdown_s=3, comp_mode=None, ignore_shell=True,
@@ -56,9 +58,11 @@ def run(hold_ms=3000, rate_hz=12500, capture_s=3.0, countdown_s=3, comp_mode=Non
     ignore_shell   the shell monitor is turned off, as the Pi can (0x2A3): no shell on the bench
     """
     saved_constants = (constants.WATCHDOG_MS, constants.DAMP_COMP_MODE)
+    # /* CHANGED: pin names end in _PIN, like KICK_PIN */
     # the big buffer first, while RAM is free
     gc.collect()
-    capture = HvCapture(constants.PIN_ADC_HV, rate_hz, int(rate_hz * capture_s))
+    capture = HvCapture(constants.ADC_HV_PIN, rate_hz, int(rate_hz * capture_s))
+    # /* END ========================== */
     if not capture.has_dma():
         raise RuntimeError("needs MicroPython 1.22+ (rp2.DMA): the firmware must keep running while it records")
 
@@ -68,12 +72,14 @@ def run(hold_ms=3000, rate_hz=12500, capture_s=3.0, countdown_s=3, comp_mode=Non
         constants.DAMP_COMP_MODE = comp_mode
 
     from hardware.board import Board
-    from app import App
+    # /* CHANGED: app.py is now loop.py, App is MainLoop */
+    from loop import MainLoop
+    # /* END ========================== */
     board = None
     bench = None
     try:
         board = Board(constants)
-        app = App(board, constants)
+        app = MainLoop(board, constants)
         # telemetry lines would bury the bench messages
         app.telemetry_period_ms = 0
         bench = DampCapture(app, capture)
@@ -304,9 +310,11 @@ def _make_safe(board, bench):
         if board is not None:
             board.safe_shutdown(constants.CHG_DISCHARGE_DEADTIME_MS)
     finally:
-        Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
-        Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-        Pin(constants.PIN_KICK, Pin.OUT, value=0)
+        # /* CHANGED: pin names end in _PIN, like KICK_PIN */
+        Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
+        Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
+        Pin(constants.KICK_PIN, Pin.OUT, value=0)
+        # /* END ========================== */
         _say("!! stopped: outputs safe, bank dumping (~7 s for a full bank). Check HV before touching")
 
 

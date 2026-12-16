@@ -42,6 +42,12 @@ void mode_sm_init(ModeSM *mode_sm, const Constants *constants, uint32_t now_ms)
     mode_sm->kick_timer_start_ms = now_ms;
     mode_sm->kick_assigned = 0;
     mode_sm->damp_active = 0;
+    /* NEW: the kick's and the damp's HV before */
+    mode_sm->kick_fired_pending = 0;
+    mode_sm->hv_before_kick = 0.0f;
+    mode_sm->kick_fire_time_ms = 0;
+    mode_sm->hv_before_damp = 0.0f;
+    /* END ========================== */
     mode_sm->new_damp_request = 0;
     mode_sm->damp_freq = constants->DAMP_FREQ_DEFAULT;
     mode_sm->damp_duty_percent = constants->DAMP_DUTY_DEFAULT;

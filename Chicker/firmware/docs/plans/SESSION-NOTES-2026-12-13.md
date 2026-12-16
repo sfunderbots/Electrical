@@ -61,7 +61,7 @@ Tests that now expect the wrong thing: test_l1_sensors_protocol.py lines 81–84
    sets the latched (kick_armed) = 1 (one state, like kick_assigned) and loop states output armed = kick_armed;
    De-arm Damp clears it and kick_assigned; Damp Done → Arm Expired if kick_armed.
    **Assumption (DMP-5):** the Pi sends that AUTOKICK only when the robot wants to kick and the ball has pushed the
-   plunger back in, so the beam works. Fallback without the beam: chart-checklists/4-damp-kick-now.md.
+   plunger back in, so the beam works. Fallback without the beam: archive/chart-checklists/4-damp-kick-now.md.
    **Build:** a constant DAMP_KICK_WAITS_FOR_BEAM (1 = beam, page 4; 0 = fire when asked) so both can be tried.
    **Beam blank:** the AUTOKICK restarts kick_blank_timer (no kick renew in a damp); Wait → Arm Kick needs
    kick_blank_timer >= DAMP_BEAM_BLANK_MS, against plunger bounce; Assign Kick is the same as Kick's. Start at 100 ms (the chart shows the value), tune on the bench.

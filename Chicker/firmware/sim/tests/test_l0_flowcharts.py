@@ -129,7 +129,7 @@ CHARGE_CHART = {
     "Charging Disabled. Too slow to charge": ["FaultTooSlow"],
     "Disabled, set chg_disable_chip_level = 1": ["Disabled"],
 }
-# Not states: conditions, titles, and the break-beam boxes (app.py's interrupt does those)
+# Not states: conditions, titles, and the break-beam boxes (loop.py's interrupt does those)
 NOT_A_STATE = ("ANY STATE", "GUARD", "time since last chg", "PW >=", "PW <=", "chg_ok", "chg_stop_mode_ctrl -",
                "Chicker", "Command Received", "message handling", "Breakbeam", "Interrupt", "LED", "Assign Kick")
 

@@ -29,8 +29,8 @@ Against it: a Pico SDK setup on the PC, flashing a `.uf2` instead of copying fil
 | Kicker driver (PIO program) | `hardware/kicker.py` | – | needs the Pico SDK; the PIO program carries over |
 | Power stage | `hardware/power_stage.py` | – | needs the Pico SDK |
 | CAN (MCP2515 over SPI), protocol encode / decode | `hardware/board.py`, `comms/` | – | needs the Pico SDK |
-| USB console and telemetry | `comms/console.py`, `app.py` | – | same telemetry lines, so `bench/link.py` and `bring_up.py` keep working |
-| Main loop, watchdog, safe landing | `app.py`, `main.py` | – | needs the Pico SDK |
+| USB console and telemetry | `comms/console.py`, `loop.py` | – | same telemetry lines, so `bench/link.py` and `bring_up.py` keep working |
+| Main loop, watchdog, safe landing | `loop.py`, `main.py` | – | needs the Pico SDK |
 
 Until the C version replaces the MicroPython one, **a change to a chart goes into both**; the constants are copied
 by hand (`src/constants.c`, same names and source tags as `constants.py`).

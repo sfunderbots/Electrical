@@ -10,14 +10,18 @@
 from machine import Pin
 import constants
 
-Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
-Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-Pin(constants.PIN_KICK, Pin.OUT, value=0)
-Pin(constants.PIN_CHIP, Pin.OUT, value=0)
+# /* CHANGED: pin names end in _PIN, like KICK_PIN */
+Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
+Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
+Pin(constants.KICK_PIN, Pin.OUT, value=0)
+Pin(constants.CHIP_PIN, Pin.OUT, value=0)
+# /* END ========================== */
 
 import sys
 from hardware.board import Board
-from app import App
+# /* CHANGED: app.py is now loop.py, App is MainLoop */
+from loop import MainLoop
+# /* END ========================== */
 
 
 def run(constants=constants):
@@ -25,17 +29,21 @@ def run(constants=constants):
     board = None
     try:
         board = Board(constants)
-        app = App(board, constants)
+        # /* CHANGED: app.py is now loop.py, App is MainLoop */
+        main_loop = MainLoop(board, constants)
         while True:
-            app.run_one_loop()
+            main_loop.run_one_loop()
+        # /* END ========================== */
     except BaseException as e:      # noqa - includes KeyboardInterrupt on purpose
         try:
             if board is not None:
                 board.safe_shutdown(constants.CHG_DISCHARGE_DEADTIME_MS)
         finally:
-            Pin(constants.PIN_CHARGE, Pin.OUT, value=0)
-            Pin(constants.PIN_NOT_DISCHARGE, Pin.OUT, value=0)
-            Pin(constants.PIN_KICK, Pin.OUT, value=0)
+            # /* CHANGED: pin names end in _PIN, like KICK_PIN */
+            Pin(constants.CHARGE_PIN, Pin.OUT, value=0)
+            Pin(constants.NOT_DISCHARGE_PIN, Pin.OUT, value=0)
+            Pin(constants.KICK_PIN, Pin.OUT, value=0)
+            # /* END ========================== */
 
         print("chicker stopped, outputs safe:", repr(e))
         if not isinstance(e, KeyboardInterrupt):

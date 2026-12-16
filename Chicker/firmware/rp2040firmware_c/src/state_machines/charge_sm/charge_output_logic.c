@@ -117,7 +117,9 @@ void charge_output_logic(ChargeSM *charge_sm, const ChargeInputs *inputs)
             charge_sm->charger_disabled = 0;
 
             // the end of a bench test, not a fault
-            charge_sm->event = (Event){ .code = EV_SAFE_CHG_DONE, .a = HV_tenths, .b = 0, .c = 0 };
+            /* CHANGED: HV moved from a to b, where every event keeps it */
+            charge_sm->event = (Event){ .code = EV_SAFE_CHG_DONE, .a = 0, .b = HV_tenths, .c = 0 };
+            /* END ========================== */
             break;
 
         case DISABLED:

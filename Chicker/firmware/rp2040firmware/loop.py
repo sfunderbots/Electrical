@@ -1,7 +1,7 @@
 # Wires the board, the state machines, the power stage and the kicker together.
 #
 # /* CHANGED: one mode machine did the kick and damp, and a bridge fed it the supervisor's values */
-# One main-loop pass (run_one_loop), always in this order (docs/chart-checklists/0-overview.md):
+# One main-loop pass (run_one_loop), always in this order:
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
 #   2. supervisor's Ready line, then CAN Receive: recognised frames restart the heartbeat timer,
 #      commands wait for the mode machine
@@ -31,16 +31,19 @@ from supervisor import Supervisor
 from state_machines.mode_sm.mode_sm import (ModeSM, ModeInputs, NOT_READY, IDLE_MODE, CHARGE_MODE, DE_ARM_KICK,
                                             KICK_READY, DE_ARM_DAMP, DAMP_READY)
 # /* END ========================== */
-from hardware.kicker import (ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM,
-                             ACT_ABORT)
+# /* CHANGED: ACT_ABORT removed, no machine sent it */
+from hardware.kicker import ACT_NONE, ACT_FIRE_PW, ACT_START_PWM, ACT_RENEW_PWM, ACT_SET_DUTY, ACT_STOP_PWM
+# /* END ========================== */
 # /* END ========================== */
 
 # /* CHANGED: COMMAND_QUEUE_MAX moved to supervisor.py, NO_FRAME_YET_MS no longer needed */
 # /* END ========================== */
 
 
-class App:
+# /* CHANGED: app.py is now loop.py, App is MainLoop */
+class MainLoop:
     """Ties the board, the state machines, CAN and the USB console together."""
+# /* END ========================== */
     def __init__(self, board, constants):
         self.board = board
         self.constants = constants
@@ -68,7 +71,7 @@ class App:
         self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
 
         # /* CHANGED: also for EV_HEARTBEAT_LOST, sent by the old mode machine */
-        # Heartbeat (page 6): EV_SHELL_READING into Heartbeat OK, EV_HEARTBEAT_LOST into Heartbeat Lost
+        # Heartbeat (sensors): EV_SHELL_READING into Heartbeat OK, EV_HEARTBEAT_LOST into Heartbeat Lost
         self._prev_heartbeat_ok = False
         # /* END ========================== */
 
@@ -90,12 +93,11 @@ class App:
         # Both belong to CAN Receive, so they are in supervisor.py
         # /* END ========================== */
 
-        # ---- "done == 1, latched" (charge element 8). On a full bank DONE can pulse for less than one loop
-        #      pass, so the DONE pin interrupt catches it. Reset in run_one_loop while CHARGE is low.
-        self._done_latched = 0
-        board.done.irq(trigger=Pin.IRQ_RISING, handler=self._done_latch_irq)
+        # /* CHANGED: the DONE latch moved to sensors.py, the charge chart has it from hardware sensors */
+        self.done_latch = sensors.DoneLatch(board.done)
+        # /* END ========================== */
 
-        # ---- Break-beam (page 6): the interrupt assigns the kick itself, as at RoboCup. Never stopped
+        # ---- Break-beam (sensors): the interrupt assigns the kick itself, as at RoboCup. Never stopped
         self._beam_on_level = 0 if constants.BEAM_ACTIVE_LOW else 1
         self.beam_on = False
         board.beam.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._breakbeam_handler)
@@ -123,7 +125,9 @@ class App:
             self.console = console.Console(constants, self)
 
         # /* CHANGED: sent straight away, now queued for the first CAN Send */
-        self.supervisor.queue_event(P.EV_BOOT, board.reset_cause, constants.FW_VERSION_CODE, 0)
+        # /* CHANGED: FW version moved from b to c, b kept for HV */
+        self.supervisor.queue_event(P.EV_BOOT, board.reset_cause, 0, constants.FW_VERSION_CODE)
+        # /* END ========================== */
         if not board.kicker.ok:
             # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
             self.supervisor.queue_event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
@@ -136,10 +140,6 @@ class App:
             self._log("CAN: " + board.can.selftest_msg + " (USB console still works)")
 
     # ==================================================================== pin interrupts (kept tiny)
-    def _done_latch_irq(self, pin):
-        """DONE went high: the charger started."""
-        self._done_latched = 1
-
     def _breakbeam_handler(self, pin):
         """Ball in the beam: LED on, and assign the kick if armed."""
         self.beam_on = pin.value() == self._beam_on_level
@@ -212,7 +212,7 @@ class App:
         mode_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(utime.ticks_us())
         self.mode.update_state(now_ms, mode_inputs)
 
-        # 5. Run kicker actions (page 7)
+        # 5. Run kicker actions (kicker driver)
         # a bench dry fire runs in Idle, whose stop PWM would end it at once
         dry_fire_running = self.dry_fire_until is not None and utime.ticks_diff(self.dry_fire_until, now_ms) > 0
         if not dry_fire_running:
@@ -222,9 +222,9 @@ class App:
         # /* END ========================== */
 
         # 6. DONE latch, charge machine, then the pins
-        # A new cycle starts when CHARGE goes high, so forget the old cycle's DONE while it is low
-        if not self.power.charge_on:
-            self._done_latched = 0
+        # /* CHANGED: the reset is in sensors.DoneLatch */
+        self.done_latch.update(self.power.charge_on)
+        # /* END ========================== */
 
         charge_inputs = self.charge_inputs
 
@@ -235,7 +235,9 @@ class App:
         charge_inputs.chg_stop_mode_ctrl = self.mode.chg_stop_mode_ctrl
         charge_inputs.chg_hold_mode_ctrl = self.mode.chg_hold_mode_ctrl
         charge_inputs.done_state = board.done.value()
-        charge_inputs.done_latched = self._done_latched
+        # /* CHANGED: read from sensors.DoneLatch */
+        charge_inputs.done_latched = self.done_latch.latched
+        # /* END ========================== */
         charge_inputs.charge_pin = 1 if self.power.charge_on else 0
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
@@ -301,7 +303,7 @@ class App:
         # /* END ========================== */
 
     # /* CHANGED: was a list of the old mode machine's actions, now one kicker_action per machine */
-    # ==================================================================== Run kicker actions (page 7)
+    # ==================================================================== Run kicker actions (kicker driver)
     def _run_kicker_action(self, kicker_action):
         """Do one machine's kicker_action this pass. A failed one sends EV_FAULT."""
         kicker = self.board.kicker
@@ -321,18 +323,20 @@ class App:
             action_ok = True
         elif action_type == ACT_STOP_PWM:
             action_ok = kicker.stop_pwm()
-        elif action_type == ACT_ABORT:
-            action_ok = kicker.abort()
+        # /* CHANGED: the ACT_ABORT branch removed, no machine sent it */
+        # /* END ========================== */
         else:
             # firmware bug: an action with no branch here, tell the Pi
             action_ok = False
 
         if not action_ok:
-            # abort or stop PWM? Only those fail because the pin stayed high
-            if action_type == ACT_ABORT or action_type == ACT_STOP_PWM:
+            # /* CHANGED: ACT_ABORT removed */
+            # stop PWM? Only it fails because the pin stayed high
+            if action_type == ACT_STOP_PWM:
                 fault = P.F_KICKER_READBACK
             else:
                 fault = P.F_KICKER_REFUSED
+            # /* END ========================== */
 
             self._log("kicker refused action %d" % action_type)
 
@@ -360,7 +364,11 @@ class App:
             self._shell_event()
         elif self._prev_heartbeat_ok and not heartbeat_ok:
             # into Heartbeat Lost, never at boot (Waiting for Pi)
-            supervisor.queue_event(P.EV_HEARTBEAT_LOST, 0, 0, 0)
+            # /* CHANGED: was 0, 0, 0 */
+            # gaps tell a flaky link from a clean drop; HV says if the bank was charged
+            HV_tenths = int(self.HV_voltage * 10)
+            supervisor.queue_event(P.EV_HEARTBEAT_LOST, supervisor.hb_gaps, HV_tenths, 0)
+            # /* END ========================== */
 
         self._prev_heartbeat_ok = heartbeat_ok
 
@@ -424,7 +432,7 @@ class App:
                           mode.armed, mode.kick_assigned, mode.adjusted_duty, self.supervisor.latest_fault,
                           # /* END ========================== */
                           kicker.pulses, kicker.aborts, kicker.underruns,
-                          # /* CHANGED: these three were app.py's, now the supervisor's */
+                          # /* CHANGED: these three were the main loop's, now the supervisor's */
                           self.supervisor.frames_recognised, self.board.can.tx_errors,
                           self.supervisor.hb_gaps, self.slowest_loop_us, self.shell.average_voltage,
                           self.shell.reading, 1 if self.supervisor.shell_monitor_on else 0, self.shell.flips))

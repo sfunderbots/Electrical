@@ -1,4 +1,4 @@
-"""Test harness: boots the real firmware (board.py + app.py) on the simulated board.
+"""Test harness: boots the real firmware (board.py + loop.py) on the simulated board.
 
     from sim.harness import Sim
     s = Sim()                      # boots; board is Idle
@@ -58,9 +58,9 @@ class Sim:
     def boot(self):
         W.activate(self.w)
         from hardware import board as B
-        import app as A
+        import loop as A
         self.board = B.Board(self.constants)
-        self.app = A.App(self.board, self.constants)
+        self.app = A.MainLoop(self.board, self.constants)
         self._record_arrows(self.app.charge)
         self._record_arrows(self.app.mode)
         self._t_mode = self.w.now

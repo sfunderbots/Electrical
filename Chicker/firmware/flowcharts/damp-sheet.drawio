@@ -5,7 +5,7 @@
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="A3htsW44rAr4JhN800JS-109" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
-          <mxGeometry height="900" width="1170" x="200" y="-30" as="geometry" />
+          <mxGeometry height="910" width="1170" x="200" y="-30" as="geometry" />
         </mxCell>
         <mxCell id="rUipnG1zzx824oBMS_Mv-4" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="&lt;b&gt;&lt;font style=&quot;font-size: 24px;&quot;&gt;Damp Sheet&lt;/font&gt;&lt;/b&gt;" vertex="1">
           <mxGeometry height="30" width="220" x="209.07" y="-20" as="geometry" />
@@ -251,24 +251,19 @@
         <mxCell id="QvdHTfYYKFDHcIwzvX7K-18" parent="1" style="text;whiteSpace=wrap;" value="Kick during Damp Connector (Kick Page)" vertex="1">
           <mxGeometry height="40" width="133.75" x="262.5" y="640.01" as="geometry" />
         </mxCell>
-        <mxCell id="zbTtw7NMrHgmD9WQHjK1-3" edge="1" parent="1" source="A3htsW44rAr4JhN800JS-68" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;endArrow=none;endFill=0;" target="A3htsW44rAr4JhN800JS-1">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="662.18" y="710" />
-              <mxPoint x="662.18" y="710" />
-            </Array>
-          </mxGeometry>
+        <mxCell id="zbTtw7NMrHgmD9WQHjK1-4" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=16.57000000000005;" value="(mode = MODE_AUTOKICK,&lt;div&gt;damp_active = 0,&lt;br&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;hv_after_damp = HV)&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="50" width="191.87" x="530" y="700" as="geometry" />
         </mxCell>
-        <mxCell id="zbTtw7NMrHgmD9WQHjK1-4" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=16.57000000000005;" value="(mode = MODE_AUTOKICK,&lt;div&gt;damp_active = 0)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="40" width="191.87" x="510.31" y="780" as="geometry" />
-        </mxCell>
-        <mxCell id="zbTtw7NMrHgmD9WQHjK1-5" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=14;" value="(damp_active = 1)" vertex="1">
+        <mxCell id="zbTtw7NMrHgmD9WQHjK1-5" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=14;" value="(damp_active = 1,&lt;div&gt;hv_before_damp = HV)&lt;/div&gt;" vertex="1">
           <mxGeometry height="30" width="168.75" x="1170.62" y="-10" as="geometry" />
         </mxCell>
-        <mxCell id="zbTtw7NMrHgmD9WQHjK1-7" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=16.57000000000005;" value="(&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;damp_active = 0)&lt;/span&gt;" vertex="1">
-          <mxGeometry height="24.01" width="168.75" x="900" y="830" as="geometry" />
+        <mxCell id="zbTtw7NMrHgmD9WQHjK1-7" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=16.57000000000005;" value="(&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;damp_active = 0,&lt;/span&gt;&lt;div&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;hv_after_damp = HV)&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="30" width="168.75" x="921.12" y="790" as="geometry" />
         </mxCell>
         <mxCell id="zbTtw7NMrHgmD9WQHjK1-8" edge="1" parent="1" source="A3htsW44rAr4JhN800JS-52" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;endArrow=none;endFill=0;" target="bCuR9wGmhKMRtSNuR9Xp-92">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="1RFKVgvi7LCePhP08X3X-2" edge="1" parent="1" source="zbTtw7NMrHgmD9WQHjK1-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0.587;entryY=0.975;entryDx=0;entryDy=0;entryPerimeter=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;endArrow=none;endFill=0;" target="A3htsW44rAr4JhN800JS-1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="A3htsW44rAr4JhN800JS-61" parent="0" value="Outputs" />
@@ -304,17 +299,14 @@
         <mxCell id="A3htsW44rAr4JhN800JS-59" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;span style=&quot;text-decoration-line: inherit;&quot;&gt;chg_hold_mode_ctrl&amp;nbsp;&lt;/span&gt;= 1&lt;div&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;kicker_action = set duty&lt;/span&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="50" width="187.5" x="788.75" y="620" as="geometry" />
         </mxCell>
-        <mxCell id="A3htsW44rAr4JhN800JS-68" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;span style=&quot;text-decoration-line: inherit;&quot;&gt;chg_hold_mode_ctrl&amp;nbsp;&lt;/span&gt;= 1&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); text-decoration-line: inherit;&quot;&gt;kicker_action = stop PWM&lt;/span&gt;&lt;div style=&quot;&quot;&gt;event = EV_DAMP_DONE&lt;/div&gt;&lt;/div&gt;" vertex="1">
-          <mxGeometry height="60" width="187.5" x="530" y="720" as="geometry" />
+        <mxCell id="A3htsW44rAr4JhN800JS-68" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;span style=&quot;text-decoration-line: inherit;&quot;&gt;chg_hold_mode_ctrl&amp;nbsp;&lt;/span&gt;= 1&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); text-decoration-line: inherit;&quot;&gt;kicker_action = stop PWM&lt;/span&gt;&lt;div style=&quot;&quot;&gt;event = EV_DAMP_DONE(hold ms, hv_before_damp, hv_after_damp)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="237.19" x="470.31" y="750" as="geometry" />
         </mxCell>
         <mxCell id="A3htsW44rAr4JhN800JS-71" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;span style=&quot;text-decoration-line: inherit;&quot;&gt;chg_hold_mode_ctrl&amp;nbsp;&lt;/span&gt;= 1" vertex="1">
           <mxGeometry height="30" width="187.5" x="429.07" y="575" as="geometry" />
         </mxCell>
-        <mxCell id="A3htsW44rAr4JhN800JS-82" edge="1" parent="A3htsW44rAr4JhN800JS-61" source="A3htsW44rAr4JhN800JS-81" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;endArrow=none;endFill=0;" target="bCuR9wGmhKMRtSNuR9Xp-109">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="A3htsW44rAr4JhN800JS-81" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;div&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;kicker_action = stop PWM&lt;/span&gt;&lt;/div&gt;&lt;div&gt;event = EV_DAMP_DONE&lt;/div&gt;" vertex="1">
-          <mxGeometry height="40" width="187.5" x="900" y="790" as="geometry" />
+        <mxCell id="A3htsW44rAr4JhN800JS-81" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;div&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;kicker_action = stop PWM&lt;/span&gt;&lt;/div&gt;&lt;div&gt;event = EV_DAMP_DONE(hold ms, hv_before_damp, hv_after_damp)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="50" width="230.31" x="880" y="820" as="geometry" />
         </mxCell>
         <mxCell id="A3htsW44rAr4JhN800JS-83" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(new_damp_request = 0)" vertex="1">
           <mxGeometry height="30" width="168.75" x="789.68" y="170" as="geometry" />

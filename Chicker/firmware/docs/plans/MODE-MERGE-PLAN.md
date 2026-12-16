@@ -17,7 +17,7 @@ made three machines that keep telling each other what is happening, when only on
 | `kick_enable`, `damp_enable`, `command` passed through | Mode telling Kick / Damp to run or stop |
 | Abort Kick, Abort Damp, an ANY STATE box on both pages | Kick / Damp answering the enable |
 | `kick_wants_chg_hold`, `damp_wants_chg_hold` | Kick / Damp asking Mode to hold the charger |
-| two `kicker_action`, two `event`, run in order in app.py | two machines on one kicker pin |
+| two `kicker_action`, two `event`, run in order in loop.py | two machines on one kicker pin |
 | Assign Kick and Renew Command on two pages, two `armed` | each machine taking its own commands and beam |
 | the `pwm_running` diamond in Mode | Mode working out whether an AUTOKICK is Damp's or Kick's |
 | Recharge for Kick, Kick Charge Hold, Kick with PW Assigned on the damp page | Damp drawing its own copy of the kick |
@@ -110,7 +110,7 @@ AUTOKICK, so always equal), one `new_kick_request` (was Kick's `new_request`), o
    none defaults, then the same one switch). The top-level `mode_sm.py` is deleted.
 2. `kick_sm/` and `damp_sm/` are deleted; git history keeps them. `damp_duty` and `_damp_done_event` move across as
    they are. `ACT_ABORT` leaves the machine (`shutdown()` keeps its own pin-low for the crash path).
-3. `app.py`: one machine and one `ModeInputs` (`ready`, `command`, `HV_voltage`, `done_state`, time since the last
+3. `loop.py`: one machine and one `ModeInputs` (`ready`, `command`, `HV_voltage`, `done_state`, time since the last
    pulse in ms and µs); one `_run_kicker_action` and one `_queue_machine_event` for it; the beam interrupt calls one
    `assign_kick`; FL_ARMED is `mode.armed`; STATUS byte 0 is `status_mode()` (Mode sheet states 0–2, Kick sheet 3, Damp
    sheet 4); the garbage-collection quiet check is "a Mode sheet state, De-arm / Kick Ready, De-arm / Damp Ready, and
@@ -125,8 +125,8 @@ AUTOKICK, so always equal), one `new_kick_request` (was Kick's `new_request`), o
    board.
 7. `to-test/kick-hv-compensation/README.md` re-pointed: one edit in `mode_output_logic.py` and one switch
    `KICK_COMP_ON`, since the damp's kick fires from the Kick sheet. `to-test/damp-impact-capture` reads `app.mode`.
-8. Docs: `CHANGES-v2.md`, `docs/README.md`, the archive README, `chart-checklists/0-overview.md` rows 2–4.
+8. Docs: `CHANGES-v2.md`, `docs/README.md`, the archive README, `chart-checklists/0-overview.md` rows 2–4 (now in `../archive/`).
 9. The simulator (`sim/`) is already out of date (plan step 5) and stays so.
 
-The kick-now fallback (`chart-checklists/4-damp-kick-now.md`) stays as a fallback if the beam does not work during a
-damp.
+The kick-now fallback (`../archive/chart-checklists/4-damp-kick-now.md`) is no longer needed: since 2026-12-15 the
+AUTOKICK stops the hold before the beam is used (Damp sheet above).

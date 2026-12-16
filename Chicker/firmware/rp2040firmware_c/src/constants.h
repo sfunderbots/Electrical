@@ -27,6 +27,9 @@ typedef struct {
     float KICK_MIN_HV;
     uint32_t KICK_ARM_TIMEOUT_MS;
     uint32_t KICK_MIN_INTERVAL_MS;
+    /* NEW: Kick sheet's EVERY PASS box */
+    uint32_t KICK_HV_SETTLE_MS;
+    /* END ========================== */
 
     // ---- damp (Damp sheet)
     float DAMP_MIN_HV;

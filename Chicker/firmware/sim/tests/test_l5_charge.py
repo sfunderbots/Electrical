@@ -199,7 +199,7 @@ def test_disabled_is_one_way():
         s.run(300)
         assert s.charge_state == "Disabled" and s.mode == "Locked"
     rej = [e for _, e in s.events() if e["code"] == P.EV_CMD_REJECTED]
-    assert rej and all(e["b"] == P.REJ_FAULTED for e in rej)
+    assert rej and all(e["c"] == P.REJ_FAULTED for e in rej)
     s.assert_safe()
 
 
