@@ -343,7 +343,7 @@ Notes for drawing it:
   CHARGE and ~DISCHARGE both on), crashing again at the next kick. So `main.py` feeds the watchdog itself and never
   returns; the board stays safe and silent until someone has looked at it. STATUS stops for good, so the Pi's
   timeout fires and stays.
-* **The blink counts out the fault code:** 1 s dark, then tens as long blinks (2 s), units as short ones (0.2 s);
+* **The blink counts out the fault code:** 1 s dark, then tens as long blinks (1.5 s), units as short ones (0.2 s);
   0.4 s between blinks, 1.5 s between the tens and the units, 4 s dark before it repeats. Every power-stage fault
   (11-19) starts with one long blink; one digit means it isn't the power stage. 5 = 5 short (`F_CRASH`, any other
   exception), 11 = 1 long + 1 short, 16 = 1 long + 6 short. Filming it with a phone makes it easy to count.
@@ -454,5 +454,5 @@ power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a
   `PowerStageError` exists, it blinks the error's own
   code and skips the F_CRASH event (already sent).
 * **Fault codes renumbered (2026-12-16):** one digit = not the power stage (1-3 charge, 4 `F_CAN_INIT`, 5
-  `F_CRASH`), 11-19 = the power stage in chart order, 6-10 unused; the long blink is 2 s. Agreed and built.
+  `F_CRASH`), 11-19 = the power stage in chart order, 6-10 unused; the long blink is 1.5 s (2 s felt too long on the board). Agreed and built.
 * **`dischg_on`** replaces `discharging` (the chart's name); the code's `power.discharging` follows when built.
