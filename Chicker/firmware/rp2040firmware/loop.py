@@ -20,6 +20,9 @@ from comms import protocol as P
 from hardware import sensors
 from comms import console
 from hardware.power_stage import PowerStage
+# /* NEW: the fault code on the LED while the charger is Disabled */
+from hardware.board import fault_blink_level
+# /* END ========================== */
 # /* CHANGED: charge_sm was one file, now a folder like kick and damp */
 from state_machines.charge_sm.charge_sm import ChargeSM, ChargeInputs
 # /* END ========================== */
@@ -97,6 +100,11 @@ class MainLoop:
         self.done_latch = sensors.DoneLatch(board.done)
         # /* END ========================== */
 
+        # /* NEW: before the beam interrupt, which reads it */
+        # when the charger went Disabled; None while it isn't, and the LED shows the beam
+        self._disabled_time_ms = None
+        # /* END ========================== */
+
         # ---- Break-beam (sensors): the interrupt assigns the kick itself, as at RoboCup. Never stopped
         self._beam_on_level = 0 if constants.BEAM_ACTIVE_LOW else 1
         self.beam_on = False
@@ -130,7 +138,9 @@ class MainLoop:
         # /* END ========================== */
         if not board.kicker.ok:
             # Not on the charts: a kicker that fails its boot self-test refuses every pulse. Tell the Pi.
-            self.supervisor.queue_event(P.EV_FAULT, P.F_KICKER_SELFTEST, 0, 0)
+            # /* CHANGED: renumbered, was F_KICKER_SELFTEST */
+            self.supervisor.queue_event(P.EV_FAULT, P.F_DRIVER_SELFTEST, 0, 0)
+            # /* END ========================== */
             self._log("kicker self-test failed: " + board.kicker.selftest_msg)
 
         if not board.can.ok:
@@ -143,8 +153,10 @@ class MainLoop:
     def _breakbeam_handler(self, pin):
         """Ball in the beam: LED on, and assign the kick if armed."""
         self.beam_on = pin.value() == self._beam_on_level
-        if self.board.led is not None:
+        # /* CHANGED: in Disabled the LED blinks the fault code instead */
+        if self.board.led is not None and self._disabled_time_ms is None:
             self.board.led.value(1 if self.beam_on else 0)
+        # /* END ========================== */
 
         # /* CHANGED: was the old mode machine's update_breakbeam, then Kick's and Damp's */
         # Assign Kick, drawn once on the Mode sheet
@@ -246,6 +258,10 @@ class MainLoop:
         self.power.apply(self.charge.charge_req, self.charge.discharge_req, now_ms)
         # /* END ========================== */
 
+        # /* NEW: the fault code on the LED once the charger is Disabled */
+        self._fault_led(now_ms)
+        # /* END ========================== */
+
         # 7. report, watchdog
         self._forward_events()
         self._report(now_ms)
@@ -332,10 +348,13 @@ class MainLoop:
         if not action_ok:
             # /* CHANGED: ACT_ABORT removed */
             # stop PWM? Only it fails because the pin stayed high
+            # /* CHANGED: the new codes, until the power stage takes these checks over */
             if action_type == ACT_STOP_PWM:
-                fault = P.F_KICKER_READBACK
+                fault = P.F_STUCK_HIGH_AFTER_STOP
             else:
-                fault = P.F_KICKER_REFUSED
+                # the driver refuses only after its boot self-test failed
+                fault = P.F_DRIVER_SELFTEST
+            # /* END ========================== */
             # /* END ========================== */
 
             self._log("kicker refused action %d" % action_type)
@@ -471,6 +490,24 @@ class MainLoop:
 
             # timed from the end, so the pause isn't counted in the period
             self._prev_time_gc = utime.ticks_ms()
+    # /* END ========================== */
+
+    # /* NEW: the charge faults' blink; a crash blinks from main.py */
+    # ==================================================================== fault LED
+    def _fault_led(self, now_ms):
+        """Charger Disabled: the CAN LED blinks the fault code with a lit pause (a crash's is dark)."""
+        charger_disabled = self.charge.charger_disabled == 1
+        if not charger_disabled:
+            self._disabled_time_ms = None
+        elif self._disabled_time_ms is None:
+            # the pattern starts from the top, so the first round is whole
+            self._disabled_time_ms = now_ms
+
+        # a dry run's LED belongs to the kicker's PIO
+        if self._disabled_time_ms is not None and self.board.led is not None:
+            time_disabled_ms = utime.ticks_diff(now_ms, self._disabled_time_ms)
+            fault_code = self.supervisor.latest_fault
+            self.board.led.value(fault_blink_level(fault_code, time_disabled_ms, 1, self.constants))
     # /* END ========================== */
 
     # ==================================================================== watchdog

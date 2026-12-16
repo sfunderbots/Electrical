@@ -208,7 +208,7 @@ def test_kicker_selftest_failure_is_reported_and_no_pulse_ever_fires():
     finally:
         kicker.Kicker._selftest = orig
     ev = [e for _, e in s.events() if e["code"] == P.EV_FAULT]
-    assert ev and ev[0]["a"] == P.F_KICKER_SELFTEST
+    assert ev and ev[0]["a"] == P.F_DRIVER_SELFTEST
     _charged(s)
     s.kick(1000)
     s.place_ball(0.0)

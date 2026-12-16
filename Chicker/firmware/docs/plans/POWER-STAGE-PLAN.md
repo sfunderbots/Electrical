@@ -343,9 +343,10 @@ Notes for drawing it:
   CHARGE and ~DISCHARGE both on), crashing again at the next kick. So `main.py` feeds the watchdog itself and never
   returns; the board stays safe and silent until someone has looked at it. STATUS stops for good, so the Pi's
   timeout fires and stays.
-* **The blink counts out the fault code:** tens as long blinks (1 s), units as short ones (0.2 s); 0.4 s between
-  blinks, 1.5 s between the tens and the units, 4 s dark before it repeats. 5 = 5 short, 11 = 1 long + 1 short,
-  16 = 1 long + 6 short. Any other exception blinks 13 (`F_CRASH`). Filming it with a phone makes it easy to count.
+* **The blink counts out the fault code:** 1 s dark, then tens as long blinks (2 s), units as short ones (0.2 s);
+  0.4 s between blinks, 1.5 s between the tens and the units, 4 s dark before it repeats. Every power-stage fault
+  (11-19) starts with one long blink; one digit means it isn't the power stage. 5 = 5 short (`F_CRASH`, any other
+  exception), 11 = 1 long + 1 short, 16 = 1 long + 6 short. Filming it with a phone makes it easy to count.
 * **No EV_KICK_FIRED for a kick that faulted.** The Kick sheet sends `EV_KICK_FIRED` PW/1000 + 25 ms after the fire;
   a fault in the fire pass, or the 10 ms fire check, crashes the firmware before then, so the Pi gets the EV_FAULT
   and never a kick record.
@@ -355,25 +356,30 @@ Notes for drawing it:
 Every power-stage fault forces all four outputs safe and crashes the firmware one pass later.
 
 Every EV_FAULT, from any source, carries the same fields: **a = fault code, b = HV in dV at the time, c = which
-driver or pin** (0 KICK / 1 CHIP; for code 12, 0 CHARGE / 1 ~DISCHARGE / 2 both; 0 when it doesn't apply). The
+driver or pin** (0 KICK / 1 CHIP; for code 19, 0 CHARGE / 1 ~DISCHARGE / 2 both; 0 when it doesn't apply). The
 code alone says what happened, so STATUS byte 3 (or a blink count) needs nothing else; KICK / CHIP stays in c
 rather than doubling every pulse code for a chipper that doesn't exist yet.
 
+Renumbered 2026-12-16 so the blink tells the source: one digit is not the power stage, 11-19 are the power
+stage in its chart's order (Kick/Chip Action top to bottom, then Pins). 6-10 are unused.
+
 | Code | Name | Meaning |
 |---|---|---|
-| 5 | `F_DRIVER_SELFTEST` (was `F_KICKER_SELFTEST`, now covers the chipper) | a driver's boot self-test failed. c: driver |
-| 9 | `F_FIRE_WHILE_CHARGING` | fire or PWM start asked for while CHARGE was high; not fired. c: driver |
-| 10 | `F_CHARGE_AND_DISCHARGE` | the charge machine asked for CHARGE and the discharge in the same pass |
-| 6 | `F_PULSE_AFTER_STOP` (was `F_KICKER_READBACK`, the same check done properly) | a pulse on KICK / CHIP in the 10 ms after a stop PWM: the PWM didn't stop. c: driver |
-| 11 | `F_NO_PULSE_AFTER_FIRE` | no pulse on KICK / CHIP in the 10 ms after a fire or start PWM: the pin never went high. c: driver |
-| 14 | `F_STUCK_HIGH_AFTER_FIRE` | KICK / CHIP rose but never fell in the 10 ms after a fire or start PWM: a burnt pin, or the PIO stuck high. c: driver |
-| 15 | `F_STUCK_HIGH_AFTER_STOP` | KICK / CHIP reads high 10 ms after a stop PWM. c: driver |
+| 1-3 | `F_CHG_*`, `F_OVERVOLT` | the charge machine's; Disabled, not a crash (blinks with a lit pause) |
+| 4 | `F_CAN_INIT` (was 8) | CAN start failed at power-up (Supervisor) |
+| 5 | `F_CRASH` (was 13) | any other exception reached `main.py` (a bug, a failed import, ...); sent best effort after the pins are safe |
+| 11 | `F_DRIVER_SELFTEST` (was `F_KICKER_SELFTEST` = 5, now covers the chipper) | a driver's boot self-test failed. c: driver |
+| 12 | `F_NO_PULSE_AFTER_FIRE` | no pulse on KICK / CHIP in the 10 ms after a fire or start PWM: the pin never went high. c: driver |
+| 13 | `F_STUCK_HIGH_AFTER_FIRE` | KICK / CHIP rose but never fell in the 10 ms after a fire or start PWM: a burnt pin, or the PIO stuck high. c: driver |
+| 14 | `F_PULSE_AFTER_STOP` | a pulse on KICK / CHIP in the 10 ms after a stop PWM: the PWM didn't stop. c: driver |
+| 15 | `F_STUCK_HIGH_AFTER_STOP` (was `F_KICKER_READBACK` = 6) | KICK / CHIP reads high 10 ms after a stop PWM. c: driver |
 | 16 | `F_STUCK_HIGH_AT_REST` | KICK / CHIP reads high while its driver is idle: a pin that broke later, or a hold that ended on its timeout and left it high. c: driver |
-| 12 | `F_CHG_PIN_READBACK` | CHARGE or ~DISCHARGE read back wrong. c: pin |
-| 13 | `F_CRASH` | any other exception reached `main.py` (a bug, a failed import, ...); sent best effort after the pins are safe |
+| 17 | `F_FIRE_WHILE_CHARGING` | fire or PWM start asked for while CHARGE was high; not fired. c: driver |
+| 18 | `F_CHARGE_AND_DISCHARGE` | the charge machine asked for CHARGE and the discharge in the same pass |
+| 19 | `F_CHG_PIN_READBACK` | CHARGE or ~DISCHARGE read back wrong. c: pin |
 
-`F_KICKER_REFUSED` (7) is no longer sent: the driver's "ok" only repeated its boot self-test, which is reported once
-at boot (`F_DRIVER_SELFTEST`, which the power stage now handles). 7 stays unused, like 4. 4 stays unused: it was `F_SAFE_CHARGE_TEST`, and a Pi built on the old numbers would misread it.
+`F_KICKER_REFUSED` (was 7) is gone: the driver refuses only after a failed boot self-test, which is 11. Until the
+power stage is built, today's `loop.py` sends 11 for a refused fire and 15 for a stop that leaves the pin high.
 
 ## Code changes, after the chart
 
@@ -409,9 +415,8 @@ at boot (`F_DRIVER_SELFTEST`, which the power stage now handles). 7 stays unused
   (`main_loop.wdt`, if it has started) and blinks the fault code on `CAN_LED_PIN` (`PowerStageError`'s code, else 13),
   until a power cycle (Ctrl-C ends it, so Thonny still gets the REPL). The `finally`
   also holds `CHIP_PIN` low, like `KICK_PIN`: once the chipper is on a PIO, only that stops a runaway chip pin.
-* `protocol.py`, `protocol.h`: the new codes 9 to 16, `F_KICKER_READBACK` renamed `F_PULSE_AFTER_STOP` (6
-  kept), `F_KICKER_SELFTEST` renamed `F_DRIVER_SELFTEST` (5 kept) with its new comment, and `FAULT_NAMES`; `describe_event()` prints c's driver / pin in words;
-  `loop.py` follows.
+* `protocol.py`, `protocol.h`: the codes 11 to 19 and `FAULT_NAMES` are in (renumbered 2026-12-16);
+  `describe_event()` prints c's driver / pin in words; `loop.py` follows.
 * The Pi's chicker driver (not in this repo): "chicker offline" after 250 ms with no STATUS.
 * The C port gets the power stage too, written with the Python one from the same chart:
   * `src/hardware/power_stage.{h,c}`: all three flowcharts as plain logic, the same names as the Python.
@@ -428,18 +433,26 @@ at boot (`F_DRIVER_SELFTEST`, which the power stage now handles). 7 stays unused
 * **C20 (replaces C16):** the charge machine takes `time_since_last_chg` from the power stage instead of the pin;
   `charge_pin`, `prev_charge_pin` and its own `last_chg_time` go. Charge Toggle Wait's 50 ms is time in the state.
   Waits for Henry to add the input to the charge chart.
-* **C17:** `F_FIRE_WHILE_CHARGING = 9`, agreed (one code for KICK and CHIP).
-* **C18:** `F_CHARGE_AND_DISCHARGE = 10`, agreed.
-* **Pin checks:** `F_NO_PULSE_AFTER_FIRE = 11` and `F_PULSE_AFTER_STOP = 6` (renamed from `F_KICKER_READBACK`), agreed.
+* **C17:** `F_FIRE_WHILE_CHARGING` (now 17), agreed (one code for KICK and CHIP).
+* **C18:** `F_CHARGE_AND_DISCHARGE` (now 18), agreed.
+* **Pin checks:** `F_NO_PULSE_AFTER_FIRE` (now 12) and `F_PULSE_AFTER_STOP` (now 14), agreed.
 * **C47, C48:** the self-test is a power-stage check (`F_DRIVER_SELFTEST`, crashes); the at-rest pin check every
   pass. Agreed.
-* **C44, C45, C49:** stuck high split three ways: `F_STUCK_HIGH_AFTER_FIRE = 14` (`pulse_rise_seen` without
-  `pulse_fall_seen`), `F_STUCK_HIGH_AFTER_STOP = 15` (`pin_high` after a stop), `F_STUCK_HIGH_AT_REST = 16`
-  (`pin_high` while idle). EV_FAULT: a = code, b = HV, c = driver / pin. Agreed.
+* **C44, C45, C49:** stuck high split three ways: `F_STUCK_HIGH_AFTER_FIRE` (now 13, `pulse_rise_seen` without
+  `pulse_fall_seen`), `F_STUCK_HIGH_AFTER_STOP` (15, `pin_high` after a stop), `F_STUCK_HIGH_AT_REST` (16,
+  `pin_high` while idle). EV_FAULT: a = code, b = HV, c = driver / pin. Agreed.
 * **Crash path (C28 to C43):** every power-stage fault forces all four outputs safe and crashes one pass later, from
-  the power stage itself, after step 7 has sent the event; `F_CHG_PIN_READBACK = 12`; `F_CRASH = 13` and the crash
+  the power stage itself, after step 7 has sent the event; `F_CHG_PIN_READBACK` (now 19); `F_CRASH` (now 5) and the crash
   blink from `main.py`; the Pi's STATUS timeout; the drivers lock out after `shutdown()`; `main.py`'s `finally`
   holds CHIP low too. Agreed.
 * **Stay crashed (2026-12-16):** no restart after a crash; `main.py` feeds the watchdog and blinks the fault code
-  (long = tens, short = units) until a power cycle. Agreed.
+  (long = tens, short = units) until a power cycle. Agreed. **Built** (2026-12-16): `F_CRASH = 5`,
+  `board.fault_blink_level()`, the `FAULT_BLINK_*` constants, `main.py`'s `_send_crash_event()` / `_stay_crashed()`
+  and CHIP low in its `finally`. Charge faults don't crash (Disabled is already one-way and keeps STATUS going), but
+  `loop.py` blinks their code the same way with a **lit** pause: lit pause = Disabled, still running; dark = crashed.
+  Every round starts with 1 s dark, so a lit pause can't swallow the first blink. Every crash blinks 5 for now; once
+  `PowerStageError` exists, it blinks the error's own
+  code and skips the F_CRASH event (already sent).
+* **Fault codes renumbered (2026-12-16):** one digit = not the power stage (1-3 charge, 4 `F_CAN_INIT`, 5
+  `F_CRASH`), 11-19 = the power stage in chart order, 6-10 unused; the long blink is 2 s. Agreed and built.
 * **`dischg_on`** replaces `discharging` (the chart's name); the code's `power.discharging` follows when built.

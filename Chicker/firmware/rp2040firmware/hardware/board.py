@@ -19,6 +19,58 @@ SELFTEST_INT_WAIT_MS = 2
 SELFTEST_BLOCKED_ID = 0x123
 
 
+# /* NEW: the fault blink, from the time, so the running loop can use it without sleeping */
+# main.py's crash loop (dark pause), loop.py in Disabled (lit pause), the bench's scenario numbers
+def fault_blink_round_ms(code, constants):
+    """How long one round of code takes: its blinks, then the pause."""
+    tens = code // 10
+    units = code % 10
+    tens_ms = tens * (constants.FAULT_BLINK_LONG_MS + constants.FAULT_BLINK_GAP_MS)
+    units_ms = units * (constants.FAULT_BLINK_SHORT_MS + constants.FAULT_BLINK_GAP_MS)
+
+    # a longer gap tells the tens from the units
+    tens_gap_ms = 0
+    if tens > 0:
+        tens_gap_ms = constants.FAULT_BLINK_TENS_GAP_MS
+
+    return constants.FAULT_BLINK_LEAD_IN_MS + tens_ms + tens_gap_ms + units_ms + constants.FAULT_BLINK_PAUSE_MS
+
+
+def fault_blink_level(code, time_ms, pause_level, constants):
+    """The LED level time_ms into the blink: dark lead-in, long blinks for tens, short for units, then the pause."""
+    long_period_ms = constants.FAULT_BLINK_LONG_MS + constants.FAULT_BLINK_GAP_MS
+    short_period_ms = constants.FAULT_BLINK_SHORT_MS + constants.FAULT_BLINK_GAP_MS
+    tens = code // 10
+    units = code % 10
+
+    # where each part of the round starts and ends, after the dark lead-in
+    tens_start_ms = constants.FAULT_BLINK_LEAD_IN_MS
+    tens_end_ms = tens_start_ms + tens * long_period_ms
+    units_start_ms = tens_end_ms
+    if tens > 0:
+        units_start_ms += constants.FAULT_BLINK_TENS_GAP_MS
+    units_end_ms = units_start_ms + units * short_period_ms
+
+    time_in_round_ms = time_ms % fault_blink_round_ms(code, constants)
+    if time_in_round_ms < tens_start_ms:
+        # a lit pause would swallow the first blink without this
+        level = 0
+    elif time_in_round_ms < tens_end_ms:
+        time_in_tens_ms = time_in_round_ms - tens_start_ms
+        level = 1 if time_in_tens_ms % long_period_ms < constants.FAULT_BLINK_LONG_MS else 0
+    elif time_in_round_ms < units_start_ms:
+        level = 0
+    elif time_in_round_ms < units_end_ms:
+        time_in_units_ms = time_in_round_ms - units_start_ms
+        level = 1 if time_in_units_ms % short_period_ms < constants.FAULT_BLINK_SHORT_MS else 0
+    else:
+        # the pause marks where the next round starts: dark = crashed, lit = Disabled
+        level = pause_level
+
+    return level
+# /* END ========================== */
+
+
 class CanPort:
     """MCP2515 at 250 kbps with optional hardware ID filtering and a boot loopback self-test."""
 

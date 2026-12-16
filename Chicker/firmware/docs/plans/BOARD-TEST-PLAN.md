@@ -105,7 +105,8 @@ it can't be left on in a robot. Options (a) to (c) above are no longer needed.
    `.uf2` for the board and `flash_nuke.uf2` at hand: BOOTSEL and a reflash always recover it.
 3. **Watch it in slow motion.** The kicker timings are stretched (60 ms kicks, 2 Hz damp PWM, 1 s coil off wait and
    beam blank) so the CAN LED shows every pulse and hold. Only allowed with the kicker on the LED: `FakeBoard` refuses
-   to start otherwise.
+   to start otherwise. Before each scenario the LED blinks its number with `main.py`'s crash blink (long = tens,
+   short = units, after 1 s dark), then stays dark 4 s; the USB line `== 12 scenario_kick_spacing` gives the same number.
    Copy the contents of `rp2040firmware/` except `main.py` to the board's root and `bench/onboard/` to `/onboard`,
    delete the board's `main.py`, then in the Thonny shell:
    `import sys; sys.path.insert(0, '/onboard'); import scenarios; scenarios.run_all(True)`

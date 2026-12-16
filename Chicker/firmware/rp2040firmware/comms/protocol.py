@@ -89,20 +89,29 @@ REJ_NOT_READY = 9         # command while ready == 0
 REJ_UNHANDLED = 10        # decode passed a frame kind CAN Receive has no branch for (firmware bug)
 # /* END ========================== */
 
-# /* CHANGED: renumbered without gaps, F_POWER_READBACK dropped (nothing sent it), F_INTERNAL renamed */
+# /* CHANGED: renumbered, F_POWER_READBACK dropped (nothing sent it), F_INTERNAL renamed */
 # Fault codes (STATUS byte 3, EVENT FAULT a), grouped by source. Byte 3 keeps the latest one until reboot.
 F_NONE = 0
+# ---- one digit, not the power stage: 1-3 the charge machine (Disabled, lit pause), 4-5 the board
 F_CHG_UVLO_THERMAL = 1    # no DONE rising edge after a toggle: LT3750 UVLO / thermal shutdown (element 8)
 F_CHG_TOO_SLOW = 2        # DONE still high 4500 ms after the toggle (element 10)
 F_OVERVOLT = 3            # HV >= 225 V, 3 readings in a row (X-1). EVENT b = the reading, dV
-# /* CHANGED: 4 was F_SAFE_CHARGE_TEST, now EV_SAFE_CHG_DONE (not a fault). 4 unused, the rest keep their numbers */
+# /* CHANGED: regrouped 2026-12-16: one digit = not the power stage, 11-19 = power stage (blinks 1 long + n short) */
+F_CAN_INIT = 4            # CAN start failed at power-up (Supervisor), was 8
+F_CRASH = 5               # an exception reached main.py: the board stays crashed, blinking this code
+# 6-10 unused
+# ---- the power stage, in its chart's order; each crashes the firmware one pass later
+F_DRIVER_SELFTEST = 11    # a driver's boot self-test failed (Kick/Chip Action), was F_KICKER_SELFTEST = 5
+F_NO_PULSE_AFTER_FIRE = 12    # no rising edge within 10 ms of a fire
+F_STUCK_HIGH_AFTER_FIRE = 13  # rose but never fell within 10 ms of a fire
+F_PULSE_AFTER_STOP = 14       # a rising edge within 10 ms after a stop PWM
+F_STUCK_HIGH_AFTER_STOP = 15  # pin still high 10 ms after a stop PWM, was F_KICKER_READBACK = 6
+F_STUCK_HIGH_AT_REST = 16     # pin high while the driver is idle
+F_FIRE_WHILE_CHARGING = 17    # a fire or PWM start asked while CHARGE is on
+F_CHARGE_AND_DISCHARGE = 18   # charge_req and discharge_req both on (Pins)
+F_CHG_PIN_READBACK = 19       # CHARGE / ~DISCHARGE don't read back as written (Pins)
+# F_KICKER_REFUSED (was 7) removed: the driver refuses only after a failed self-test, which is 11
 # /* END ========================== */
-F_KICKER_SELFTEST = 5     # kicker self-test failed at power-up
-F_KICKER_READBACK = 6     # kick pin not low after an abort / stop
-# /* CHANGED: was "e.g. CHARGE was high", the driver no longer checks CHARGE */
-F_KICKER_REFUSED = 7      # kicker refused a fire or PWM start (e.g. failed its boot self-test)
-# /* END ========================== */
-F_CAN_INIT = 8            # CAN start failed at power-up
 # /* END ========================== */
 
 # Events
@@ -137,8 +146,13 @@ EV_SAFE_CHG_DONE = 10     # b = HV dV: safe_chg bench test finished, Disabled un
 EVENT_NAMES = ("NONE", "BOOT", "KICK_FIRED", "DAMP_DONE", "ARM_EXPIRED", "FAULT", "CMD_REJECTED",
                "HEARTBEAT_LOST", "DAMP_ABORTED", "SHELL_READING", "SAFE_CHG_DONE")
 # index = F_* code, 4 is unused
-FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "OVERVOLT", "UNUSED_4", "KICKER_SELFTEST",
-               "KICKER_READBACK", "KICKER_REFUSED", "CAN_INIT")
+# /* CHANGED: the 2026-12-16 numbering, 6-10 unused */
+FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "OVERVOLT", "CAN_INIT", "CRASH",
+               "UNUSED_6", "UNUSED_7", "UNUSED_8", "UNUSED_9", "UNUSED_10",
+               "DRIVER_SELFTEST", "NO_PULSE_AFTER_FIRE", "STUCK_HIGH_AFTER_FIRE", "PULSE_AFTER_STOP",
+               "STUCK_HIGH_AFTER_STOP", "STUCK_HIGH_AT_REST", "FIRE_WHILE_CHARGING", "CHARGE_AND_DISCHARGE",
+               "CHG_PIN_READBACK")
+# /* END ========================== */
 # index = REJ_* code
 REJECT_NAMES = ("NONE", "BAD_LENGTH", "BAD_VALUE", "OUT_OF_RANGE", "NOT_CHARGING", "FAULTED", "UNKNOWN_ID",
                 "HV_NOT_READY", "KICKER_UNAVAILABLE", "NOT_READY", "UNHANDLED")

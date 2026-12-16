@@ -26,6 +26,9 @@ from machine import ADC, Pin
 # /* END ========================== */
 from comms import protocol as P
 from hardware import sensors
+# /* NEW: the scenario number uses the fault blink */
+from hardware.board import fault_blink_level, fault_blink_round_ms
+# /* END ========================== */
 # /* CHANGED: app.py is now loop.py, App is MainLoop */
 from loop import MainLoop
 # /* END ========================== */
@@ -1128,13 +1131,37 @@ def run_real_shell():
 
 
 # /* END ========================== */
+# /* NEW: which scenario is next, readable off the board */
+def blink_number(constants, number):
+    """One round of the number on the CAN LED, the crash blink's: long blinks for tens, short for units, then dark."""
+    led = Pin(constants.CAN_LED_PIN, Pin.OUT, value=0)
+    round_ms = fault_blink_round_ms(number, constants)
+    start_ms = utime.ticks_ms()
+    time_ms = 0
+    while time_ms < round_ms:
+        led.value(fault_blink_level(number, time_ms, 0, constants))
+        utime.sleep_ms(constants.FAULT_BLINK_STEP_MS)
+        time_ms = utime.ticks_diff(utime.ticks_ms(), start_ms)
+
+    led.value(0)
+# /* END ========================== */
+
+
 def run_all(slow_motion):
     """Every scenario on a fresh board, then the PASS / FAIL count."""
     test_constants = make_test_constants(slow_motion)
     results = []
-    for scenario in SCENARIOS:
+    # /* CHANGED: numbered, and in slow motion the number blinks first */
+    for index, scenario in enumerate(SCENARIOS):
+        scenario_number = index + 1
+
         # MicroPython drops docstrings, so only the name
-        print("\n== " + scenario.__name__)
+        print("\n== %d %s" % (scenario_number, scenario.__name__))
+
+        # slow motion is the watched run, so show which scenario this is
+        if slow_motion:
+            blink_number(test_constants, scenario_number)
+    # /* END ========================== */
 
         # a fresh board each time, Disabled is one-way
         bench = Bench(test_constants, results)

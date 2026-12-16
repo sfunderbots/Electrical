@@ -214,6 +214,20 @@ WATCHDOG_MS = 1000               # 0 disables
 WATCHDOG_START_DELAY_MS = 3000   # window to stop main.py from Thonny before it starts
 HV_STALE_MS = 50                 # loop is unhealthy if the HV reading is older than this
 
+# /* NEW ========================== */
+# ---------------------------------------------------------------------------
+# Fault blink: the fault code on CAN_LED_PIN until a power cycle.
+# Crashed (main.py): dark pause. Charger Disabled (loop.py), board still running: lit pause.
+# ---------------------------------------------------------------------------
+FAULT_BLINK_LONG_MS = 2000       # [Henry] one long blink per ten; 10x a short, like a Morse dash but plainer
+FAULT_BLINK_SHORT_MS = 200       # [Henry] one short blink per unit
+FAULT_BLINK_GAP_MS = 400         # dark between blinks
+FAULT_BLINK_TENS_GAP_MS = 1500   # dark between the tens and the units
+FAULT_BLINK_PAUSE_MS = 4000      # [Henry] before the code repeats: dark = crashed, lit = Disabled
+FAULT_BLINK_LEAD_IN_MS = 1000    # dark before the first blink, so a lit pause can't swallow it
+FAULT_BLINK_STEP_MS = 20         # the crash loop's step: LED edges this sharp, watchdog fed this often
+# /* END ========================== */
+
 # ---------------------------------------------------------------------------
 # Garbage collection
 # ---------------------------------------------------------------------------

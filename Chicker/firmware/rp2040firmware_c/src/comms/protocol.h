@@ -32,6 +32,19 @@
 #define F_CHG_UVLO_THERMAL 1
 #define F_CHG_TOO_SLOW 2
 #define F_OVERVOLT 3
+/* NEW: the 2026-12-16 numbering, kept in step with protocol.py; 11-19 = power stage */
+#define F_CAN_INIT 4               // CAN start failed at power-up
+#define F_CRASH 5                  // an exception reached main.py: the board stays crashed, blinking this code
+#define F_DRIVER_SELFTEST 11       // a driver's boot self-test failed
+#define F_NO_PULSE_AFTER_FIRE 12   // no rising edge within 10 ms of a fire
+#define F_STUCK_HIGH_AFTER_FIRE 13 // rose but never fell within 10 ms of a fire
+#define F_PULSE_AFTER_STOP 14      // a rising edge within 10 ms after a stop PWM
+#define F_STUCK_HIGH_AFTER_STOP 15 // pin still high 10 ms after a stop PWM
+#define F_STUCK_HIGH_AT_REST 16    // pin high while the driver is idle
+#define F_FIRE_WHILE_CHARGING 17   // a fire or PWM start asked while CHARGE is on
+#define F_CHARGE_AND_DISCHARGE 18  // charge_req and discharge_req both on
+#define F_CHG_PIN_READBACK 19      // CHARGE / ~DISCHARGE don't read back as written
+/* END ========================== */
 
 // A Pi command after CAN Receive checked it: only the fields its mode uses are set
 typedef struct {
