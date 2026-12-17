@@ -32,9 +32,12 @@ bool hal_driver_idle(DriverId driver);
 // the pin reads high now
 bool hal_driver_pin_high(DriverId driver);
 
-// the pin went high / low since the driver's last fire or stop; only the driver clears them
+// the pin went high / low since the last fire, start PWM or arm_edge_check
 bool hal_pulse_rise_seen(DriverId driver);
 bool hal_pulse_fall_seen(DriverId driver);
+
+// clear both latches and old edges; the power stage calls it on the first stop only
+void hal_driver_arm_edge_check(DriverId driver);
 
 // fire / start / renew / set duty / stop, picked by the driver
 void hal_driver_run(DriverId driver, const KickerAction *action);

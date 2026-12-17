@@ -5,7 +5,7 @@
 # first heartbeat from the Pi, and idles until a command arrives. Any exception - including Ctrl-C / Thonny "Stop" - lands in
 # the safe state: kick pin low, CHARGE low, bank dumping. Any exception but Ctrl-C then blinks a fault code on the
 # CAN LED until a power cycle: a power-stage crash its own (its EV_FAULT went out last pass), any other F_CRASH,
-# after sending EV_FAULT (F_CRASH) (docs/plans/POWER-STAGE-PLAN.md).
+# after sending EV_FAULT (F_CRASH) (flowcharts/power-stage.png).
 #
 # Files on the board: every .py file in this folder, plus canbus/. Old firmware (RoboCup 2026) is in legacy/.
 

@@ -40,6 +40,9 @@ class DriverChecks:
         self.stop_pending = 0
         self.stop_time = 0
 
+        # a hold was started: only the next stop PWM is checked, not the repeats
+        self.pwm_started = 0
+
 
 class PowerStage:
     """Every safety rule for the four pins. Any fault forces all four safe; the firmware crashes one pass later."""
@@ -144,6 +147,9 @@ class PowerStage:
         fault_code = None
 
         if action_type == ACT_FIRE_PW or action_type == ACT_START_PWM:
+            if action_type == ACT_START_PWM:
+                checks.pwm_started = 1
+
             if self.charge_on:
                 # Kick / Damp Charge Hold drop CHARGE first, so the mode machine is broken: not fired
                 fault_code = P.F_FIRE_WHILE_CHARGING
@@ -156,12 +162,19 @@ class PowerStage:
                 checks.stop_pending = 0
 
         elif action_type == ACT_STOP_PWM:
+            # every stop goes to the driver, a safety net if a hold is somehow running
             driver.run(action)
-            checks.stop_time = utime.ticks_ms()
-            checks.stop_pending = 1
 
-            # a stop ends the fire check, it clears the latches the fire check waits on
-            checks.pulse_pending = 0
+            # Idle / Charge Mode / Not Ready stop every pass: only reset the latches once
+            if checks.pwm_started:
+                # after the abort: the hold's last pulses before the stop must not count
+                driver.arm_edge_check()
+                checks.stop_time = utime.ticks_ms()
+                checks.stop_pending = 1
+                checks.pwm_started = 0
+
+                # a stop ends the fire check, it cleared the latches the fire check waits on
+                checks.pulse_pending = 0
 
         else:
             # none, renew PWM, set duty: no rule, passed straight on

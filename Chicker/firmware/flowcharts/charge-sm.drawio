@@ -70,7 +70,7 @@
           <mxGeometry height="60" width="80" x="700" y="350" as="geometry" />
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-18" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Disabled" vertex="1">
-          <mxGeometry height="60" width="90" x="380" y="870" as="geometry" />
+          <mxGeometry height="60" width="90" x="520" y="870" as="geometry" />
         </mxCell>
         <mxCell id="7DH41EjPwkI3UVQjh-2x-3" edge="1" parent="1" source="TlxQ5cvluLIbzJjXSCr4-21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-39">
           <mxGeometry relative="1" x="-0.6982" as="geometry">
@@ -109,9 +109,17 @@
             <mxPoint x="250" y="620" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="TlxQ5cvluLIbzJjXSCr4-52" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-51" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="wait for 50ms" vertex="1">
+        <mxCell id="TlxQ5cvluLIbzJjXSCr4-52" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-51" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="time since last chg &amp;gt;= 50&lt;div&gt;&amp;amp;&amp;amp;&amp;nbsp;charge_on == 1&lt;/div&gt;" vertex="1">
           <mxGeometry relative="1" x="0.0667" y="-3" as="geometry">
-            <mxPoint x="-8" y="-13" as="offset" />
+            <mxPoint x="2" y="-23" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-8" edge="1" parent="1" source="TlxQ5cvluLIbzJjXSCr4-39" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="71BpKboJ4sGBvHRMTNTE-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-9" connectable="0" parent="71BpKboJ4sGBvHRMTNTE-8" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="charge_on == 0 &amp;amp;&amp;amp;&amp;nbsp;&lt;div&gt;time in state &amp;gt;= 1000ms&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.0463" y="-1" as="geometry">
+            <mxPoint x="-31" y="-11" as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-39" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Charge Toggle Wait" vertex="1">
@@ -119,13 +127,17 @@
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-55" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-74">
           <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="280" y="690" />
+              <mxPoint x="390" y="690" />
+            </Array>
             <mxPoint x="280" y="650" as="sourcePoint" />
             <mxPoint x="280" y="690" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-56" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-55" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="done == 0, latched" vertex="1">
-          <mxGeometry relative="1" x="-0.15" y="2" as="geometry">
-            <mxPoint as="offset" />
+          <mxGeometry relative="1" x="-0.1462" y="2" as="geometry">
+            <mxPoint x="-21" y="-8" as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-58" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-57">
@@ -140,9 +152,6 @@
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-63" edge="1" parent="1" source="TlxQ5cvluLIbzJjXSCr4-74" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-18">
           <mxGeometry relative="1" x="-0.056" as="geometry">
-            <Array as="points">
-              <mxPoint x="280" y="900" />
-            </Array>
             <mxPoint x="280" y="750" as="sourcePoint" />
             <mxPoint x="280" y="770" as="targetPoint" />
           </mxGeometry>
@@ -161,7 +170,7 @@
           <mxGeometry height="60" width="80" x="380" y="590" as="geometry" />
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-74" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="UVLO/thermal fault" vertex="1">
-          <mxGeometry height="60" width="100" x="230" y="690" as="geometry" />
+          <mxGeometry height="60" width="100" x="340" y="790" as="geometry" />
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-145" edge="1" parent="1" source="TlxQ5cvluLIbzJjXSCr4-100" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-107">
           <mxGeometry relative="1" as="geometry">
@@ -190,7 +199,7 @@
         </mxCell>
         <mxCell id="rUipnG1zzx824oBMS_Mv-2" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-141" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="wait 5s" vertex="1">
           <mxGeometry relative="1" x="0.0667" y="1" as="geometry">
-            <mxPoint x="6" y="-9" as="offset" />
+            <mxPoint x="-2" y="-9" as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-147" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-140">
@@ -218,10 +227,10 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="TlxQ5cvluLIbzJjXSCr4-142" edge="1" parent="1" source="TlxQ5cvluLIbzJjXSCr4-140" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="TlxQ5cvluLIbzJjXSCr4-18">
-          <mxGeometry relative="1" as="geometry">
+          <mxGeometry relative="1" x="0.5794" as="geometry">
             <Array as="points">
               <mxPoint x="930" y="800" />
-              <mxPoint x="425" y="800" />
+              <mxPoint x="565" y="800" />
             </Array>
             <mxPoint x="320" y="810" as="targetPoint" />
           </mxGeometry>
@@ -256,28 +265,28 @@
             <mxPoint x="730" y="900" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="JiWhZyuwNc7CzunY-b3I-2" connectable="0" parent="JiWhZyuwNc7CzunY-b3I-1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;" value="HV &amp;gt;= 225 for 3 readings in a row" vertex="1">
+        <mxCell id="JiWhZyuwNc7CzunY-b3I-2" connectable="0" parent="JiWhZyuwNc7CzunY-b3I-1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;" value="HV &amp;gt;= 225 for&amp;nbsp;&lt;div&gt;3 readings in a row&lt;/div&gt;" vertex="1">
           <mxGeometry relative="1" x="-0.0222" y="1" as="geometry">
-            <mxPoint x="1" y="-11" as="offset" />
+            <mxPoint x="-2" y="-21" as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="JiWhZyuwNc7CzunY-b3I-3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="ANY STATE (except disabled)" vertex="1">
-          <mxGeometry height="60" width="80" x="870" y="870" as="geometry" />
+          <mxGeometry height="60" width="80" x="950" y="870" as="geometry" />
         </mxCell>
-        <mxCell id="p5TXqZmI8sefN00WZM0p-1" parent="1" style="text;whiteSpace=wrap;html=1;" value="&lt;div&gt;&lt;font&gt;&lt;span style=&quot;color: rgb(0, 0, 0); font-family: Helvetica; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; letter-spacing: normal; orphans: 2; text-align: center; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: nowrap; background-color: rgb(255, 255, 255); text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; float: none; display: inline !important;&quot;&gt;&lt;b style=&quot;&quot;&gt;INPUTS&lt;/b&gt;&lt;/span&gt;&lt;b style=&quot;color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237)); text-align: center; white-space: nowrap;&quot;&gt;:&lt;/b&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;white-space: nowrap; text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;&lt;font&gt;chg_stop_mode_ctrl &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = stops charging and dumps the caps; 0 = charging normally - controlled by mode state machine (from mode-sm)&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap; text-align: center;&quot;&gt;&lt;font&gt;chg_hold_mode_ctrl &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = stop charging but keep the caps charged. Ignored while chg_stop_mode_ctrl = 1 (from mode-sm)&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; text-align: center;&quot;&gt;&lt;font style=&quot;&quot;&gt;&lt;span style=&quot;text-wrap-mode: nowrap;&quot;&gt;time since last chg&amp;nbsp;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;-&amp;nbsp;&lt;/span&gt;&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;white-space: nowrap; background-color: transparent; text-align: center; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;battery_ok&amp;nbsp; &lt;/span&gt;&lt;span style=&quot;white-space: pre; background-color: transparent; text-align: center; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;&#x9;&#x9;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: nowrap; background-color: transparent; text-align: center; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;- battery monitor (on at 14.4 V, off at 14.0 V, max 17 V), (from hardware sensors)&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; text-align: center; white-space: nowrap; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;HV &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- cap voltage&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; text-wrap-mode: nowrap;&quot;&gt;(from hardware sensors)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; text-align: center; white-space: nowrap; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;done &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- LT3750 DONE pin, and &quot;latched&quot; = DONE went high since CHARGE last went high&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; text-wrap-mode: nowrap;&quot;&gt;(from hardware sensors)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;time_since_last_chg&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;- ms since the CHARGE pin last went high (from power stage)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;safe_chg &lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;- 1 = bench test: charge to ~50 V once (setting)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;color: rgb(0, 0, 0); font-family: Helvetica; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; letter-spacing: normal; orphans: 2; text-align: center; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: nowrap; background-color: rgb(255, 255, 255); text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; float: none; display: inline !important;&quot;&gt;&lt;b&gt;&lt;font&gt;OUTPUTS to supervisor:&lt;/font&gt;&lt;/b&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;charger_disabled&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); text-align: center; white-space: nowrap;&quot;&gt;&amp;nbsp;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;/span&gt;- sent to supervisor for ready signal&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;event&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;-&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;none / EV_FAULT (fault, HV) / EV_SAFE_CHG_DONE; for CAN Send&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;b style=&quot;background-color: transparent;&quot;&gt;&lt;font&gt;OUTPUTS to power stage:&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;charge_req&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;-&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;1 = please drive CHARGE high&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;discharge_req&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = please discharge the caps (~DISCHARGE low)&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
+        <mxCell id="p5TXqZmI8sefN00WZM0p-1" parent="1" style="text;whiteSpace=wrap;html=1;" value="&lt;div&gt;&lt;font&gt;&lt;span style=&quot;color: rgb(0, 0, 0); font-family: Helvetica; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; letter-spacing: normal; orphans: 2; text-align: center; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: nowrap; background-color: rgb(255, 255, 255); text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; float: none; display: inline !important;&quot;&gt;&lt;b style=&quot;&quot;&gt;INPUTS&lt;/b&gt;&lt;/span&gt;&lt;b style=&quot;color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237)); text-align: center; white-space: nowrap;&quot;&gt;:&lt;/b&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;white-space: nowrap; text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;&lt;font&gt;chg_stop_mode_ctrl &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = stops charging and dumps the caps; 0 = charging normally - controlled by mode state machine (from mode-sm)&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap; text-align: center;&quot;&gt;&lt;font&gt;chg_hold_mode_ctrl &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = stop charging but keep the caps charged. Ignored while chg_stop_mode_ctrl = 1 (from mode-sm)&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap; text-align: center;&quot;&gt;battery_ok&amp;nbsp; &lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre; text-align: center;&quot;&gt;&#x9;&#x9;&#x9;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap; text-align: center;&quot;&gt;- battery monitor (on at 14.4 V, off at 14.0 V, max 17 V), (from hardware sensors)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; text-align: center; white-space: nowrap; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;HV &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- cap voltage&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; text-wrap-mode: nowrap;&quot;&gt;(from hardware sensors)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; text-align: center; white-space: nowrap; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;done &lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- LT3750 DONE pin, and &quot;latched&quot; = DONE went high since CHARGE last went high&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; text-wrap-mode: nowrap;&quot;&gt;(from hardware sensors)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;time_since_last_chg&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;- ms since the CHARGE pin last went high (from power stage)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;text-align: center; background-color: transparent;&quot;&gt;&lt;span style=&quot;text-wrap-mode: nowrap;&quot;&gt;charge_on&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = the power stage has granted CHARGE high (from power stage)&lt;/span&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;safe_chg &lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;text-align: center; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); white-space: nowrap;&quot;&gt;- 1 = bench test: charge to ~50 V once (setting)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;color: rgb(0, 0, 0); font-family: Helvetica; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; letter-spacing: normal; orphans: 2; text-align: center; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: nowrap; background-color: rgb(255, 255, 255); text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; float: none; display: inline !important;&quot;&gt;&lt;b&gt;&lt;font&gt;OUTPUTS to supervisor:&lt;/font&gt;&lt;/b&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;charger_disabled&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); text-align: center; white-space: nowrap;&quot;&gt;&amp;nbsp;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;/span&gt;- sent to supervisor for ready signal&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;event&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;-&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;none / EV_FAULT (fault, HV) / EV_SAFE_CHG_DONE; for CAN Send&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;b style=&quot;background-color: transparent;&quot;&gt;&lt;font&gt;OUTPUTS to power stage:&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;charge_req&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;-&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;1 = please drive CHARGE high&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;font&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;discharge_req&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;- 1 = please discharge the caps (~DISCHARGE low)&lt;/span&gt;&lt;/font&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="235" width="760" x="80" y="21" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-4" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="TlxQ5cvluLIbzJjXSCr4-18" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-3" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="overvoltage fault" vertex="1">
-          <mxGeometry height="60" width="80" x="610" y="870" as="geometry" />
+          <mxGeometry height="60" width="80" x="730" y="870" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-6" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="TlxQ5cvluLIbzJjXSCr4-18">
-          <mxGeometry relative="1" as="geometry">
+          <mxGeometry relative="1" x="0.0301" as="geometry">
             <Array as="points">
               <mxPoint x="810" y="800" />
-              <mxPoint x="425" y="800" />
+              <mxPoint x="565" y="800" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -301,9 +310,9 @@
             <mxPoint x="600" y="720" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="TlxQ5cvluLIbzJjXSCr4-91" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-90" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="safe_chg == 1 &amp;amp;&amp;amp;&amp;nbsp;time since last chg &amp;gt;= 236ms" vertex="1">
+        <mxCell id="TlxQ5cvluLIbzJjXSCr4-91" connectable="0" parent="TlxQ5cvluLIbzJjXSCr4-90" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="safe_chg == 1 &amp;amp;&amp;amp;&amp;nbsp;&lt;div&gt;time since last chg &amp;gt;= 236ms&lt;/div&gt;" vertex="1">
           <mxGeometry relative="1" x="-0.4914" y="2" as="geometry">
-            <mxPoint x="49" y="-18" as="offset" />
+            <mxPoint x="89" y="-18" as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-45" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-46" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="p5TXqZmI8sefN00WZM0p-47">
@@ -348,21 +357,36 @@
         <mxCell id="p5TXqZmI8sefN00WZM0p-54" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#e1d5e7;strokeColor=#9673a6;" value="discharge_req" vertex="1">
           <mxGeometry height="30" width="115" x="830" y="80" as="geometry" />
         </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-3" edge="1" parent="1" source="p5TXqZmI8sefN00WZM0p-34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.078;exitY=0.973;exitDx=0;exitDy=0;entryX=0.724;entryY=0.054;entryDx=0;entryDy=0;entryPerimeter=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;exitPerimeter=0;endArrow=none;endFill=0;" target="TlxQ5cvluLIbzJjXSCr4-39">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-4" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="&lt;font style=&quot;font-size: 11px;&quot;&gt;(charge_req was acknowledged)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="30" width="150" x="240" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-10" edge="1" parent="1" source="71BpKboJ4sGBvHRMTNTE-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;" target="TlxQ5cvluLIbzJjXSCr4-18">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-6" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="Charge not granted fault" vertex="1">
+          <mxGeometry height="60" width="100" x="182.5" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="71BpKboJ4sGBvHRMTNTE-7" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (F_CHG_UVLO_THERMAL, HV)&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="215" x="282.5" y="750" as="geometry" />
+        </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-14" parent="0" value="Outputs" />
         <mxCell id="p5TXqZmI8sefN00WZM0p-12" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="event =&amp;nbsp;EV_SAFE_CHG_DONE&amp;nbsp;" vertex="1">
           <mxGeometry height="30" width="250" x="645" y="650" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-8" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="charger_disabled = 1" vertex="1">
-          <mxGeometry height="30" width="170" x="335" y="920" as="geometry" />
+          <mxGeometry height="30" width="170" x="480" y="920" as="geometry" />
         </mxCell>
-        <mxCell id="p5TXqZmI8sefN00WZM0p-20" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (overvoltage, HV)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="240" x="550" y="930" as="geometry" />
+        <mxCell id="p5TXqZmI8sefN00WZM0p-20" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (F_CHG_OVERVOLT, HV)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="180" x="680" y="930" as="geometry" />
         </mxCell>
-        <mxCell id="p5TXqZmI8sefN00WZM0p-21" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (UVLO/thermal, HV)&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="250" x="180" y="750" as="geometry" />
+        <mxCell id="p5TXqZmI8sefN00WZM0p-21" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (F_CHG_NOT_GRANTED, HV)&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="215" x="125" y="850" as="geometry" />
         </mxCell>
-        <mxCell id="p5TXqZmI8sefN00WZM0p-22" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (too slow, HV)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="220" x="830" y="750" as="geometry" />
+        <mxCell id="p5TXqZmI8sefN00WZM0p-22" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;div&gt;event = EV_FAULT (F_CHG_TOO_SLOW, HV)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="190" x="840" y="750" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-24" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="** outputs are 0/none unless otherwise specified**" vertex="1">
           <mxGeometry height="30" width="300" x="620" y="460" as="geometry" />
@@ -377,13 +401,13 @@
           <mxGeometry height="30" width="160" x="370" y="560" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-34" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="charge_req = 1" vertex="1">
-          <mxGeometry height="30" width="160" x="120" y="560" as="geometry" />
+          <mxGeometry height="30" width="160" x="120" y="540" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-35" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="charge_req = 1" vertex="1">
           <mxGeometry height="30" width="160" x="830" y="1020" as="geometry" />
         </mxCell>
         <mxCell id="p5TXqZmI8sefN00WZM0p-43" parent="p5TXqZmI8sefN00WZM0p-14" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="discharge_req = 1" vertex="1">
-          <mxGeometry height="30" width="160" x="335" y="950" as="geometry" />
+          <mxGeometry height="30" width="160" x="480" y="950" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

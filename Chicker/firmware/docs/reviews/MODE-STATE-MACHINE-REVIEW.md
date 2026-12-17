@@ -1,6 +1,6 @@
 # Mode control state machine review: Henry's chart, element by element
 
-Source chart: `docs/archive/flowcharts-v1/chicker-mode-control-state-machine.drawio`. Same rules as the charge review: column 1 is
+Source chart: `docs/archive/flowcharts-v1/chicker-mode-control-state-machine.drawio` (deleted 2026-12-16, in git history). Same rules as the charge review: column 1 is
 the chart as drawn, the change (if any) goes in "Agreed behaviour", and anything not on the chart needs Henry's OK.
 Henry is updating his local copy of the chart as the review goes; the code is checked against both before it is written.
 The chart sometimes writes a value as shorthand (e.g. "500ms" for `KICK_MIN_INTERVAL_MS`); the review and the code

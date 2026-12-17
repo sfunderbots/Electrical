@@ -17,13 +17,11 @@ MicroPython.
 
 | Document | What it is |
 |---|---|
-| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine (the split versions are in `docs/archive/flowcharts-v2-split/`) |
-| `docs/archive/chart-checklists/` | every box and arrow of each chart page in text, kept for the record. The drawn charts (`flowcharts/`) are the reference; sensors and hardware get no chart (thresholds and drivers, described here) |
-| `docs/plans/MODE-SPLIT-PLAN.md` | the agreed split of the old mode machine into supervisor, mode, kick and damp (built 2026-12-14) |
-| `docs/plans/MODE-MERGE-PLAN.md` | Mode, Kick and Damp merged back into one machine on three sheets, and why (built 2026-12-15) |
+| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine. Also `power-stage` (the safety driver for the four power pins) and `supervisor_tables` (STATUS, events, fault codes) |
+| `docs/plans/SENSORS-PLAN.md` | what the sensors do; the DONE latch and HV reading get a small chart, the battery, heartbeat, shell and beam thresholds are described here |
+| `docs/plans/POWER-STAGE-PLAN.md` | the power stage's vulnerability fix still to build (edge latches) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
 | `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
-| `docs/archive/flowcharts-v1/` | the earlier charts (one charge chart, one mode control chart), replaced by the pages above |
 
 The code comments point to the chart pages and box names, so any line of the state machines can be traced back to
 the chart and to the decision behind it.
@@ -125,7 +123,7 @@ power stage below it enforces the dead time on its own.
 ### Mode (`mode_sm/`, Mode sheet, chart page 2)
 
 * **One machine, three sheets.** The Mode sheet has Not Ready, Idle Mode and Charge Mode; the Kick and Damp sheets are
-  the same machine (merged 2026-12-15, `MODE-MERGE-PLAN.md`), since the kick and the damp never run at once. STATUS
+  the same machine (merged 2026-12-15), since the kick and the damp never run at once. STATUS
   byte 0 reports the sheet: 0 Not Ready, 1 Idle, 2 Charge, 3 Kick sheet (Autokick), 4 Damp sheet.
 * **Idle:** stop charging and dump. **Charge:** charge and keep the caps full, nothing armed. Not Ready, Idle and
   Charge also stop the damping PWM, so leaving a damp always stops it; a single kick pulse in flight finishes.
@@ -204,7 +202,7 @@ power stage below it enforces the dead time on its own.
   one and hands it to the driver's `run()`.
 * **Pin checks (2026-12-16):** one hard interrupt on both edges of the pin sets `pulse_rise_seen` /
   `pulse_fall_seen` and switches itself off once both are in, so a 30-40 kHz PWM can't flood it. A fire or start PWM
-  clears them before the PIO starts, a stop PWM after its abort. `pin_high()` reads the pin, `driver_idle()` is no
+  clears them before the PIO starts; after a stop the power stage clears them (`arm_edge_check`), once. `pin_high()` reads the pin, `driver_idle()` is no
   hold and nothing in the PIO.
 * **Lockout:** after `shutdown()` every call (fire, start, renew, set duty, stop, service) does nothing, whoever
   calls; only a reboot clears it.
@@ -214,13 +212,14 @@ power stage below it enforces the dead time on its own.
 ### Power stage (`power_stage.py`, review X-5)
 
 * Built from `flowcharts/power-stage.png` (2026-12-16): the Crash Check first in every pass, Kick/Chip Action for
-  the kicker then the chipper, Pins after the charge machine. Every rule is in `docs/plans/POWER-STAGE-PLAN.md`.
+  the kicker then the chipper, Pins after the charge machine. Every rule is on the chart; `docs/plans/POWER-STAGE-PLAN.md` holds the open vulnerabilities.
 * **The dump must be off for > 50 ms before CHARGE may go high**, and CHARGE must be low for > 50 ms before the dump
   turns on. If the charge machine asks too early, the pin simply waits. The 50 ms is measured from the real pin edges.
 * **CHARGE also waits while the kicker or chipper is busy**, and a fire or PWM start while CHARGE is high is a fault
   (`F_FIRE_WHILE_CHARGING`), not fired.
 * **Pin checks on KICK / CHIP:** 10 ms after a fire the pin must have risen and fallen, 10 ms after a stop PWM no
-  pulse and the pin low, and whenever the driver is idle the pin low. The boot self-test is checked every pass.
+  pulse and the pin low, and whenever the driver is idle the pin low. Only the first stop after a start PWM is
+  checked (`pwm_started`): Idle, Charge Mode and Not Ready stop every pass, which kept restarting the check. The boot self-test is checked every pass.
 * Every CHARGE / ~DISCHARGE write is read back. Asking for CHARGE and the discharge at once is a fault.
 * **Every fault** sets the EV_FAULT (b = HV, c = driver or pin), forces all four outputs safe (drivers shut down,
   CHARGE low, discharge on), and the firmware crashes one pass later, after CAN Send. `main.py` then blinks that
@@ -236,7 +235,7 @@ power stage below it enforces the dead time on its own.
 ## CAN protocol (what the Pi side must know)
 
 Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1). Little-endian. Every table (events,
-STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `docs/archive/chart-checklists/1-supervisor.md`.
+STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `flowcharts/supervisor_tables.png`.
 
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|
@@ -298,7 +297,7 @@ they are listed so they can be confirmed or removed:
 | Battery window with hysteresis (on above 14.4 V, off at 14.0 V or below, off above 17.0 V) | `sensors.py` | **agreed** |
 | Hardware watchdog, 1 s, started 3 s after boot (window to stop `main.py` from Thonny), fed only while the loop is healthy | `loop.py` | from the earlier design (Henry: run it all the time) |
 | USB serial console (`charge`, `kick 1000`, `damp 30000 12`, `hb`, `status`, ...) through the same decoder as CAN | `console.py` | from the earlier design (no USB-CAN adapter on the bench) |
-| Bench "dry fire" (fire the kicker with the bank empty) | `loop.py`, `console.py` | from the earlier design |
+| Bench "dry fire" (fire the kicker with the bank empty); since 2026-12-16 through the power stage's checks | `loop.py`, `console.py` | from the earlier design |
 | USB event lines in words before the numbers (`E KICK_FIRED width=500us hv_before=208.5V \| code=2 a=500 ...`). The CAN frame is unchanged; the bench parses the numbers after the `\|` | `protocol.py` (`describe_event`), `supervisor.py` | **agreed** (2026-12-14) |
 | Garbage collection only while no kick or damp is under way and no PWM runs, every `GC_QUIET_PERIOD_MS` (250 ms). MicroPython's own collection stays on as the floor. The ~19 ms pause can then only land in a hold if the hold outlasts the free heap | `loop.py`, `constants.py` | **agreed** (2026-12-14) |
 | MCP2515 SPI driver: no 50 µs wait at each chip-select edge (the chip needs 50 ns), and one reused buffer each way instead of new objects per byte | `comms/canbus/internal/spi/spi.py`, `internal/can/mcp2515.py` | **agreed** (2026-12-14) |
@@ -325,8 +324,7 @@ on every pin change (never charging while dumping, the 50 ms dead time both ways
 pulse length, no kick while idle, ...).
 
 * **The simulator is out of date.** Its last full run (2026-10-26, 90 tests passed, `sim/results/test-run-2026-10-26.txt`)
-  was on the October two-machine design. Its arrow tables and tests are rewritten for the new machines next
-  (`MODE-SPLIT-PLAN.md`, step 5).
+  was on the October two-machine design. Its arrow tables and tests are rewritten for the new machines next.
 * The December code was checked against the chart checklists by reading, and with a short script that steps the real
   `loop.py` on a stubbed board: boot, charge, a kick, a 2 s timeout, a damp with a renew, a kick during a damp, Idle
   and a lost heartbeat.
@@ -355,8 +353,8 @@ pulse length, no kick while idle, ...).
 
 An earlier v2 (October 2026, commit `52fbe01`) had two machines built from the first two charts: a 30-state mode
 machine with Locked and Start BKBM states, and the charge machine. It only ran in the simulator. The mode machine was
-then split into the supervisor, mode, kick and damp machines (`MODE-SPLIT-PLAN.md`, December 2026), and on 2026-12-15
-Kick and Damp were merged back into the mode machine as two more sheets (`MODE-MERGE-PLAN.md`): the split machines
+then split into the supervisor, mode, kick and damp machines (December 2026), and on 2026-12-15
+Kick and Damp were merged back into the mode machine as two more sheets: the split machines
 spent most of their signals telling each other what was happening. Nothing from these ran on a board, so this is
 still v2.
 

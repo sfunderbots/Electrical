@@ -40,6 +40,12 @@ bool hal_pulse_rise_seen(DriverId driver) { return drivers[driver].rise_seen; }
 bool hal_pulse_fall_seen(DriverId driver) { return drivers[driver].fall_seen; }
 void hal_driver_shutdown(DriverId driver) { drivers[driver].shut_down = true; }
 
+void hal_driver_arm_edge_check(DriverId driver)
+{
+    drivers[driver].rise_seen = false;
+    drivers[driver].fall_seen = false;
+}
+
 void hal_driver_run(DriverId driver, const KickerAction *action)
 {
     drivers[driver].last_action = action->type;
@@ -161,12 +167,14 @@ void test_power_stage(void)
     CHECK("rose, never fell: F_STUCK_HIGH_AFTER_FIRE", fault_is(F_STUCK_HIGH_AFTER_FIRE, KICKER_DRIVER));
 
     start();
+    pass(&START_PWM, false, false);
     pass(&STOP, false, false);
     drivers[KICKER_DRIVER].rise_seen = true;
     passes(6, &NONE, false, false);
     CHECK("pulse after stop: F_PULSE_AFTER_STOP", fault_is(F_PULSE_AFTER_STOP, KICKER_DRIVER));
 
     start();
+    pass(&START_PWM, false, false);
     pass(&STOP, false, false);
     drivers[KICKER_DRIVER].busy = true;
     drivers[KICKER_DRIVER].pin_high = true;
@@ -179,6 +187,37 @@ void test_power_stage(void)
     CHECK("a stop ends the fire check", !power.kicker_checks.pulse_pending && power.kicker_checks.stop_pending);
     pass(&FIRE, false, false);
     CHECK("a fire ends the stop check", !power.kicker_checks.stop_pending);
+
+    printf("\n== power stage: stop PWM every pass\n");
+    start();
+    passes(10, &STOP, false, false);
+    CHECK("stops with no hold started: handed on, no check",
+          drivers[KICKER_DRIVER].last_action == ACT_STOP_PWM && !power.kicker_checks.stop_pending);
+
+    start();
+    pass(&START_PWM, false, false);
+    pass(&STOP, false, false);
+    drivers[KICKER_DRIVER].rise_seen = true;
+    passes(6, &STOP, false, false);
+    CHECK("pulse after a real stop, stops repeating: still F_PULSE_AFTER_STOP",
+          fault_is(F_PULSE_AFTER_STOP, KICKER_DRIVER));
+
+    start();
+    pass(&START_PWM, false, false);
+    drivers[KICKER_DRIVER].rise_seen = true;
+    drivers[KICKER_DRIVER].fall_seen = true;
+    passes(20, &NONE, false, false);
+    passes(10, &STOP, false, false);
+    CHECK("hold ran out by itself, then stops: latches reset once, no fault",
+          power.event.code == EV_NONE && !power.kicker_checks.stop_pending && !power.kicker_checks.pwm_started);
+
+    start();
+    pass(&FIRE, false, false);
+    drivers[KICKER_DRIVER].rise_seen = true;
+    drivers[KICKER_DRIVER].fall_seen = true;
+    passes(6, &STOP, false, false);
+    CHECK("kick then stops every pass: fire check still passes",
+          power.event.code == EV_NONE && !power.kicker_checks.pulse_pending);
 
     start();
     drivers[KICKER_DRIVER].pin_high = true;

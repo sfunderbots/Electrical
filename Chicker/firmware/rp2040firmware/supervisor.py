@@ -5,7 +5,7 @@
 #   send_reject_event   Send Reject Event: at most once per REJECT_EVENT_GAP_MS for the same CAN id and reason
 #   can_send            CAN Send: every queued event, then STATUS if it is due
 #
-# Checklist: docs/archive/chart-checklists/1-supervisor.md. The inputs come from the sensors and the charge
+# Chart: flowcharts/supervisor.drawio, tables in supervisor_tables.drawio. The inputs come from the sensors and the charge
 # machine, through loop.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
 # frames). It never touches a pin.
 

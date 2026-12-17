@@ -1,4 +1,4 @@
-# Mode machine (flowcharts/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio; docs/plans/MODE-MERGE-PLAN.md).
+# Mode machine (flowcharts/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio).
 # STATUS byte 0 is status_mode(): which sheet the machine is on, so the Pi sees its command took effect.
 
 from micropython import const

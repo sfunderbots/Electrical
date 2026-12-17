@@ -92,6 +92,10 @@ static uint8_t hand_on_action(PowerStage *power, const KickerAction *action, Dri
     switch (action->type) {
         case ACT_FIRE_PW:
         case ACT_START_PWM:
+            if (action->type == ACT_START_PWM) {
+                checks->pwm_started = true;
+            }
+
             if (power->charge_on) {
                 // Kick / Damp Charge Hold drop CHARGE first, so the mode machine is broken: not fired
                 fault_code = F_FIRE_WHILE_CHARGING;
@@ -106,12 +110,20 @@ static uint8_t hand_on_action(PowerStage *power, const KickerAction *action, Dri
             break;
 
         case ACT_STOP_PWM:
+            // every stop goes to the driver, a safety net if a hold is somehow running
             hal_driver_run(driver, action);
-            checks->stop_time_ms = hal_now_ms();
-            checks->stop_pending = true;
 
-            // a stop ends the fire check, it clears the latches the fire check waits on
-            checks->pulse_pending = false;
+            // Idle / Charge Mode / Not Ready stop every pass: only reset the latches once
+            if (checks->pwm_started) {
+                // after the abort: the hold's last pulses before the stop must not count
+                hal_driver_arm_edge_check(driver);
+                checks->stop_time_ms = hal_now_ms();
+                checks->stop_pending = true;
+                checks->pwm_started = false;
+
+                // a stop ends the fire check, it cleared the latches the fire check waits on
+                checks->pulse_pending = false;
+            }
             break;
 
         default:

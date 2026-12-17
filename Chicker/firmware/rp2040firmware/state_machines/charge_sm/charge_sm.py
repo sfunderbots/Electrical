@@ -1,4 +1,4 @@
-# Charge machine, chart page 5 (flowcharts/charge-sm.drawio, docs/archive/chart-checklists/5-charge.md).
+# Charge machine, chart page 5 (flowcharts/charge-sm.drawio).
 
 from micropython import const
 from state_machines.sm_base import StateMachine

@@ -311,13 +311,15 @@ class Kicker:
         if self.pulse_rise_seen and self.pulse_fall_seen:
             machine.mem32[self._enable_clear_address] = self._edge_mask
 
-    def _arm_edge_check(self):
+    def arm_edge_check(self):
         """Clear both latches and old edges, then switch the edge interrupt back on."""
-        machine.mem32[self._enable_clear_address] = self._edge_mask
-        machine.mem32[self._raw_edges_address] = self._edge_mask
-        self.pulse_rise_seen = 0
-        self.pulse_fall_seen = 0
-        machine.mem32[self._enable_set_address] = self._edge_mask
+        # after a shutdown the interrupt stays off
+        if not self.locked_out:
+            machine.mem32[self._enable_clear_address] = self._edge_mask
+            machine.mem32[self._raw_edges_address] = self._edge_mask
+            self.pulse_rise_seen = 0
+            self.pulse_fall_seen = 0
+            machine.mem32[self._enable_set_address] = self._edge_mask
 
     # ------------------------------------------------------------------ status
     def idle(self):
@@ -373,7 +375,7 @@ class Kicker:
             words = self.pulse_words(width_us)
 
             # cleared before the PIO starts: the pulse begins microseconds later, clearing after would wipe it
-            self._arm_edge_check()
+            self.arm_edge_check()
             self.push(words)
 
             self._remember_pulse_time()
@@ -395,7 +397,7 @@ class Kicker:
             self._pwm_queued = False
 
             # before the first segment goes in, as for a fire
-            self._arm_edge_check()
+            self.arm_edge_check()
             self.service()
 
         return can_start
@@ -461,11 +463,8 @@ class Kicker:
         """End a damping hold. Returns True if the pin is LOW. A single kick pulse is left to finish."""
         pin_low = True
         if self.pwm_running and not self.locked_out:
+            # the power stage clears the latches, only on the first stop after a start
             pin_low = self.abort()
-
-        # after the abort: the hold's last pulses before the stop must not count
-        if not self.locked_out:
-            self._arm_edge_check()
 
         return pin_low
 

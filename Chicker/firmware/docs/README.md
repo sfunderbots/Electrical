@@ -4,19 +4,20 @@
 
 | If you want to… | Read |
 |---|---|
+| know what the firmware does | the charts in `../flowcharts/` (the source) |
 | know what the v2 firmware does and why it changed | `CHANGES-v2.md` |
-| understand the mode machine split behind those charts | `plans/MODE-SPLIT-PLAN.md` |
-| see why Mode, Kick and Damp are one machine on three sheets | `plans/MODE-MERGE-PLAN.md` |
-| see the planned power stage (safety driver for CHARGE, ~DISCHARGE, KICK, and CHIP pins) | `plans/POWER-STAGE-PLAN.md` |
+| see the power stage's vulnerability fix still to build | `plans/POWER-STAGE-PLAN.md` |
+| see what the sensors do, and their small chart to draw | `plans/SENSORS-PLAN.md` |
 | test the firmware on the real board | `plans/BOARD-TEST-PLAN.md` |
 | trace a line of code back to the decision behind it ("element 17", "note KCK-2") | `reviews/` |
 
 ## Folders
 
-| Folder | What is in it | Current? |
-|---|---|---|
-| `reviews/` | The charge, mode and coupled reviews: every chart element, what was agreed and why. The current code is written from them. | Yes, until the split is built |
-| `plans/` | `MODE-SPLIT-PLAN.md` (the agreed split: Supervisor, Mode, Kick, Damp), `MODE-MERGE-PLAN.md` (Mode, Kick and Damp back into one machine, built 2026-12-15), `POWER-STAGE-PLAN.md` (safety driver for CHARGE, ~DISCHARGE, KICK, and CHIP pins; not drawn yet), `BOARD-TEST-PLAN.md` (USB-only, then bench sessions; decisions waiting) | Yes |
-| `archive/` | Docs and charts that are no longer current, kept for the record; its `README.md` says what replaced each | No |
+| Folder | What is in it |
+|---|---|
+| `plans/` | only what is not drawn or built yet: `POWER-STAGE-PLAN.md`, `SENSORS-PLAN.md`, `BOARD-TEST-PLAN.md` |
+| `reviews/` | the October charge, mode and coupled reviews: every element of the first two charts, what was agreed and why |
 
-`CHANGES-v2.md` stays at the top: it is the summary for the team.
+`CHANGES-v2.md` stays at the top: it is the summary for the team. Older plans, session notes, chart checklists and
+the earlier charts were deleted on 2026-12-16 once the charts had them; they are in git history (commit `0f64b9b`
+and before).

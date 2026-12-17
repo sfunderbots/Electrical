@@ -1,6 +1,6 @@
 # Charge state machine review: Henry's chart, element by element
 
-Source chart: `docs/archive/flowcharts-v1/chicker-charge-state-machine.drawio`. Column 1 is always the chart as drawn; the change
+Source chart: `docs/archive/flowcharts-v1/chicker-charge-state-machine.drawio` (deleted 2026-12-16, in git history). Column 1 is always the chart as drawn; the change
 (if any) goes in "Agreed behaviour". Code is only written from this list. Anything in the code that is not on the
 chart is listed under "Not on the chart" and needs Henry's OK.
 Signals shared with the mode machine: see `COUPLED-STATE-MACHINE-REVIEW.md`.

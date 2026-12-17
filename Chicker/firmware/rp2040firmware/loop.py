@@ -25,7 +25,7 @@ from state_machines.charge_sm.charge_sm import ChargeSM, ChargeInputs
 from supervisor import Supervisor
 from state_machines.mode_sm.mode_sm import (ModeSM, ModeInputs, NOT_READY, IDLE_MODE, CHARGE_MODE, DE_ARM_KICK,
                                             KICK_READY, DE_ARM_DAMP, DAMP_READY)
-from hardware.kicker import NO_KICKER_ACTION
+from hardware.kicker import NO_KICKER_ACTION, ACT_FIRE_PW, ACT_START_PWM, ACT_STOP_PWM
 
 
 class MainLoop:
@@ -93,6 +93,9 @@ class MainLoop:
 
         # a bench dry fire pulses the kicker in Idle on purpose until this tick
         self.dry_fire_until = None
+
+        # a dry fire's action waits here for one pass, so the power stage checks it
+        self.dry_fire_action = NO_KICKER_ACTION
         self.console = None
         if constants.USB_CONSOLE_ENABLED:
             self.console = console.Console(constants, self)
@@ -180,7 +183,12 @@ class MainLoop:
         # 5. Kick/Chip Action (power stage), then the drivers keep their holds fed
         # a bench dry fire runs in Idle, whose stop PWM would end it at once; the checks still run
         dry_fire_running = self.dry_fire_until is not None and utime.ticks_diff(self.dry_fire_until, now_ms) > 0
-        if dry_fire_running:
+        dry_fire_queued = self.dry_fire_action is not NO_KICKER_ACTION
+        if dry_fire_queued:
+            # handed on once, then the hold runs on its own
+            kicker_action = self.dry_fire_action
+            self.dry_fire_action = NO_KICKER_ACTION
+        elif dry_fire_running:
             kicker_action = NO_KICKER_ACTION
         else:
             kicker_action = self.mode.kicker_action
@@ -412,7 +420,6 @@ class MainLoop:
     # ==================================================================== bench dry fire
     def dry_fire(self, dry_fire_type, dry_fire_args):
         """Fire the kicker with no energy behind it: board idle, bank dumped below DRY_FIRE_MAX_V."""
-        kicker = self.board.kicker
         bank_empty = self.HV_voltage <= self.constants.DRY_FIRE_MAX_V
 
         # Not Ready and Idle Mode never fire, so nothing else pulses the kicker
@@ -421,18 +428,23 @@ class MainLoop:
         board_safe = board_idle and self.power.dischg_on and bank_empty
 
         if dry_fire_type == "abort":
-            self._log("dry abort -> pin %d" % (0 if kicker.abort() else 1))
+            # a stop PWM, so the power stage runs its stop check
+            self.dry_fire_action = (ACT_STOP_PWM,)
+            self.dry_fire_until = None
+            self._log("dry abort queued")
         elif not board_safe:
             self._log("dry fire refused: needs the board idle and HV <= %.1f V" % self.constants.DRY_FIRE_MAX_V)
         elif dry_fire_type == "kick":
             now_ms = utime.ticks_ms()
             pulse_width_us = int(dry_fire_args[0])
             self.dry_fire_until = utime.ticks_add(now_ms, self.constants.DRY_FIRE_MARGIN_MS)
-            self._log("dry kick %s" % kicker.fire(pulse_width_us))
+            self.dry_fire_action = (ACT_FIRE_PW, pulse_width_us)
+            self._log("dry kick queued")
         elif dry_fire_type == "pwm":
             now_ms = utime.ticks_ms()
             pwm_freq = int(dry_fire_args[0])
             duty_percent = float(dry_fire_args[1])
             duration_ms = int(dry_fire_args[2])
             self.dry_fire_until = utime.ticks_add(now_ms, duration_ms + self.constants.DRY_FIRE_MARGIN_MS)
-            self._log("dry pwm %s" % kicker.start_pwm(pwm_freq, duty_percent, duration_ms * 1000))
+            self.dry_fire_action = (ACT_START_PWM, pwm_freq, duty_percent, duration_ms * 1000)
+            self._log("dry pwm queued")

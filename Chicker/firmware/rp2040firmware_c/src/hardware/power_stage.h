@@ -24,6 +24,9 @@ typedef struct {
     // a stop PWM waits for its 10 ms no-pulse check
     bool stop_pending;
     uint32_t stop_time_ms;
+
+    // a hold was started: only the next stop PWM is checked, not the repeats
+    bool pwm_started;
 } DriverChecks;
 
 typedef struct {
