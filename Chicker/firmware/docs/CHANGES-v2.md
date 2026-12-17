@@ -18,7 +18,8 @@ MicroPython.
 | Document | What it is |
 |---|---|
 | `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine. Also `power-stage` (the safety driver for the four power pins) and `supervisor_tables` (STATUS, events, fault codes) |
-| `docs/plans/SENSORS-PLAN.md` | what the sensors do; the DONE latch and HV reading get a small chart, the battery, heartbeat, shell and beam thresholds are described here |
+| `docs/plans/SENSORS-PLAN.md` | what the sensors do, as one chart to draw: HV, DONE, shell, battery, beam |
+| `docs/plans/SUPERVISOR-PLAN.md` | what still changes on the supervisor chart: heartbeat, shell fault, their events, the Pi's frames |
 | `docs/plans/POWER-STAGE-PLAN.md` | the power stage's vulnerability fix still to build (edge latches) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
 | `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
@@ -166,7 +167,8 @@ power stage below it enforces the dead time on its own.
   beam is used; nothing is armed during the hold, Stop PWM or Coil Off Wait. No ball within 2 s of the AUTOKICK →
   Timeout (`EV_ARM_EXPIRED` c = 1). An AUTOKICK inside the 100 ms blank when the damp ends → Arm Expired
   (`EV_ARM_EXPIRED` c = 0). An AUTOKICK before Initial Kick goes to Autokick Mode instead.
-* Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–5000 µs.
+* Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–1000 µs
+  (`DAMP_INITIAL_KICK_MAX_US`).
 
 ### Charging (`charge_sm/`, chart page 5)
 
@@ -240,25 +242,29 @@ STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `flowcharts/supe
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|
 | `0x2A0` MODE | Pi → board | `[mode]` 0 = idle, 1 = charge | MODE_IDLE, MODE_CHARGE |
-| `0x2A1` KICK | Pi → board | `[0, width_us u16, unused u16]` (100–5000 µs) | MODE_AUTOKICK |
+| `0x2A1` KICK | Pi → board | `[width_us u16, arm_ms u16]` (100–5000 µs, capped; `arm_ms` ignored) | MODE_AUTOKICK |
 | `0x2A2` DAMP | Pi → board | `[freq_hz u16, duty u16 (0.01 %), timeout_ms u16, initial_kick_us u16]` (0 = default) | MODE_DAMP |
 | `0x2A3` SHELL_MONITOR | Pi → board | `[monitor_on]` 1 = monitor the shell switch, 0 = ignore it. Answered with EVENT SHELL_READING when it changes | — |
 | `0x2A4` HEARTBEAT | Pi → board | `[seq]` at **5 Hz** | — |
 | `0x2A8` STATUS | board → Pi | `[mode_state, flags, hv (1 V), fault]` every 50 ms, or within 5 ms of a change to bytes 0, 1 or 3. `mode_state`: 0 Not Ready, 1 Idle, 2 Charge, 3 Autokick, 4 Damp | — |
-| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: boot, kick fired, damp done, arm expired, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, shell reading, safe charge test done | — |
+| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: boot, kick fired, damp done, arm expired, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, heartbeat acquired, shell reading, safe charge test done, shell failure (reed disconnected) | — |
 | `0x2AA` LEGACY | Pi → board | the old `[mode, value, duty]` frame, still accepted | mapped onto the above |
 
 Changes for the Pi (mode review T-4):
 * send a heartbeat at 5 Hz (R-1); the board needs one before it acts on any command, and commands before it is ready
   are rejected;
-* the KICK frame is AUTOKICK only (kick when the ball breaks the beam, as at RoboCup; trigger byte must be 0, there is
-  no immediate kick); an armed kick still expires after 2 s without a ball (fixed, `arm_ms` is ignored); one kick per
+* the KICK frame is AUTOKICK only (kick when the ball breaks the beam, as at RoboCup; there is no immediate kick). The
+  trigger byte was removed (2026-12-16), so the width is bytes 0–1 and `arm_ms` bytes 2–3; an armed kick still expires after 2 s without a ball (fixed, `arm_ms` is ignored); one kick per
   AUTOKICK;
 * STATUS (2026-12-12/14): byte 0 is the mode state 0–4 above (whether it should show the running kick / damp state
   instead is still open); every flag in byte 1 moved; HV is one byte in 1 V steps; the charge state, battery voltage
   and sequence numbers were removed;
 * fault codes renumbered (1–8, code 4 unused); `EV_ARM_EXPIRED` c = 1 armed with no ball, 0 asked but never armed;
-  new `EV_SAFE_CHG_DONE` (10);
+  new `EV_SAFE_CHG_DONE` (11);
+* new events (2026-12-16, supervisor chart): `EV_HEARTBEAT_ACQUIRED` (8, b = HV), sent
+  with `EV_SHELL_READING` when the heartbeat comes back; `EV_SHELL_FAILURE` (10, next to `EV_SHELL_READING`, same
+  values: a = 2 reed disconnected, b = shell mV, c = monitor on) when the reed is disconnected. `EV_SAFE_CHG_DONE`
+  moved from 10 to 11;
 * event values (2026-12-16): HV (dV) is always in b when an event carries it. `EV_BOOT` FW version moved to c;
   `EV_ARM_EXPIRED` HV added in b, armed moved to c; `EV_CMD_REJECTED` b = command kind, c = reason (were c and b);
   `EV_HEARTBEAT_LOST` a = heartbeat gaps so far, b = HV (was all 0); `EV_SAFE_CHG_DONE` HV moved from a to b;

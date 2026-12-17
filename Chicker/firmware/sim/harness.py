@@ -3,7 +3,7 @@
     from sim.harness import Sim
     s = Sim()                      # boots; board is Idle
     s.charge(); s.run(3000)        # MODE CHARGE over (fake) CAN, run 3 s of virtual time
-    s.kick(1000, now=True); s.run(200)
+    s.kick(1000); s.run(200)
     assert not s.violations
 
 Commands go in as real CAN frames through the fake MCP2515 (or as USB console lines), exactly the
@@ -151,11 +151,10 @@ class Sim:
         from comms import protocol as P
         return self.send(self.constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
 
-    def kick(self, width_us, now=False, arm_ms=0):
-        """MODE_AUTOKICK with this pulse width (now=True sends the old "kick now" trigger, which is rejected)."""
+    def kick(self, width_us, arm_ms=0):
+        """MODE_AUTOKICK with this pulse width."""
         from comms import protocol as P
-        return self.send(self.constants.CAN_ID_KICK,
-                         P.encode_kick(width_us, P.TRIGGER_NOW if now else P.TRIGGER_BEAM, arm_ms))
+        return self.send(self.constants.CAN_ID_KICK, P.encode_kick(width_us, arm_ms))
 
     def damp(self, freq_hz, duty_pct, hold_ms=0, init_kick_us=0):
         from comms import protocol as P

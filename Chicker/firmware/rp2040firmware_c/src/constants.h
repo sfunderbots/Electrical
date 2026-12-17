@@ -34,6 +34,7 @@ typedef struct {
     // ---- damp (Damp sheet)
     float DAMP_MIN_HV;
     uint32_t DAMP_INITIAL_KICK_US;
+    uint32_t DAMP_INITIAL_KICK_MAX_US;
     uint32_t DAMP_SETTLE_PW_MULTIPLE;
     uint32_t DAMP_HOLD_MS_DEFAULT;
     uint32_t DAMP_HOLD_MS_MAX;

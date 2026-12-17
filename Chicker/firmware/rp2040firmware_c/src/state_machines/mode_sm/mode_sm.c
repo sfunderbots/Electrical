@@ -76,7 +76,7 @@ static void renew_command(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *in
         mode_sm->damp_duty_percent = capped_float(command->duty, constants->DAMP_DUTY_MIN, constants->DAMP_DUTY_MAX);
         mode_sm->damp_timeout_ms = capped_u32(command->hold_ms, 0, constants->DAMP_HOLD_MS_MAX);
         mode_sm->damp_initial_kick_PW = capped_u32(command->init_kick_us, constants->KICK_MIN_US,
-                                                   constants->KICK_MAX_US);
+                                                   constants->DAMP_INITIAL_KICK_MAX_US);
         mode_sm->damp_timer_start_ms = now_ms;
     } else if (command->mode == MODE_AUTOKICK) {
         // Kick Ready starts the kick, the damp's Wait stops the PWM for it

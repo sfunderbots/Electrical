@@ -212,7 +212,7 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
             self.damp_freq = capped(command.freq_hz, constants.DAMP_FREQ_MIN, constants.DAMP_FREQ_MAX)
             self.damp_duty_percent = capped(command.duty, constants.DAMP_DUTY_MIN, constants.DAMP_DUTY_MAX)
             self.damp_timeout_ms = capped(command.hold_ms, 0, constants.DAMP_HOLD_MS_MAX)
-            self.damp_initial_kick_PW = capped(command.init_kick_us, constants.KICK_MIN_US, constants.KICK_MAX_US)
+            self.damp_initial_kick_PW = capped(command.init_kick_us, constants.KICK_MIN_US, constants.DAMP_INITIAL_KICK_MAX_US)
             self._damp_timer_start_ms = now_ms
 
         elif command.mode == P.MODE_AUTOKICK:

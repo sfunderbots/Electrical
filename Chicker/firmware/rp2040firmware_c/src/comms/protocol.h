@@ -20,8 +20,10 @@
 #define EV_FAULT 5            // a = fault code, b = HV dV
 #define EV_CMD_REJECTED 6     // a = CAN id, b = command kind, c = reason
 #define EV_HEARTBEAT_LOST 7   // a = heartbeat gaps so far, b = HV dV
+#define EV_HEARTBEAT_ACQUIRED 8 // b = HV dV
 #define EV_SHELL_READING 9
-#define EV_SAFE_CHG_DONE 10   // b = HV dV
+#define EV_SHELL_FAILURE 10   // a = 2 reed disconnected, b = mV, c = shell_monitor_on
+#define EV_SAFE_CHG_DONE 11   // b = HV dV
 
 // ---- fault codes (STATUS byte 3, EVENT FAULT a)
 #define F_CHG_UVLO_THERMAL 1

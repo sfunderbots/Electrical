@@ -182,7 +182,6 @@ def _bad_frames(s):
     s.send(s.constants.CAN_ID_KICK, P.encode_kick(50))
     s.send(s.constants.CAN_ID_MODE, b"\x09")
     s.send(s.constants.CAN_ID_DAMP, b"\x01")
-    s.send(s.constants.CAN_ID_KICK, P.encode_kick(1000, P.TRIGGER_NOW))
 
 
 def _command_burst(s):

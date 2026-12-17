@@ -101,7 +101,7 @@ class Console:
         elif command_word == "charge":
             self._frame(constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE))
         elif command_word == "kick":
-            self._frame(constants.CAN_ID_KICK, P.encode_kick(int(words[1]), P.TRIGGER_BEAM))
+            self._frame(constants.CAN_ID_KICK, P.encode_kick(int(words[1])))
         elif command_word == "damp":
             damp_timeout_ms = int(words[3]) if len(words) > 3 else 0
             initial_kick_us = int(words[4]) if len(words) > 4 else 0

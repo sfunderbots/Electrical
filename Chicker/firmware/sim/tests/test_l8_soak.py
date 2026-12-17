@@ -15,8 +15,7 @@ def _soak(seed, seconds):
     actions = [
         (8, lambda: s.charge()),
         (2, lambda: s.mode_idle()),
-        (6, lambda: s.kick(rng.choice((300, 800, 1000, 2500, 5000, 6000, 0)), now=rng.random() < 0.4,
-                           arm_ms=rng.choice((0, 300, 2000)))),
+        (6, lambda: s.kick(rng.choice((300, 800, 1000, 2500, 5000, 6000, 0)), arm_ms=rng.choice((0, 300, 2000)))),
         (5, lambda: s.damp(rng.choice((20000, 30000, 37000, 500)), rng.choice((2.0, 6.0, 12.0, 30.0, 99.0)),
                            hold_ms=rng.choice((0, 100, 800, 3000)), init_kick_us=rng.choice((0, 500, 800)))),
         (2, lambda: s.legacy(rng.randrange(0, 5), rng.choice((0, 800, 30000)), rng.randrange(0, 120))),

@@ -5,9 +5,9 @@
 #
 # robot -> board (each frame is one of the four modes on Henry's mode chart)
 #   MODE       [mode]                                  0 = MODE_IDLE (dump), 1 = MODE_CHARGE (charge and hold)
-#   KICK       [trigger, width_us u16, arm_ms u16]     MODE_AUTOKICK: kick when the ball breaks the beam.
-#                                                      trigger must be 0 (break-beam); arm_ms is ignored:
-#                                                      an armed kick with no ball expires after a fixed 2 s
+#   KICK       [width_us u16, arm_ms u16]              MODE_AUTOKICK: kick when the ball breaks the beam.
+#                                                      arm_ms is ignored: an armed kick with no ball
+#                                                      expires after a fixed 2 s
 #                                                      (KICK_ARM_TIMEOUT_MS, EVENT ARM_EXPIRED)
 #   DAMP       [freq_hz u16, duty u16, hold_ms u16, init_kick_us u16]
 #                                                      MODE_DAMP. duty in 0.01 % units; hold_ms = the damp
@@ -17,7 +17,7 @@
 #   HEARTBEAT  [seq]                                   5 Hz keep-alive from the Pi
 #   LEGACY     [mode, value u16, duty]                 old frame, mapped onto the commands above
 #
-# decode() only returns GOOD commands (mode element 7): known ID, right length, every value in range.
+# decode() only returns GOOD commands: known ID, right length, option byte known (numbers are capped later).
 # Anything else comes back with a reject reason and must not change what the board is doing.
 # board -> robot
 #   STATUS     [mode_state, flags, hv_V, fault]        every 50 ms, or within 5 ms of a change
@@ -29,9 +29,6 @@ MODE_CHARGE = 1
 MODE_AUTOKICK = 2
 MODE_DAMP = 3
 
-TRIGGER_BEAM = 0
-TRIGGER_NOW = 1
-
 # The old 0x2AA frame numbers its modes differently
 LEGACY_MODE_IDLE = 0
 LEGACY_MODE_AUTOKICK = 1
@@ -41,7 +38,7 @@ LEGACY_MODE_CHARGE = 3
 # Shortest valid frames (bytes)
 MODE_FRAME_LENGTH = 1
 SHELL_MONITOR_FRAME_LENGTH = 1
-KICK_FRAME_LENGTH = 5
+KICK_FRAME_LENGTH = 4
 DAMP_FRAME_LENGTH = 8
 LEGACY_FRAME_LENGTH = 4
 
@@ -103,13 +100,14 @@ EV_ARM_EXPIRED = 4        # a = kick width, b = HV dV, c = 1 armed, no ball; 0 a
 EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = command kind, c = reason
 EV_HEARTBEAT_LOST = 7     # a = heartbeat gaps so far, b = HV dV
-EV_DAMP_ABORTED = 8       # a = reason (REJ_*)
+EV_HEARTBEAT_ACQUIRED = 8 # b = HV dV
 EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = shell_monitor_on
-EV_SAFE_CHG_DONE = 10     # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
+EV_SHELL_FAILURE = 10     # a = 2 reed disconnected, b = mV, c = shell_monitor_on
+EV_SAFE_CHG_DONE = 11     # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
 
 # USB only, so a person can read the E lines without the tables
 EVENT_NAMES = ("NONE", "BOOT", "KICK_FIRED", "DAMP_DONE", "ARM_EXPIRED", "FAULT", "CMD_REJECTED",
-               "HEARTBEAT_LOST", "DAMP_ABORTED", "SHELL_READING", "SAFE_CHG_DONE")
+               "HEARTBEAT_LOST", "HEARTBEAT_ACQUIRED", "SHELL_READING", "SHELL_FAILURE", "SAFE_CHG_DONE")
 # index = F_* code
 FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "CHG_OVERVOLT", "CHG_NOT_GRANTED", "CAN_INIT", "CRASH",
                "UNUSED_7", "UNUSED_8", "UNUSED_9", "UNUSED_10",
@@ -165,9 +163,12 @@ def describe_event(event_code, value_a, value_b, value_c):
         details = "can_id=0x%X kind=%d reason=%s" % (value_a, value_b, _name(REJECT_NAMES, value_c))
     elif event_code == EV_HEARTBEAT_LOST:
         details = "hb_gaps=%d hv=%s" % (value_a, _decivolts(value_b))
-    elif event_code == EV_DAMP_ABORTED:
-        details = "reason=%s" % _name(REJECT_NAMES, value_a)
+    elif event_code == EV_HEARTBEAT_ACQUIRED:
+        details = "hv=%s" % _decivolts(value_b)
     elif event_code == EV_SHELL_READING:
+        details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
+                                                        "on" if value_c == 1 else "off")
+    elif event_code == EV_SHELL_FAILURE:
         details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
                                                         "on" if value_c == 1 else "off")
     elif event_code == EV_SAFE_CHG_DONE:
@@ -191,14 +192,13 @@ FL_BALL_IN_BEAM = 0x80    # the ball is in the break-beam
 
 class Command:
     """One good command from the Pi, already checked and decoded."""
-    __slots__ = ("kind", "mode", "trigger", "width_us", "arm_ms", "freq_hz",
+    __slots__ = ("kind", "mode", "width_us", "arm_ms", "freq_hz",
                  "duty", "hold_ms", "init_kick_us", "seq", "shell_monitor_on", "can_id")
 
     def __init__(self, kind, can_id):
         self.kind = kind
         self.can_id = can_id
         self.mode = 0
-        self.trigger = 0
         self.width_us = 0
         self.arm_ms = 0
         self.freq_hz = 0
@@ -242,16 +242,12 @@ def decode(can_id, data, constants):
     elif can_id == constants.CAN_ID_KICK:
         if data_length < KICK_FRAME_LENGTH:
             reject_reason = REJ_BAD_LENGTH
-        elif data[0] != TRIGGER_BEAM:
-            # "kick now" is not on the chart, AUTOKICK only
-            reject_reason = REJ_BAD_VALUE
         else:
             command = Command(CMD_AUTOKICK, can_id)
 
             command.mode = MODE_AUTOKICK
-            command.trigger = data[0]
-            command.width_us = _u16(data, 1)
-            command.arm_ms = _u16(data, 3)
+            command.width_us = _u16(data, 0)
+            command.arm_ms = _u16(data, 2)
 
             # no PW reject, Kick caps it so it still fires
             commands = [command]
@@ -314,7 +310,6 @@ def _decode_legacy(can_id, data, constants):
             command = Command(CMD_AUTOKICK, can_id)
 
             command.mode = MODE_AUTOKICK
-            command.trigger = TRIGGER_BEAM
             command.width_us = min(max(value, constants.KICK_MIN_US), constants.KICK_MAX_US)
             commands = [command]
         elif mode == LEGACY_MODE_DAMP:
@@ -345,9 +340,9 @@ def encode_mode(mode):
     return bytes((mode,))
 
 
-def encode_kick(width_us, trigger=TRIGGER_BEAM, arm_ms=0):
+def encode_kick(width_us, arm_ms=0):
     """KICK frame: AUTOKICK with this pulse width."""
-    return bytes((trigger,) + _le16(width_us) + _le16(arm_ms))
+    return bytes(_le16(width_us) + _le16(arm_ms))
 
 
 def encode_damp(freq_hz, duty_pct, hold_ms=0, init_kick_us=0):

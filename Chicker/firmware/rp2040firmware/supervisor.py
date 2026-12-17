@@ -84,7 +84,7 @@ class Supervisor:
     # ==================================================================== CAN Receive
     def receive_frame(self, can_id, data, now_ms):
         """CAN Receive: one frame from the Pi. Only recognised frames restart the heartbeat timer."""
-        # Valid ID, length, PW?
+        # Valid ID, length, option byte?
         commands, reject_reason = P.decode(can_id, data, self.constants)
         if reject_reason == P.REJ_UNKNOWN_ID:
             # another board's frame, so no event

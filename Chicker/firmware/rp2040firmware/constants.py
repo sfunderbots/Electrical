@@ -108,6 +108,8 @@ BEAM_ACTIVE_LOW = True           # [RC26] pin level 0 = beam broken = "Breakbeam
 # ---------------------------------------------------------------------------
 DAMP_MIN_HV = 180.0              # [Henry] damp "HV >= 180" before Charge Hold (mode element 14)
 DAMP_INITIAL_KICK_US = 800       # [RC26] Initial Kick pulse width (mode note DMP-2)
+# [Henry] only a tap to push the plunger out, never a full kick
+DAMP_INITIAL_KICK_MAX_US = 1000
 DAMP_SETTLE_PW_MULTIPLE = 5      # [RC26] Wait for Settle: "5 x PW" after the Initial Kick ends (800 us -> 4 ms).
                                  #        Placeholder for coarse tuning
 DAMP_HOLD_MS_DEFAULT = 3000      # [RC26] damp timeout when the DAMP command doesn't give one
@@ -143,7 +145,7 @@ DAMP_MAX_HOLD_POWER_W = 500.0    # [BENCH] placeholder - set from the bench hold
 # CAN (MCP2515, 8 MHz crystal, 250 kbps shared robot bus)
 # ---------------------------------------------------------------------------
 CAN_ID_MODE = 0x2A0              # robot -> board  [mode]
-CAN_ID_KICK = 0x2A1              # robot -> board  [trigger, width u16, arm_ms u16]
+CAN_ID_KICK = 0x2A1              # robot -> board  [width u16, arm_ms u16]
 CAN_ID_DAMP = 0x2A2              # robot -> board  [freq u16, duty_0.01% u16, hold_ms u16, init_kick_us u16]
 CAN_ID_SHELL_MONITOR = 0x2A3     # robot -> board  [1 = monitor the shell, 0 = ignore it]
 CAN_ID_HEARTBEAT = 0x2A4         # robot -> board  [seq]

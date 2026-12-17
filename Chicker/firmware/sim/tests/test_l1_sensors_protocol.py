@@ -50,7 +50,7 @@ def test_battery_debounce_ignores_single_dips():
 def test_protocol_roundtrip_all_commands():
     c, r = P.decode(constants.CAN_ID_MODE, P.encode_mode(P.MODE_CHARGE), constants)
     assert r == 0 and c[0].kind == P.CMD_MODE and c[0].mode == P.MODE_CHARGE
-    c, r = P.decode(constants.CAN_ID_KICK, P.encode_kick(1234, P.TRIGGER_BEAM, 1500), constants)
+    c, r = P.decode(constants.CAN_ID_KICK, P.encode_kick(1234, 1500), constants)
     assert r == 0 and c[0].mode == P.MODE_AUTOKICK and (c[0].width_us, c[0].arm_ms) == (1234, 1500)
     c, r = P.decode(constants.CAN_ID_DAMP, P.encode_damp(30000, 12.34, 2500, 700), constants)
     assert r == 0 and c[0].mode == P.MODE_DAMP and c[0].freq_hz == 30000 and abs(c[0].duty - 12.34) < 1e-9
@@ -76,8 +76,7 @@ def test_protocol_rejects_bad_frames():
     assert P.decode(constants.CAN_ID_KICK, b"\x00\x10", constants)[1] == P.REJ_BAD_LENGTH
     assert P.decode(constants.CAN_ID_KICK, b"\x05\xe8\x03\x00\x00", constants)[1] == P.REJ_BAD_VALUE
     assert P.decode(constants.CAN_ID_DAMP, b"\x30\x75\x00", constants)[1] == P.REJ_BAD_LENGTH
-    # "kick now" is not on the chart, and a good command must have every value in range (mode element 7)
-    assert P.decode(constants.CAN_ID_KICK, P.encode_kick(1000, P.TRIGGER_NOW), constants)[1] == P.REJ_BAD_VALUE
+    # a good command must have every value in range (mode element 7)
     assert P.decode(constants.CAN_ID_KICK, P.encode_kick(99), constants)[1] == P.REJ_OUT_OF_RANGE
     assert P.decode(constants.CAN_ID_KICK, P.encode_kick(5001), constants)[1] == P.REJ_OUT_OF_RANGE
     assert P.decode(constants.CAN_ID_DAMP, P.encode_damp(30000, 99.0), constants)[1] == P.REJ_OUT_OF_RANGE

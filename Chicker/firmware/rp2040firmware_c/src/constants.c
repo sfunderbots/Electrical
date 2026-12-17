@@ -29,6 +29,8 @@ const Constants default_constants = {
     // ---- damp (Damp sheet)
     .DAMP_MIN_HV = 180.0f,            // [Henry] damp "HV >= 180" before Damp Charge Hold
     .DAMP_INITIAL_KICK_US = 800,      // [RC26] Initial Kick pulse width
+    // [Henry] only a tap to push the plunger out, never a full kick
+    .DAMP_INITIAL_KICK_MAX_US = 1000,
     .DAMP_SETTLE_PW_MULTIPLE = 5,     // [RC26] Wait for Settle: "5 x PW" after the Initial Kick ends
     .DAMP_HOLD_MS_DEFAULT = 3000,     // [RC26] damp timeout when the DAMP command doesn't give one
     .DAMP_HOLD_MS_MAX = 5000,         // largest timeout a DAMP command may ask for
