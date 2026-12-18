@@ -247,6 +247,9 @@ def _make_machine():
     class _M32:
         def __getitem__(self, a):
             return _w().mem32[a]
+
+        def __setitem__(self, a, v):
+            _w().mem32[a] = v
     m.mem32 = _M32()
     m.PWRON_RESET, m.WDT_RESET = 1, 3
     return m

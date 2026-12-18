@@ -100,6 +100,8 @@ static uint8_t hand_on_action(PowerStage *power, const KickerAction *action, Dri
                 // Kick / Damp Charge Hold drop CHARGE first, so the mode machine is broken: not fired
                 fault_code = F_FIRE_WHILE_CHARGING;
             } else {
+                // reset before the PIO starts: the pulse begins microseconds later, resetting after would wipe it
+                hal_pin_edges_reset(driver);
                 hal_driver_run(driver, action);
                 checks->fire_time_ms = hal_now_ms();
                 checks->pulse_pending = true;
@@ -115,14 +117,15 @@ static uint8_t hand_on_action(PowerStage *power, const KickerAction *action, Dri
 
             // Idle / Charge Mode / Not Ready stop every pass: only reset the latches once
             if (checks->pwm_started) {
-                // after the abort: the hold's last pulses before the stop must not count
-                hal_driver_arm_edge_check(driver);
                 checks->stop_time_ms = hal_now_ms();
                 checks->stop_pending = true;
                 checks->pwm_started = false;
 
-                // a stop ends the fire check, it cleared the latches the fire check waits on
+                // a stop ends the fire check, it resets the latches the fire check waits on
                 checks->pulse_pending = false;
+
+                // after the abort: the hold's last pulses before the stop must not count
+                hal_pin_edges_reset(driver);
             }
             break;
 
@@ -153,9 +156,9 @@ static void run_action(PowerStage *power, const KickerAction *action, DriverId d
         // ---- 10 ms after a fire or start PWM: the pin must have risen and fallen
         if (checks->pulse_pending && time_since(hal_now_ms(), checks->fire_time_ms) > pulse_check_ms) {
             checks->pulse_pending = false;
-            if (!hal_pulse_rise_seen(driver)) {
+            if (!hal_pin_rise_seen(driver)) {
                 fault_code = F_NO_PULSE_AFTER_FIRE;
-            } else if (!hal_pulse_fall_seen(driver)) {
+            } else if (!hal_pin_fall_seen(driver)) {
                 fault_code = F_STUCK_HIGH_AFTER_FIRE;
             }
         }
@@ -164,15 +167,15 @@ static void run_action(PowerStage *power, const KickerAction *action, DriverId d
         if (fault_code == NO_FAULT && checks->stop_pending
             && time_since(hal_now_ms(), checks->stop_time_ms) > pulse_check_ms) {
             checks->stop_pending = false;
-            if (hal_pulse_rise_seen(driver)) {
+            if (hal_pin_rise_seen(driver)) {
                 fault_code = F_PULSE_AFTER_STOP;
-            } else if (hal_driver_pin_high(driver)) {
+            } else if (hal_pin_high(driver)) {
                 fault_code = F_STUCK_HIGH_AFTER_STOP;
             }
         }
 
         // ---- nothing running, so the pin must be low
-        if (fault_code == NO_FAULT && hal_driver_idle(driver) && hal_driver_pin_high(driver)) {
+        if (fault_code == NO_FAULT && hal_driver_idle(driver) && hal_pin_high(driver)) {
             fault_code = F_STUCK_HIGH_AT_REST;
         }
 

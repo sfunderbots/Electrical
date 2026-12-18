@@ -46,12 +46,16 @@ class DriverChecks:
 
 class PowerStage:
     """Every safety rule for the four pins. Any fault forces all four safe; the firmware crashes one pass later."""
-    def __init__(self, constants, charge_pin, not_discharge_pin, kicker, chipper, now_ms):
+    def __init__(self, constants, charge_pin, not_discharge_pin, kicker, chipper, kick_edges, chip_edges, now_ms):
         self.constants = constants
         self._charge_pin = charge_pin
         self._not_discharge_pin = not_discharge_pin
         self._kicker = kicker
         self._chipper = chipper
+
+        # Board Pin Checks (Proven): each pin's edge latches and level, read off the RP2040, not the drivers
+        self._kick_edges = kick_edges
+        self._chip_edges = chip_edges
 
         # the reset pull-downs' state: CHARGE low, discharge on
         self._charge_pin.value(0)
@@ -93,10 +97,10 @@ class PowerStage:
     # ==================================================================== Kick/Chip Action
     def run_actions(self, kicker_action):
         """After the mode machine: the chart for kicker_action, then for the hardcoded chipper_action."""
-        self._run_action(kicker_action, self._kicker, self._kicker_checks, KICK_DRIVER)
-        self._run_action(self.chipper_action, self._chipper, self._chipper_checks, CHIP_DRIVER)
+        self._run_action(kicker_action, self._kicker, self._kick_edges, self._kicker_checks, KICK_DRIVER)
+        self._run_action(self.chipper_action, self._chipper, self._chip_edges, self._chipper_checks, CHIP_DRIVER)
 
-    def _run_action(self, action, driver, checks, driver_number):
+    def _run_action(self, action, driver, pin_edges, checks, driver_number):
         """The Kick/Chip Action chart for one driver."""
         pulse_check_ms = self.constants.PULSE_CHECK_MS
 
@@ -115,33 +119,33 @@ class PowerStage:
             # ---- 10 ms after a fire or start PWM: the pin must have risen and fallen
             if checks.pulse_pending and utime.ticks_diff(utime.ticks_ms(), checks.fire_time) > pulse_check_ms:
                 checks.pulse_pending = 0
-                if not driver.pulse_rise_seen:
+                if not pin_edges.rise_seen():
                     fault_code = P.F_NO_PULSE_AFTER_FIRE
-                elif not driver.pulse_fall_seen:
+                elif not pin_edges.fall_seen():
                     fault_code = P.F_STUCK_HIGH_AFTER_FIRE
 
             # ---- 10 ms after a stop PWM: no pulse, and the pin low
             if fault_code is None and checks.stop_pending and \
                     utime.ticks_diff(utime.ticks_ms(), checks.stop_time) > pulse_check_ms:
                 checks.stop_pending = 0
-                if driver.pulse_rise_seen:
+                if pin_edges.rise_seen():
                     fault_code = P.F_PULSE_AFTER_STOP
-                elif driver.pin_high():
+                elif pin_edges.pin_high():
                     fault_code = P.F_STUCK_HIGH_AFTER_STOP
 
             # ---- nothing running, so the pin must be low
-            if fault_code is None and driver.driver_idle() and driver.pin_high():
+            if fault_code is None and driver.driver_idle() and pin_edges.pin_high():
                 fault_code = P.F_STUCK_HIGH_AT_REST
 
             # ---- the action itself
             if fault_code is None:
-                fault_code = self._hand_on_action(action, driver, checks)
+                fault_code = self._hand_on_action(action, driver, pin_edges, checks)
 
         if fault_code is not None:
             self._fault(fault_code, driver_number)
             self._force_safe_action()
 
-    def _hand_on_action(self, action, driver, checks):
+    def _hand_on_action(self, action, driver, pin_edges, checks):
         """action? on the chart. Returns a fault code, or None if the action went to the driver."""
         action_type = action[0]
         fault_code = None
@@ -154,6 +158,8 @@ class PowerStage:
                 # Kick / Damp Charge Hold drop CHARGE first, so the mode machine is broken: not fired
                 fault_code = P.F_FIRE_WHILE_CHARGING
             else:
+                # reset before the PIO starts: the pulse begins microseconds later, resetting after would wipe it
+                pin_edges.reset()
                 driver.run(action)
                 checks.fire_time = utime.ticks_ms()
                 checks.pulse_pending = 1
@@ -167,14 +173,15 @@ class PowerStage:
 
             # Idle / Charge Mode / Not Ready stop every pass: only reset the latches once
             if checks.pwm_started:
-                # after the abort: the hold's last pulses before the stop must not count
-                driver.arm_edge_check()
                 checks.stop_time = utime.ticks_ms()
                 checks.stop_pending = 1
                 checks.pwm_started = 0
 
-                # a stop ends the fire check, it cleared the latches the fire check waits on
+                # a stop ends the fire check, it resets the latches the fire check waits on
                 checks.pulse_pending = 0
+
+                # after the abort: the hold's last pulses before the stop must not count
+                pin_edges.reset()
 
         else:
             # none, renew PWM, set duty: no rule, passed straight on

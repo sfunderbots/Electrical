@@ -35,12 +35,12 @@ void hal_write_not_discharge(uint8_t level) { not_discharge_level = level; }
 uint8_t hal_read_not_discharge(void) { return not_discharge_level; }
 bool hal_driver_selftest_ok(DriverId driver) { return drivers[driver].selftest_ok; }
 bool hal_driver_idle(DriverId driver) { return !drivers[driver].busy; }
-bool hal_driver_pin_high(DriverId driver) { return drivers[driver].pin_high; }
-bool hal_pulse_rise_seen(DriverId driver) { return drivers[driver].rise_seen; }
-bool hal_pulse_fall_seen(DriverId driver) { return drivers[driver].fall_seen; }
+bool hal_pin_high(DriverId driver) { return drivers[driver].pin_high; }
+bool hal_pin_rise_seen(DriverId driver) { return drivers[driver].rise_seen; }
+bool hal_pin_fall_seen(DriverId driver) { return drivers[driver].fall_seen; }
 void hal_driver_shutdown(DriverId driver) { drivers[driver].shut_down = true; }
 
-void hal_driver_arm_edge_check(DriverId driver)
+void hal_pin_edges_reset(DriverId driver)
 {
     drivers[driver].rise_seen = false;
     drivers[driver].fall_seen = false;

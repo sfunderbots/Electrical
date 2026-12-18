@@ -1,7 +1,6 @@
 # NEXT STATE LOGIC of the charge machine: which state comes next, and nothing else.
 # What each state outputs is in charge_output_logic.py.
 
-import utime
 from state_machines.charge_sm.charge_sm import (
     WAIT_FOR_BAT, NEW_CHARGE_FROM_BAT, INHIBITED, NOT_CHARGING, NEW_CHARGE, CHARGE_TOGGLE_RESET, CHARGE_TOGGLE_WAIT,
     CHARGE_STARTED, CHARGED_TO_50V, ASSUMING_CHARGED, CHARGE_TOGGLE, DISABLED, FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL,
@@ -72,8 +71,8 @@ class ChargeNextStateLogic:
         # default case: no state change, unless an arrow below is true
         next_state = None
 
-        # "time since last chg" on the chart
-        time_since_last_chg = utime.ticks_diff(now_ms, self._last_chg_time)
+        # from the power stage: counts from the real CHARGE edge
+        time_since_last_chg = inputs.time_since_last_chg
 
         # ---- end state
         if self.state == DISABLED:

@@ -183,17 +183,6 @@ _SM0_ADDR = 0x0D4
 _SM0_PINCTRL = 0x0DC
 _SM_STRIDE = 0x18
 
-# RP2040 IO_BANK0 interrupt registers (datasheet 2.19.6): the edge interrupt switches itself off through these
-_IO_BANK0_BASE = 0x40014000
-_INTR0 = 0x0F0                  # raw edges, write 1 to clear
-_PROC0_INTE0 = 0x100            # core 0's interrupt enables
-_ATOMIC_SET = 0x2000            # write-to-set alias of any register
-_ATOMIC_CLEAR = 0x3000          # write-to-clear alias
-_GPIOS_PER_REGISTER = 8
-_BITS_PER_GPIO = 4
-_EDGE_LOW_BIT = 2
-_EDGE_HIGH_BIT = 3
-
 # Fields inside those registers
 _PC_MASK = 0x1F
 _SIDE_EN_BIT = 1 << 30
@@ -222,12 +211,6 @@ class Kicker:
 
         # after shutdown() every call does nothing, whoever calls; only a reboot clears it
         self.locked_out = False
-
-        # The power stage's pin checks: 1 = the pin went high / low since the last fire or stop.
-        # Only the driver clears them, it alone knows the moment of the fire or stop.
-        self.pulse_rise_seen = 0
-        self.pulse_fall_seen = 0
-        self._setup_edge_interrupt()
 
         # PWM streaming state
         self.pwm_running = False
@@ -282,45 +265,6 @@ class Kicker:
         """Which PIO instruction is running now."""
         return machine.mem32[self._register_base + _SM0_ADDR] & _PC_MASK
 
-    # ------------------------------------------------------------------ edge latches (power stage pin checks)
-    def _setup_edge_interrupt(self):
-        """One hard interrupt on both edges of the pin, left off until the first fire or stop."""
-        register_offset = (self._pin_no // _GPIOS_PER_REGISTER) * 4
-        field_shift = (self._pin_no % _GPIOS_PER_REGISTER) * _BITS_PER_GPIO
-
-        # Worked out once: the interrupt may not allocate, and these addresses are too big for a small int
-        self._edge_mask = (1 << (field_shift + _EDGE_LOW_BIT)) | (1 << (field_shift + _EDGE_HIGH_BIT))
-        self._raw_edges_address = _IO_BANK0_BASE + _INTR0 + register_offset
-        self._enable_set_address = _IO_BANK0_BASE + _PROC0_INTE0 + register_offset + _ATOMIC_SET
-        self._enable_clear_address = _IO_BANK0_BASE + _PROC0_INTE0 + register_offset + _ATOMIC_CLEAR
-
-        # Hard: a soft interrupt could run after the fall and miss a 4 us rise (30 kHz, 12 %)
-        self._edge_irq = self._pin.irq(handler=self._edge_handler, trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING,
-                                       hard=True)
-        machine.mem32[self._enable_clear_address] = self._edge_mask
-
-    def _edge_handler(self, pin):
-        """Hard interrupt: latch the edge it saw, switch itself off once both are in (a PWM would flood it)."""
-        edge_flags = self._edge_irq.flags()
-        if edge_flags & Pin.IRQ_RISING:
-            self.pulse_rise_seen = 1
-
-        if edge_flags & Pin.IRQ_FALLING:
-            self.pulse_fall_seen = 1
-
-        if self.pulse_rise_seen and self.pulse_fall_seen:
-            machine.mem32[self._enable_clear_address] = self._edge_mask
-
-    def arm_edge_check(self):
-        """Clear both latches and old edges, then switch the edge interrupt back on."""
-        # after a shutdown the interrupt stays off
-        if not self.locked_out:
-            machine.mem32[self._enable_clear_address] = self._edge_mask
-            machine.mem32[self._raw_edges_address] = self._edge_mask
-            self.pulse_rise_seen = 0
-            self.pulse_fall_seen = 0
-            machine.mem32[self._enable_set_address] = self._edge_mask
-
     # ------------------------------------------------------------------ status
     def idle(self):
         """No command queued or running (stalled on the first pull)."""
@@ -329,10 +273,6 @@ class Kicker:
     def driver_idle(self):
         """The power stage's kicker_idle / chipper_idle: no hold, nothing queued or running in the PIO."""
         return not self.pwm_running and self.idle()
-
-    def pin_high(self):
-        """The power stage's pin_high: the pin reads high now (the PIO drives it, the input still reads it)."""
-        return self._pin.value() == 1
 
     def pin_level(self):
         """The pin right now, for telemetry."""
@@ -373,9 +313,6 @@ class Kicker:
 
         if can_fire:
             words = self.pulse_words(width_us)
-
-            # cleared before the PIO starts: the pulse begins microseconds later, clearing after would wipe it
-            self.arm_edge_check()
             self.push(words)
 
             self._remember_pulse_time()
@@ -395,9 +332,6 @@ class Kicker:
                                            self.constants.DAMP_SEGMENT_MS * 1000)
             self.pwm_running = True
             self._pwm_queued = False
-
-            # before the first segment goes in, as for a fire
-            self.arm_edge_check()
             self.service()
 
         return can_start
@@ -495,7 +429,6 @@ class Kicker:
         self.pwm_running = False
         self._pwm_periods_left = 0
         try:
-            machine.mem32[self._enable_clear_address] = self._edge_mask
             self._sm.exec(self._idle_pc)
             self._sm.active(0)
         finally:

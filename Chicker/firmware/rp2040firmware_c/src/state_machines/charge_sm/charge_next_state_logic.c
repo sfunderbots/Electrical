@@ -56,8 +56,8 @@ static int next_state_from_current_state(const ChargeSM *charge_sm, uint32_t now
     // default case: no state change, unless an arrow below is true
     int next_state = NO_STATE_CHANGE;
 
-    // "time since last chg" on the chart
-    int32_t time_since_last_chg = time_since(now_ms, charge_sm->last_chg_time_ms);
+    // "time since last chg" on the chart, from the power stage: counts from the real CHARGE edge
+    int32_t time_since_last_chg = inputs->time_since_last_chg;
     int32_t time_in_state = time_since(now_ms, charge_sm->state_start_time_ms);
 
     switch (charge_sm->state) {

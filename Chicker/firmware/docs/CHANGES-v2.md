@@ -51,8 +51,8 @@ Everything that goes on the board is in `Chicker/firmware/rp2040firmware/`, grou
 |---|---|
 | `main.py` | drives the power pins safe before anything else, runs the loop, lands safe on any exception |
 | `constants.py` | every constant, each tagged with where it came from (`[Henry]`, `[RC26]` RoboCup 2026, `[BENCH]` to measure, ...) |
-| `loop.py` (was `loop.py`) | one loop pass, in this order: sensors, supervisor (Ready line, CAN Receive), break-beam, mode, kicker action, charge, power pins, supervisor (CAN Send). The only place signals move between machines |
-| `supervisor.py` | chart page 1: the Ready line, CAN Receive, Send Reject Event, CAN Send |
+| `loop.py` (was `loop.py`) | one loop pass, in this order: sensors, supervisor (Heartbeat and Shell, Ready line, CAN Receive), break-beam, mode, kicker action, charge, power pins, supervisor (CAN Send). The only place signals move between machines |
+| `supervisor.py` | chart page 1: Heartbeat and Shell, the Ready line, CAN Receive, Send Reject Event, CAN Send |
 | `state_machines/mode_sm/` | the mode machine (chart pages 2–4: Mode, Kick and Damp sheets, 26 states): `mode_sm.py` (states, inputs, Renew Command, Assign Kick), next state logic, output logic, each one switch over every state with a divider per sheet |
 | `state_machines/charge_sm/` | the charge machine (chart page 5): `charge_sm.py` (states, inputs), next state logic, output logic |
 | `state_machines/sm_base.py` | shared parts every machine uses: `_change_state`, the time since the state started, `capped` |
@@ -99,11 +99,14 @@ power stage below it enforces the dead time on its own.
   mode machine goes to Not Ready, which stops charging, dumps the caps, disarms the kick and stops the damping PWM,
   all in the same loop pass. A single kick pulse already in flight finishes (at most 5 ms).
 * **Heartbeat:** any recognised frame from the Pi counts (not an invalid or unhandled one); **5 s** without one →
-  `ready = 0` and one `EV_HEARTBEAT_LOST` event. STATUS `FL_HEARTBEAT_OK` uses the same 5 s. The board doesn't act on
+  `ready = 0` and one `EV_HEARTBEAT_LOST` event; when it comes back, one `EV_HEARTBEAT_ACQUIRED` with an
+  `EV_SHELL_READING`. STATUS `FL_HEARTBEAT_OK` uses the same 5 s. The board doesn't act on
   commands until the first frame arrives.
 * **Battery:** OK above **14.4 V** (up to 17.0 V); low again at **14.0 V** or below, or above **17.0 V**. The gap
-  stops it flickering while a charge sags the pack. 3 readings in a row before it flips.
-* **Shell off** (average reed voltage 1.2 V or more) → `ready = 0`, only while the shell monitor is on. The reed is read
+  stops it flickering while a charge sags the pack.
+* **Shell off** (average reed voltage 1.2 V or more), or not read yet → `ready = 0`, only while the shell monitor is on.
+  A disconnected reed is not a shell fault: `ready` stays up and `EV_SHELL_FAILURE` is sent once each time the
+  reading turns disconnected. The reed is read
   on GPIO28 (flywire from the SHELL_OFF net): 0 V = on, 1.65 V = off, 3.3 V = disconnected. Shorted reed wires also
   read 0 V, so they look like "on". A full dump still takes ~7 s.
 * **Ignoring the shell:** `SHELL_MONITOR_ON_AT_BOOT = False` in `constants.py`, or the Pi sends `0x2A3 [0]` (taken
@@ -113,8 +116,9 @@ power stage below it enforces the dead time on its own.
   `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). Every
   reading sets on, off or disconnected straight from the average (below 1.2 V = on), with no wait.
 * **When `ready` comes back**, the board goes to Idle (caps dumped), so nothing charges until the Pi asks.
-* **Commands:** only good frames (known ID, right length) are acted on. A command while `ready == 0` is rejected
-  (`NOT_READY`, or `FAULTED` once the charger is disabled), not saved for later. Commands wait in the supervisor in
+* **Commands:** only good frames (known ID, right length) are acted on. An unknown ID inside the chicker block
+  `0x2A0`–`0x2AF` is rejected (`UNKNOWN_ID`); outside it the frame is another board's and is ignored. A command while
+  `ready == 0` is rejected (always `NOT_READY`), not saved for later. Commands wait in the supervisor in
   the order they arrived, one handed to the mode machine per loop pass (up to 8 waiting; more are rejected). The same
   reject (CAN id and reason) is sent at most once a second. A bad frame changes nothing.
 
@@ -149,7 +153,7 @@ power stage below it enforces the dead time on its own.
 ### Damp (`mode_sm/`, Damp sheet, chart page 4)
 
 * **DAMP** → once the last pulse was ≥ 500 ms ago and HV ≥ **180 V**: hold the charge → wait for DONE low → Initial
-  Kick (from the command, default 800 µs) → **5 × PW** after it ends (4 ms at 800 µs, a placeholder to tune) → PWM
+  Kick (from the command, default 800 µs) → **5 × PW** from its start (4 ms at 800 µs, a placeholder to tune) → PWM
   hold with the RoboCup HV adjustment every **25 ms**.
 * **The damp ends** at its timeout (from the command, default 3 s, counted from the PWM start or the last DAMP) or
   when HV falls to **30 V** (the plunger can't hold the ball below that, so the Pi is told it failed; to tune if it
@@ -174,7 +178,8 @@ power stage below it enforces the dead time on its own.
   at any point", so a short top-off pulse that is already over still counts. No edge → fault (UVLO / thermal).
 * At **4500 ms** after the toggle: DONE low → Assuming Charged; DONE still high → fault (too slow).
 * Top-off every **5 s** (Charge Toggle: CHARGE low for one loop pass, then a new cycle), as at RoboCup.
-* New cycles never start closer than **500 ms** apart, measured from the real CHARGE edge.
+* New cycles never start closer than **500 ms** apart, measured from the real CHARGE edge (the power stage's
+  `time_since_last_chg`).
 * **2 s** wait after the battery appears before the first charge; **50 ms** with CHARGE low before a new charge.
 * **Overvoltage:** HV ≥ **225 V** on 3 readings in a row → fault. This is the only HV-based rule.
 * **Every fault ends in Disabled, which is one-way** (until a power cycle): CHARGE low, caps dumped, `EV_FAULT` with
@@ -199,10 +204,8 @@ power stage below it enforces the dead time on its own.
   The mode machine times its waits from it (500 ms spacing, the settle after the Initial Kick, the 50 ms coil wait).
 * The mode machine only asks for actions (fire, start / renew / stop PWM, set duty); the power stage checks each
   one and hands it to the driver's `run()`.
-* **Pin checks (2026-12-16):** one hard interrupt on both edges of the pin sets `pulse_rise_seen` /
-  `pulse_fall_seen` and switches itself off once both are in, so a 30-40 kHz PWM can't flood it. A fire or start PWM
-  clears them before the PIO starts; after a stop the power stage clears them (`arm_edge_check`), once. `pin_high()` reads the pin, `driver_idle()` is no
-  hold and nothing in the PIO.
+* **Pin checks (2026-12-18):** the driver has no edge interrupt any more; the power stage reads the pin itself
+  (below). `driver_idle()` is no hold and nothing in the PIO.
 * **Lockout:** after `shutdown()` every call (fire, start, renew, set duty, stop, service) does nothing, whoever
   calls; only a reboot clears it.
 * **The chipper** is a second `Kicker` on CHIP, PIO0 state machine 1, with its own self-test. Nothing asks it for a
@@ -219,6 +222,9 @@ power stage below it enforces the dead time on its own.
 * **Pin checks on KICK / CHIP:** 10 ms after a fire the pin must have risen and fallen, 10 ms after a stop PWM no
   pulse and the pin low, and whenever the driver is idle the pin low. Only the first stop after a start PWM is
   checked (`pwm_started`): Idle, Charge Mode and Not Ready stop every pass, which kept restarting the check. The boot self-test is checked every pass.
+* The pin checks (2026-12-18) read the RP2040's own edge latches (IO_BANK0 raw interrupt bits, `board.py`
+  `PinEdges`), no interrupt handler: `pulse_rise_seen` / `pulse_fall_seen` / `pin_high`. The latches are reset just
+  before a fire or start PWM, and after the first stop.
 * Every CHARGE / ~DISCHARGE write is read back. Asking for CHARGE and the discharge at once is a fault.
 * **Every fault** sets the EV_FAULT (b = HV, c = driver or pin), forces all four outputs safe (drivers shut down,
   CHARGE low, discharge on), and the firmware crashes one pass later, after CAN Send. `main.py` then blinks that
@@ -260,7 +266,7 @@ Changes for the Pi (mode review T-4):
   new `EV_SAFE_CHG_DONE` (11);
 * new events (2026-12-16, supervisor chart): `EV_HEARTBEAT_ACQUIRED` (8, b = HV), sent
   with `EV_SHELL_READING` when the heartbeat comes back; `EV_SHELL_FAILURE` (10, next to `EV_SHELL_READING`, same
-  values: a = 2 reed disconnected, b = shell mV, c = monitor on) when the reed is disconnected. `EV_SAFE_CHG_DONE`
+  values: a = 2 reed disconnected, b = shell dV, c = monitor on) when the reed is disconnected. `EV_SAFE_CHG_DONE`
   moved from 10 to 11;
 * event values (2026-12-16): HV (dV) is always in b when an event carries it. `EV_BOOT` FW version moved to c;
   `EV_ARM_EXPIRED` HV added in b, armed moved to c; `EV_CMD_REJECTED` b = command kind, c = reason (were c and b);
@@ -281,6 +287,9 @@ Changes for the Pi (mode review T-4):
   `F_KICKER_SELFTEST` = 5; 15 `F_STUCK_HIGH_AFTER_STOP`, was `F_KICKER_READBACK` = 6); `F_KICKER_REFUSED` (7)
   removed. Every power-stage code blinks one long (1.5 s) blink first. Then 1-4 charge (`F_OVERVOLT` renamed
   `F_CHG_OVERVOLT`, `F_CHG_NOT_GRANTED` = 4 new), 5 `F_CAN_INIT`, 6 `F_CRASH`, 7-10 unused.
+* Supervisor (2026-12-18): a command refused while not ready is always `REJ_NOT_READY` (`REJ_FAULTED` is no longer
+  sent); an unknown ID inside `0x2A0`–`0x2AF` gets `REJ_UNKNOWN_ID`, outside it nothing; a disconnected reed sends
+  `EV_SHELL_FAILURE` once and no longer drops `ready`.
 * Charge Toggle Wait (2026-12-16) waits for the power stage's `charge_on` (the charge machine's `charge_pin` input
   renamed): it leaves on `time since last chg >= 50 && charge_on == 1`, so a CHARGE held back waits instead of a
   false UVLO/thermal fault. If CHARGE is not granted within 1 s (`CHARGE_GRANT_TIMEOUT_MS`), the new Charge not
@@ -339,9 +348,9 @@ pulse length, no kick while idle, ...).
 
 ## Not done yet
 
-* The simulator, for the new machines (above), and for the power stage: its kicker fakes have no edge interrupt,
-  `pin_high()` or chipper, and `test_l4_power_stage.py` uses the old interlock.
-* A board import and a bench run of the new power stage (the edge interrupt and the chipper's PIO).
+* The simulator, for the new machines (above), and for the power stage: it models the KICK / CHIP edge latches
+  (2026-12-18), but `test_l4_power_stage.py` uses the old interlock.
+* A board import and a bench run of the new power stage (the edge latches and the chipper's PIO).
 * `bench/bring_up.py` (the staged hardware bring-up) still uses the old charge ceiling, an immediate-kick option from
   an early protocol draft and the old mode names (telemetry now prints `mode=IdleMode`); its tests are skipped. It is
   rewritten once the bench charge ceiling / `safe_chg` question is decided (charge review element 9).

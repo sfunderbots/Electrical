@@ -35,7 +35,7 @@ FAULT_STATES = (FAULT_OVERVOLTAGE, FAULT_UVLO_THERMAL, FAULT_TOO_SLOW, SAFE_CHAR
 class ChargeInputs:
     """Everything the charge machine reads, filled by loop.py every loop pass."""
     __slots__ = ("battery_ok", "chg_stop_mode_ctrl", "chg_hold_mode_ctrl", "done_state", "done_latched",
-                 "charge_on", "HV_voltage")
+                 "charge_on", "time_since_last_chg", "HV_voltage")
 
     def __init__(self):
         # battery monitor: 1 = 14.4-17.0 V, stays on down to 14.0 V
@@ -55,6 +55,9 @@ class ChargeInputs:
 
         # 1 = the power stage has granted CHARGE high
         self.charge_on = 0
+
+        # power stage: ms since CHARGE last went high (boot counts)
+        self.time_since_last_chg = 0
 
         # only for the overvoltage ANY STATE box
         self.HV_voltage = 0.0
@@ -87,10 +90,6 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         self.event = None
 
         # What the arrows depend on
-        # "time since last chg" counts from here; boot counts, the 2 s battery wait outlasts the 500 ms GUARD
-        self._last_chg_time = now_ms
-
-        self._prev_charge_on = 0               # charge_on on the previous pass
         self._overvolt_readings = 0            # readings in a row at or above OVERVOLT_V
 
     # ==================================================================== called by loop.py
@@ -99,14 +98,7 @@ class ChargeSM(StateMachine, ChargeNextStateLogic, ChargeOutputLogic):
         Runs once per main loop pass.
         Picks the next state from the inputs, then sets the outputs. One arrow at most per pass.
         """
-        # 1. "time since last chg" starts when the CHARGE pin really goes high.
-        #    The power stage can hold it back (dead time, kicker busy).
-        if inputs.charge_on == 1 and self._prev_charge_on == 0:
-            self._last_chg_time = now_ms
-
-        self._prev_charge_on = inputs.charge_on
-
-        # Count readings in a row, one noisy reading is not an overvoltage
+        # 1. Count readings in a row, one noisy reading is not an overvoltage
         if inputs.HV_voltage >= self.constants.OVERVOLT_V:
             self._overvolt_readings += 1
         else:

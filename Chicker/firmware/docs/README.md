@@ -13,7 +13,7 @@
 
 | Folder | What is in it |
 |---|---|
-| `plans/` | `BOARD-TEST-PLAN.md`; chart changes not drawn yet go here too, deleted once drawn |
+| `plans/` | `BOARD-TEST-PLAN.md`; `CHART-CHANGES-PLAN.md`, chart changes not drawn yet, deleted once drawn |
 | `reviews/` | the October charge, mode and coupled reviews: every element of the first two charts, what was agreed and why |
 
 `CHANGES-v2.md` stays at the top: it is the summary for the team. Older plans, session notes, chart checklists and

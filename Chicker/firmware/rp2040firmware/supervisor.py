@@ -1,5 +1,6 @@
-# Supervisor, chart page 1: no states, only the Ready line and three flowcharts.
+# Supervisor, chart page 1: no states, only the Ready line and four flowcharts.
 #
+#   heartbeat_and_shell Heartbeat and Shell: heartbeat_ok, shell_fault and their events, every pass before Ready
 #   update_ready        Ready: battery_ok && heartbeat_ok && !shell_fault && !charger_disabled
 #   receive_frame       CAN Receive: every frame from the Pi (or typed on the USB console)
 #   send_reject_event   Send Reject Event: at most once per REJECT_EVENT_GAP_MS for the same CAN id and reason
@@ -12,6 +13,7 @@
 import utime
 from comms import protocol as P
 from comms import console
+from hardware import sensors
 
 # Code-only guard, not on the charts: a spamming Pi can't fill memory
 COMMAND_QUEUE_MAX = 8
@@ -22,10 +24,10 @@ class Supervisor:
     Decides if the board is ready, takes the Pi's frames, and sends events and STATUS back.
 
     Functions:
-      1. update_ready: the Ready line, every loop pass before CAN Receive
-      2. receive_frame: CAN Receive, for every frame
-      3. send_reject_event: tells the Pi a frame was not acted on
-      4. not_ready_reason: why a command was refused
+      1. heartbeat_and_shell: Heartbeat and Shell, every loop pass before Ready
+      2. update_ready: the Ready line, every loop pass before CAN Receive
+      3. receive_frame: CAN Receive, for every frame
+      4. send_reject_event: tells the Pi a frame was not acted on
       5. queue_event: any machine's event, sent by CAN Send
       6. status_flags: STATUS byte 1
       7. can_send: CAN Send, every loop pass after every machine has run
@@ -40,16 +42,20 @@ class Supervisor:
         # commands waiting for the mode machine, oldest first, one handed over per loop pass
         self.commands = []
 
-        # ---- the Ready line's inputs, kept for the reject reason and STATUS byte 1
+        # ---- set by Heartbeat and Shell, read by Ready and STATUS byte 1
         self.heartbeat_ok = False
         self.shell_fault = False
-        self.charger_disabled = False
 
-        # ---- set by the Pi's SHELL_MONITOR frame, lasts until reboot
+        # ---- set by the Pi's SHELL_MONITOR frame, lasts until reboot (start value 1)
         self.shell_monitor_on = constants.SHELL_MONITOR_ON_AT_BOOT
 
-        # ---- heartbeat timer (sensors): None until the first recognised frame
+        # ---- heartbeat timer: None until the first recognised frame ("never started")
         self.heartbeat_time = None
+
+        # ---- Heartbeat and Shell's last-pass values, for its "changed" diamonds
+        self._last_heartbeat_ok = False
+        self._last_shell_reading = sensors.SHELL_NOT_READ_YET
+        self._last_shell_monitor_on = self.shell_monitor_on
 
         # code-only diagnostics, printed in the USB telemetry
         self.frames_recognised = 0
@@ -72,25 +78,78 @@ class Supervisor:
         self._prev_status_flags = -1
         self._prev_status_fault = -1
 
+    # ==================================================================== Heartbeat and Shell
+    def heartbeat_and_shell(self, now_ms, shell_reading, shell_avg_voltage, HV_voltage):
+        """Heartbeat and Shell: every pass, before Ready. Sets heartbeat_ok and shell_fault, asks for their events."""
+        # voltages are sent in tenths of a volt (3.3 V = 33)
+        HV_tenths = int(HV_voltage * 10)
+        shell_tenths = int(shell_avg_voltage * 10)
+        shell_monitor_on = 1 if self.shell_monitor_on else 0
+
+        # ---- heartbeat timer never started?
+        if self.heartbeat_time is None:
+            self.heartbeat_ok = False
+        else:
+            time_since_heartbeat_ms = utime.ticks_diff(now_ms, self.heartbeat_time)
+            self.heartbeat_ok = time_since_heartbeat_ms < self.constants.HEARTBEAT_TIMEOUT_MS
+
+        # ---- shell_reading?
+        if shell_reading == sensors.SHELL_IS_ON:
+            self.shell_fault = False
+        elif shell_reading == sensors.SHELL_IS_DISCONNECTED:
+            # an unplugged reed gives no information, so it isn't a fault; the Pi is told instead
+            self.shell_fault = False
+
+            # only on the change, the chart runs every pass and would flood CAN
+            if shell_reading != self._last_shell_reading:
+                self.queue_event(P.EV_SHELL_FAILURE, shell_reading, shell_tenths, shell_monitor_on)
+        else:
+            # off, or not read yet: a fault only while the Pi has the monitor on
+            self.shell_fault = self.shell_monitor_on
+
+        # ---- heartbeat low to high: a (re)started Pi learns whether the shell monitor is on
+        if self.heartbeat_ok and not self._last_heartbeat_ok:
+            self.queue_event(P.EV_SHELL_READING, shell_reading, shell_tenths, shell_monitor_on)
+            self.queue_event(P.EV_HEARTBEAT_ACQUIRED, 0, HV_tenths, 0)
+
+        # ---- heartbeat high to low; gaps tell a flaky link from a clean drop, HV says if the bank was charged
+        if not self.heartbeat_ok and self._last_heartbeat_ok:
+            self.queue_event(P.EV_HEARTBEAT_LOST, self.hb_gaps, HV_tenths, 0)
+
+        self._last_heartbeat_ok = self.heartbeat_ok
+
+        # ---- a new shell reading, or the Pi turned the monitor on or off
+        shell_reading_changed = shell_reading != self._last_shell_reading
+        shell_monitor_changed = self.shell_monitor_on != self._last_shell_monitor_on
+        if shell_reading_changed or shell_monitor_changed:
+            self.queue_event(P.EV_SHELL_READING, shell_reading, shell_tenths, shell_monitor_on)
+
+        self._last_shell_reading = shell_reading
+        self._last_shell_monitor_on = self.shell_monitor_on
+
     # ==================================================================== Ready
-    def update_ready(self, battery_ok, heartbeat_ok, shell_fault, charger_disabled):
+    def update_ready(self, battery_ok, charger_disabled):
         """Ready line: every input must be good before the board takes commands or charges."""
-        self.heartbeat_ok = heartbeat_ok
-        self.shell_fault = shell_fault
-        self.charger_disabled = charger_disabled
-        all_good = battery_ok and heartbeat_ok and not shell_fault and not charger_disabled
+        all_good = battery_ok and self.heartbeat_ok and not self.shell_fault and not charger_disabled
         self.ready = 1 if all_good else 0
 
     # ==================================================================== CAN Receive
     def receive_frame(self, can_id, data, now_ms):
         """CAN Receive: one frame from the Pi. Only recognised frames restart the heartbeat timer."""
-        # Valid ID, length, option byte?
+        constants = self.constants
+
+        # ID in the chicker block 0x2A0-0x2AF? Only the Pi sends there, so an unknown ID inside it is a Pi bug
+        in_chicker_block = constants.CAN_ID_BLOCK_FIRST <= can_id <= constants.CAN_ID_BLOCK_LAST
+
+        # outside the block is another board's frame (the Tinymovrs): Frame Processed, no event
+        if in_chicker_block:
+            self._receive_chicker_frame(can_id, data, now_ms)
+
+    def _receive_chicker_frame(self, can_id, data, now_ms):
+        """CAN Receive from "Valid ID, length, option byte?" on, for a frame in the chicker block."""
         commands, reject_reason = P.decode(can_id, data, self.constants)
-        if reject_reason == P.REJ_UNKNOWN_ID:
-            # another board's frame, so no event
-            pass
-        elif reject_reason:
-            # Invalid frame: nothing changes, nothing is de-armed, heartbeat timer not restarted
+        if reject_reason:
+            # Invalid frame (an unknown ID too): nothing changes, nothing is de-armed, heartbeat timer not restarted
             self.send_reject_event(can_id, reject_reason, 0, now_ms)
         else:
             for command in commands:
@@ -113,8 +172,7 @@ class Supervisor:
                 elif command.kind in P.COMMAND_KINDS:
                     if not self.ready:
                         # not acted on, not saved for later
-                        reject_reason = self.not_ready_reason()
-                        self.send_reject_event(command.can_id, reject_reason, command.kind, now_ms)
+                        self.send_reject_event(command.can_id, P.REJ_NOT_READY, command.kind, now_ms)
                     # Code-only guard, not on the charts: a spamming Pi can't fill memory
                     elif len(self.commands) >= COMMAND_QUEUE_MAX:
                         self.send_reject_event(command.can_id, P.REJ_KICKER_UNAVAILABLE, command.kind, now_ms)
@@ -140,22 +198,12 @@ class Supervisor:
         # Same reject < 1 s ago?
         sent_recently = same_reject and time_since_reject < self.constants.REJECT_EVENT_GAP_MS
 
-        # CAN_SEND_REJECT_EVENTS: code-only switch, team still deciding on reject events
-        if self.constants.CAN_SEND_REJECT_EVENTS and not sent_recently:
+        if not sent_recently:
             self.queue_event(P.EV_CMD_REJECTED, can_id, command_kind, reject_reason)
 
             # Remember the CAN id, reason and time
             self._prev_reject = (can_id, reject_reason)
             self._prev_reject_time = now_ms
-
-    def not_ready_reason(self):
-        """Why a command was refused: FAULTED when the charger is disabled."""
-        if self.charger_disabled:
-            reject_reason = P.REJ_FAULTED
-        else:
-            reject_reason = P.REJ_NOT_READY
-
-        return reject_reason
 
     # ==================================================================== CAN Send
     def queue_event(self, event_code, value_a, value_b, value_c):

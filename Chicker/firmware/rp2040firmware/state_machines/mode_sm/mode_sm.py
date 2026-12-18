@@ -29,7 +29,7 @@ DAMP_READY = const(12)               # "Damp Ready": waits for a DAMP
 WAIT_FOR_SPACING_AND_HV = const(13)  # "Wait for Spacing and HV": 500 ms since the last pulse, HV >= 180 V
 DAMP_CHARGE_HOLD = const(14)         # "Damp Charge Hold": waits for done == 0
 INITIAL_KICK = const(15)             # "Initial Kick": throws the plunger out to meet the ball (one pass)
-WAIT_FOR_SETTLE = const(16)          # "Wait for Settle": 5 x PW after the Initial Kick ends
+WAIT_FOR_SETTLE = const(16)          # "Wait for Settle": 5 x PW from the Initial Kick's start
 START_DAMPING_PWM = const(17)        # "Start Damping PWM" (one pass)
 WAIT = const(18)                     # "Wait": the PWM holds the ball
 RENEW_DAMP = const(19)               # "Renew Damp": a repeat DAMP, renew the PWM (one pass)

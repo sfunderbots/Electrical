@@ -50,6 +50,9 @@ typedef struct {
     // 1 = the power stage has granted CHARGE high
     uint8_t charge_on;
 
+    // power stage: ms since CHARGE last went high (boot counts)
+    int32_t time_since_last_chg;
+
     // only for the overvoltage ANY STATE box
     float HV_voltage;
 } ChargeInputs;
@@ -70,12 +73,6 @@ typedef struct {
     Event event;
 
     // ---- what the arrows depend on
-    // "time since last chg" counts from here; boot counts, the 2 s battery wait outlasts the 500 ms GUARD
-    uint32_t last_chg_time_ms;
-
-    // charge_on on the previous pass
-    uint8_t prev_charge_on;
-
     // readings in a row at or above OVERVOLT_V
     uint32_t overvolt_readings;
 } ChargeSM;

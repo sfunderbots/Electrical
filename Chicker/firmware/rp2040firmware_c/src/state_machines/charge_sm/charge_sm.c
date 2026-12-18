@@ -27,22 +27,12 @@ void charge_sm_init(ChargeSM *charge_sm, const Constants *constants, uint32_t no
     charge_sm->event = (Event){ .code = EV_NONE };
 
     // What the arrows depend on
-    charge_sm->last_chg_time_ms = now_ms;
-    charge_sm->prev_charge_on = 0;
     charge_sm->overvolt_readings = 0;
 }
 
 void charge_sm_update_state(ChargeSM *charge_sm, uint32_t now_ms, const ChargeInputs *inputs)
 {
-    // 1. "time since last chg" starts when the CHARGE pin really goes high.
-    //    The power stage can hold it back (dead time, kicker busy).
-    if (inputs->charge_on == 1 && charge_sm->prev_charge_on == 0) {
-        charge_sm->last_chg_time_ms = now_ms;
-    }
-
-    charge_sm->prev_charge_on = inputs->charge_on;
-
-    // Count readings in a row, one noisy reading is not an overvoltage
+    // 1. Count readings in a row, one noisy reading is not an overvoltage
     if (inputs->HV_voltage >= charge_sm->constants->OVERVOLT_V) {
         charge_sm->overvolt_readings += 1;
     } else {

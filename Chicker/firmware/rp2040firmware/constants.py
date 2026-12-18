@@ -109,7 +109,7 @@ DAMP_MIN_HV = 180.0              # [Henry] damp "HV >= 180" before Charge Hold (
 DAMP_INITIAL_KICK_US = 800       # [RC26] Initial Kick pulse width (mode note DMP-2)
 # [Henry] only a tap to push the plunger out, never a full kick
 DAMP_INITIAL_KICK_MAX_US = 1000
-DAMP_SETTLE_PW_MULTIPLE = 5      # [RC26] Wait for Settle: "5 x PW" after the Initial Kick ends (800 us -> 4 ms).
+DAMP_SETTLE_PW_MULTIPLE = 5      # [Henry] Wait for Settle: 5 x PW from the Initial Kick's start (800 us -> 4 ms).
                                  #        Placeholder for coarse tuning
 DAMP_HOLD_MS_DEFAULT = 3000      # [RC26] damp timeout when the DAMP command doesn't give one
 DAMP_HOLD_MS_MAX = 5000          # largest timeout a DAMP command may ask for
@@ -152,6 +152,9 @@ CAN_ID_STATUS = 0x2A8            # board -> robot  periodic status
 CAN_ID_EVENT = 0x2A9             # board -> robot  events
 CAN_ID_LEGACY = 0x2AA            # old [mode, value u16, duty] frame
 CAN_ID_SELFTEST = 0x2AF          # loopback self-test only, never on the bus
+# CAN Receive: an unknown ID inside this block gets a reject event, outside it is another board's
+CAN_ID_BLOCK_FIRST = 0x2A0
+CAN_ID_BLOCK_LAST = 0x2AF
 LEGACY_PROTOCOL_ENABLED = True
 CAN_HW_FILTER = True             # MCP2515 accepts only 0x2A0-0x2AF
 CAN_FILTER_MASK = 0x7F0
@@ -161,8 +164,6 @@ CAN_TX_ENABLED = True
 CAN_LOOPBACK_SELFTEST = True
 STATUS_PERIOD_MS = 50            # 20 Hz status to the Pi
 STATUS_MIN_GAP_MS = 5            # extra status frames on changes, rate limited
-# Code-only switch, not on the charts: team still deciding on reject events
-CAN_SEND_REJECT_EVENTS = True    # [T-2, pending team] send a CMD_REJECTED event for a bad / unusable command
 # the same reject (CAN id and reason) is sent at most once in this time
 REJECT_EVENT_GAP_MS = 1000
 

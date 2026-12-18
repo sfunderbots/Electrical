@@ -39,7 +39,8 @@ def run(target_v=60.0, mode="hold", freq_hz=30000, duty_pct=12.0, hold_ms=1500, 
     from hardware.board import Board                        # firmware modules (importing Board sets up every pin safely)
     from hardware.power_stage import PowerStage
     board = Board(constants)
-    power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper, utime.ticks_ms())
+    power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper,
+                       board.kick_edges, board.chip_edges, utime.ticks_ms())
     kicker = board.kicker
     meta = {"mode": mode, "target_v": target_v, "freq_hz": freq_hz, "duty_pct": duty_pct, "hold_ms": hold_ms,
             "initial_kick_us": constants.DAMP_INITIAL_KICK_US if initial_kick else 0}
@@ -115,14 +116,14 @@ def _charge_to(board, power, target_v):
 
 def _capture_kick_and_hold(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick):
     """DMA records in the background: start recording, 20 ms of plain bank as a reference, Initial Kick, 5 x PW
-    after it ends, then the PWM hold, feeding the kicker's PIO until the capture is full."""
+    after it starts, then the PWM hold, feeding the kicker's PIO until the capture is full."""
     t0 = utime.ticks_us()
     cap.start()
     utime.sleep_ms(20)
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
         meta["kick_at_sample"] = _sample_at(t0, cap.rate_hz)
-        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
+        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * constants.DAMP_SETTLE_PW_MULTIPLE)
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = _sample_at(t0, cap.rate_hz)
@@ -136,7 +137,7 @@ def _hold_then_poll(kicker, cap, meta, freq_hz, duty_pct, hold_ms, initial_kick)
     _say("no rp2.DMA: polling capture (slower, uneven); the hold starts before the capture")
     if initial_kick:
         kicker.fire(constants.DAMP_INITIAL_KICK_US)
-        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * (1 + constants.DAMP_SETTLE_PW_MULTIPLE))
+        utime.sleep_us(constants.DAMP_INITIAL_KICK_US * constants.DAMP_SETTLE_PW_MULTIPLE)
     if not kicker.start_pwm(freq_hz, duty_pct, hold_ms * 1000):
         raise RuntimeError("kicker refused to start the PWM")
     meta["pwm_at_sample"] = 0

@@ -159,12 +159,9 @@ class ModeNextStateLogic:
             next_state = WAIT_FOR_SETTLE
 
         elif self.state == WAIT_FOR_SETTLE:
-            # "5 x PW", counted from the end of the Initial Kick as at RoboCup
+            # "time since last_pulse_time >= 4ms": 5 x PW from the Initial Kick's start
             settle_time_us = constants.DAMP_SETTLE_PW_MULTIPLE * self.damp_initial_kick_PW
-
-            # the last pulse time is when the pulse started, so take the PW off
-            time_since_pulse_end_us = inputs.time_since_last_pulse_us - self.damp_initial_kick_PW
-            if time_since_pulse_end_us >= settle_time_us:
+            if inputs.time_since_last_pulse_us >= settle_time_us:
                 next_state = START_DAMPING_PWM
 
         elif self.state == START_DAMPING_PWM:

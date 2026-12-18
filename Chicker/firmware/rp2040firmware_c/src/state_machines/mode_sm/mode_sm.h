@@ -33,7 +33,7 @@ typedef enum {
     WAIT_FOR_SPACING_AND_HV,    // "Wait for Spacing and HV": 500 ms since the last pulse, HV >= 180 V
     DAMP_CHARGE_HOLD,           // "Damp Charge Hold": waits for done == 0
     INITIAL_KICK,               // "Initial Kick": throws the plunger out to meet the ball (one pass)
-    WAIT_FOR_SETTLE,            // "Wait for Settle": 5 x PW after the Initial Kick ends
+    WAIT_FOR_SETTLE,            // "Wait for Settle": 5 x PW from the Initial Kick's start
     START_DAMPING_PWM,          // "Start Damping PWM" (one pass)
     WAIT,                       // "Wait": the PWM holds the ball
     RENEW_DAMP,                 // "Renew Damp": a repeat DAMP, renew the PWM (one pass)

@@ -163,13 +163,9 @@ static int next_state_from_current_state(const ModeSM *mode_sm, uint32_t now_ms,
             break;
 
         case WAIT_FOR_SETTLE: {
-            // "5 x PW", counted from the end of the Initial Kick as at RoboCup
-            int32_t settle_time_us = (int32_t)(constants->DAMP_SETTLE_PW_MULTIPLE * mode_sm->damp_initial_kick_PW);
-
-            // the last pulse time is when the pulse started, so take the PW off
-            int32_t time_since_pulse_end_us = (int32_t)inputs->time_since_last_pulse_us
-                                              - (int32_t)mode_sm->damp_initial_kick_PW;
-            if (time_since_pulse_end_us >= settle_time_us) {
+            // "time since last_pulse_time >= 4ms": 5 x PW from the Initial Kick's start
+            uint32_t settle_time_us = constants->DAMP_SETTLE_PW_MULTIPLE * mode_sm->damp_initial_kick_PW;
+            if (inputs->time_since_last_pulse_us >= settle_time_us) {
                 next_state = START_DAMPING_PWM;
             }
             break;

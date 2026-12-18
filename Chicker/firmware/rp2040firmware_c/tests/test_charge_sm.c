@@ -2,6 +2,7 @@
 #include <string.h>
 #include "test_harness.h"
 #include "../src/state_machines/charge_sm/charge_sm.h"
+#include "../src/state_machines/sm_base.h"
 
 // one loop pass on the board, about 2 ms
 #define PASS_MS 2
@@ -14,6 +15,9 @@ static uint32_t now_ms;
 // 0 = the power stage holds CHARGE back, for the not-granted fault
 static bool power_stage_grants;
 
+// the power stage's last CHARGE rising edge; boot counts
+static uint32_t chg_last_on_ms;
+
 // a fresh machine, no battery, the mode machine asking for a dump
 static void start(void)
 {
@@ -22,14 +26,22 @@ static void start(void)
     memset(&inputs, 0, sizeof inputs);
     inputs.chg_stop_mode_ctrl = 1;
     power_stage_grants = true;
+    chg_last_on_ms = now_ms;
 }
 
 // one pass; the power stage follows charge_req at once (its dead time is its own test)
 static void step(void)
 {
     now_ms += PASS_MS;
+    inputs.time_since_last_chg = time_since(now_ms, chg_last_on_ms);
     charge_sm_update_state(&charge_sm, now_ms, &inputs);
-    inputs.charge_on = (charge_sm.charge_req && power_stage_grants) ? 1 : 0;
+
+    // the power stage's timer restarts only when CHARGE really goes high
+    uint8_t charge_on = (charge_sm.charge_req && power_stage_grants) ? 1 : 0;
+    if (charge_on == 1 && inputs.charge_on == 0) {
+        chg_last_on_ms = now_ms;
+    }
+    inputs.charge_on = charge_on;
 }
 
 static void run_for(uint32_t time_ms)

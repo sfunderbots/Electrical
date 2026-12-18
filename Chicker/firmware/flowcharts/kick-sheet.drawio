@@ -229,6 +229,9 @@
         <mxCell id="FMZxM2kVAk2EJ8C8hWxr-19" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;" value="End" vertex="1">
           <mxGeometry height="60" width="85" x="1100.78" y="450" as="geometry" />
         </mxCell>
+        <mxCell id="RmLmgEt5s0K3ZKMXuz8I-1" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(new_kick_request = 0&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff)); text-decoration-line: inherit;&quot;&gt;)&lt;/span&gt;" vertex="1">
+          <mxGeometry height="30" width="160" x="660.56" y="580" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

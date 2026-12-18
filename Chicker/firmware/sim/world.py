@@ -21,6 +21,11 @@ COST = dict(pin_write=2_000, pin_read=1_500, adc=6_000, ticks=500, mem32=800, sm
 # board nets that matter for safety
 PIN_CHIP, PIN_KICK, PIN_DONE, PIN_CHARGE, PIN_LED, PIN_NDIS = 2, 3, 4, 5, 6, 8
 PIN_SHELL, PIN_BEAM = 9, 23
+
+# RP2040 IO_BANK0 raw edge latches (datasheet 2.19.6): 4 bits per GPIO, 8 GPIOs per register, write 1 to clear
+IO_BANK0_INTR0 = 0x40014000 + 0x0F0
+INTR_REGISTERS = 4
+EDGE_LOW_BIT, EDGE_HIGH_BIT = 2, 3
 ADC_PINS = {26: "batt", 27: "v5", 28: "shell", 29: "hv"}
 
 _current = None
@@ -103,6 +108,8 @@ class World:
         self.idle_abort_grace_ns = 200 * NS_PER_US
         self._net = {PIN_CHARGE: 0, PIN_NDIS: 0, PIN_KICK: 0, PIN_CHIP: 0}
         self._net_t = {PIN_CHARGE: 0, PIN_NDIS: 0, PIN_KICK: 0, PIN_CHIP: 0}
+        # the power stage reads KICK / CHIP edges here, as on the RP2040
+        self.edge_latches = {}
         self._ov_reported = False
         self._temp_reported = False
         self.cpu_scale = 1.0
@@ -269,6 +276,8 @@ class World:
         self._net[n] = level
         self._net_t[n] = t
         self.pin_events.append((t, n, level))
+        edge_bit = EDGE_HIGH_BIT if level else EDGE_LOW_BIT
+        self.edge_latches[n] = self.edge_latches.get(n, 0) | (1 << edge_bit)
         if n == PIN_CHARGE:
             self.phys.set_charge_pin(level)
         elif n == PIN_NDIS:
@@ -340,9 +349,24 @@ class _Mem32:
     def __init__(self, world):
         self.w = world
 
+    def _intr_register(self, addr):
+        """Which IO_BANK0 raw edge register addr is, or None."""
+        register = (addr - IO_BANK0_INTR0) // 4
+        in_range = addr >= IO_BANK0_INTR0 and (addr - IO_BANK0_INTR0) % 4 == 0 and register < INTR_REGISTERS
+        return register if in_range else None
+
     def __getitem__(self, addr):
         w = self.w
         w.cost("mem32")
+        register = self._intr_register(addr)
+        if register is not None:
+            # the PIO's edges up to now land in the latches first
+            w.sync_pio()
+            value = 0
+            for n, bits in w.edge_latches.items():
+                if n // 8 == register:
+                    value |= bits << ((n % 8) * 4)
+            return value
         off = addr - pio_mod.PIO0_BASE
         if 0 <= off < 0x200:
             for sm_id, sm in w.sms.items():
@@ -352,3 +376,15 @@ class _Mem32:
                     w.sync_pio()
                     return sm.reg_read(reg)
         return 0
+
+    def __setitem__(self, addr, value):
+        """Only the raw edge latches take writes: a 1 clears that bit."""
+        w = self.w
+        w.cost("mem32")
+        register = self._intr_register(addr)
+        if register is not None:
+            # edges up to now are in the latches before they are cleared
+            w.sync_pio()
+            for n in list(w.edge_latches):
+                if n // 8 == register:
+                    w.edge_latches[n] &= ~((value >> ((n % 8) * 4)) & 0xF)

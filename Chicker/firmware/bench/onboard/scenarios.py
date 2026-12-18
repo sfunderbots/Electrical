@@ -579,7 +579,7 @@ def scenario_uvlo_fault(bench):
     events_before = len(bench.events)
     bench.send_mode(P.MODE_CHARGE)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("charge rejected, faulted", P.EV_CMD_REJECTED, "c", P.REJ_FAULTED, events_before)
+    bench.check_event("charge rejected, not ready", P.EV_CMD_REJECTED, "c", P.REJ_NOT_READY, events_before)
 
 
 def scenario_too_slow(bench):
@@ -785,8 +785,8 @@ def start_damp(bench):
     initial_kick_ms = bench.wait_for_state("mode", "InitialKick", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "WaitForSettle", SHORT_WAIT_MS)
 
-    # 5 x PW after the pulse ends, so 6 x PW after it starts
-    settle_ms = (constants.DAMP_SETTLE_PW_MULTIPLE + 1) * constants.DAMP_INITIAL_KICK_US // 1000
+    # 5 x PW from the Initial Kick's start
+    settle_ms = constants.DAMP_SETTLE_PW_MULTIPLE * constants.DAMP_INITIAL_KICK_US // 1000
     pwm_start_ms = bench.wait_for_state("mode", "StartDampingPWM", settle_ms + WAIT_MARGIN_MS)
     bench.check_gap("Wait for Settle: 5 x PW after the Initial Kick", initial_kick_ms, pwm_start_ms, settle_ms)
     bench.wait_for_state("mode", "Wait", SHORT_WAIT_MS)

@@ -3,8 +3,8 @@
 # One main-loop pass (run_one_loop), always in this order:
 #   0. the power stage's Crash Check: last pass's fault has been sent, so crash now
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
-#   2. supervisor's Ready line, then CAN Receive: recognised frames restart the heartbeat timer,
-#      commands wait for the mode machine
+#   2. supervisor's Heartbeat and Shell, its Ready line, then CAN Receive: recognised frames restart the
+#      heartbeat timer, commands wait for the mode machine
 #   3. Break-beam, once per pass: Assign Kick on the Mode sheet
 #   4. mode machine (Mode, Kick and Damp sheets), one command per pass from the supervisor
 #   5. the power stage checks the kicker and chipper and hands on their actions, then the holds are serviced
@@ -35,7 +35,8 @@ class MainLoop:
         self.constants = constants
         now_ms = utime.ticks_ms()
         self._boot_time = now_ms
-        self.power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper, now_ms)
+        self.power = PowerStage(constants, board.charge, board.not_discharge, board.kicker, board.chipper,
+                                board.kick_edges, board.chip_edges, now_ms)
         self.charge = ChargeSM(constants, now_ms)
 
         # before the beam interrupt starts, it calls its Assign Kick
@@ -44,16 +45,8 @@ class MainLoop:
         self.battery = sensors.BatteryMonitor(constants)
         self.shell = sensors.ShellMonitor(constants)
 
-        # chart page 1: ready, CAN Receive, CAN Send
+        # chart page 1: Heartbeat and Shell, Ready, CAN Receive, CAN Send
         self.supervisor = Supervisor(constants, board.can, now_ms)
-
-        # EV_SHELL_READING when the Pi turns the monitor on or off
-        self._prev_shell_monitor_on = self.supervisor.shell_monitor_on
-
-        self._prev_shell_reading = sensors.SHELL_NOT_READ_YET
-
-        # Heartbeat (sensors): EV_SHELL_READING into Heartbeat OK, EV_HEARTBEAT_LOST into Heartbeat Lost
-        self._prev_heartbeat_ok = False
 
         self.mode_inputs = ModeInputs()
 
@@ -129,7 +122,6 @@ class MainLoop:
         loop_start_us = utime.ticks_us()
         now_ms = utime.ticks_ms()
         board = self.board
-        constants = self.constants
         kicker = board.kicker
 
         # 0. Crash Check, first in the pass; b of any EV_FAULT this pass is the last HV reading
@@ -138,22 +130,12 @@ class MainLoop:
         # 1. sensors
         self._read_sensors(now_ms)
 
-        # 2. the supervisor's Ready line, before CAN Receive uses it
+        # 2. the supervisor's Heartbeat and Shell, then its Ready line, before CAN Receive uses it
         supervisor = self.supervisor
-        if supervisor.heartbeat_time is None:
-            # no recognised frame from the Pi yet
-            heartbeat_ok = False
-        else:
-            heartbeat_age_ms = utime.ticks_diff(now_ms, supervisor.heartbeat_time)
-            heartbeat_ok = heartbeat_age_ms < constants.HEARTBEAT_TIMEOUT_MS
-
-        shell_on = self.shell.reading == sensors.SHELL_IS_ON
-        shell_fault = supervisor.shell_monitor_on and not shell_on
-        battery_ok = self.battery.ok
+        supervisor.heartbeat_and_shell(now_ms, self.shell.reading, self.shell.average_voltage, self.HV_voltage)
 
         charger_disabled = self.charge.charger_disabled == 1
-
-        supervisor.update_ready(battery_ok, heartbeat_ok, shell_fault, charger_disabled)
+        supervisor.update_ready(self.battery.ok, charger_disabled)
 
         # CAN Receive (and USB console) frames
         self._poll_can()
@@ -210,6 +192,7 @@ class MainLoop:
         charge_inputs.done_state = board.done.value()
         charge_inputs.done_latched = self.done_latch.latched
         charge_inputs.charge_on = 1 if self.power.charge_on else 0
+        charge_inputs.time_since_last_chg = self.power.time_since_last_chg(now_ms)
         charge_inputs.HV_voltage = self.HV_voltage
         self.charge.update_state(now_ms, charge_inputs)
 
@@ -272,37 +255,9 @@ class MainLoop:
         self.supervisor.receive_frame(can_id, data, now_ms)
 
     # ==================================================================== reporting
-    def _shell_event(self):
-        """Tell the Pi what the reed switch says, and whether the board acts on it."""
-        shell_millivolts = int(self.shell.average_voltage * 1000)
-        shell_monitor_on = 1 if self.supervisor.shell_monitor_on else 0
-        self.supervisor.queue_event(P.EV_SHELL_READING, self.shell.reading, shell_millivolts, shell_monitor_on)
-
     def _forward_events(self):
-        """Queue every machine's events for CAN Send, in page order: sensors, mode, charge."""
-        supervisor = self.supervisor
-
-        # sensors page, Heartbeat: an event only when heartbeat_ok changes
-        heartbeat_ok = supervisor.heartbeat_ok
-        if heartbeat_ok and not self._prev_heartbeat_ok:
-            # into Heartbeat OK: a (re)started Pi learns whether the shell monitor is on
-            self._shell_event()
-        elif self._prev_heartbeat_ok and not heartbeat_ok:
-            # into Heartbeat Lost, never at boot (Waiting for Pi)
-            # gaps tell a flaky link from a clean drop; HV says if the bank was charged
-            HV_tenths = int(self.HV_voltage * 10)
-            supervisor.queue_event(P.EV_HEARTBEAT_LOST, supervisor.hb_gaps, HV_tenths, 0)
-
-        self._prev_heartbeat_ok = heartbeat_ok
-
-        # sensors page: a new shell reading, or the Pi turned the monitor on or off
-        shell_reading_changed = self.shell.reading != self._prev_shell_reading
-        shell_monitor_changed = supervisor.shell_monitor_on != self._prev_shell_monitor_on
-        if shell_reading_changed or shell_monitor_changed:
-            self._prev_shell_reading = self.shell.reading
-            self._prev_shell_monitor_on = supervisor.shell_monitor_on
-            self._shell_event()
-
+        """Queue every machine's events for CAN Send, in page order: mode, charge, power stage.
+        The supervisor's own (Heartbeat and Shell, rejects) are already queued."""
         # each event output lasts one pass (a one-pass state), so it is sent once
         self._queue_machine_event(self.mode.event)
         self._queue_machine_event(self.charge.event)

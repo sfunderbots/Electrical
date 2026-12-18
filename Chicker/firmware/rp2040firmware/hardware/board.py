@@ -17,6 +17,52 @@ SELFTEST_BLOCKED_MS = 10
 SELFTEST_INT_WAIT_MS = 2
 SELFTEST_BLOCKED_ID = 0x123
 
+# RP2040 IO_BANK0 raw interrupt registers (datasheet 2.19.6): every pin latches its edges here, interrupt on
+# or off, until a 1 is written back
+_IO_BANK0_BASE = 0x40014000
+_INTR0 = 0x0F0
+_GPIOS_PER_REGISTER = 8
+_BITS_PER_GPIO = 4
+_EDGE_LOW_BIT = 2
+_EDGE_HIGH_BIT = 3
+
+
+class PinEdges:
+    """
+    The power stage's Board Pin Checks (Proven) for KICK or CHIP, read straight off the RP2040, not the driver.
+
+    Functions:
+      1. rise_seen: pulse_rise_seen, the pin went high since the last reset
+      2. fall_seen: pulse_fall_seen, the pin went low since the last reset
+      3. reset: pulse_rise_reset = 1 and pulse_fall_reset = 1
+      4. pin_high: pin_high, the pin reads high now
+    """
+    def __init__(self, pin_no):
+        register_offset = (pin_no // _GPIOS_PER_REGISTER) * 4
+        field_shift = (pin_no % _GPIOS_PER_REGISTER) * _BITS_PER_GPIO
+        self._raw_edges_address = _IO_BANK0_BASE + _INTR0 + register_offset
+        self._rise_mask = 1 << (field_shift + _EDGE_HIGH_BIT)
+        self._fall_mask = 1 << (field_shift + _EDGE_LOW_BIT)
+
+        # no mode given, so the PIO keeps the pin; the input still reads the pad
+        self._pin = Pin(pin_no)
+
+    def rise_seen(self):
+        """pulse_rise_seen: 1 = the pin went high since the last reset."""
+        return 1 if machine.mem32[self._raw_edges_address] & self._rise_mask else 0
+
+    def fall_seen(self):
+        """pulse_fall_seen: 1 = the pin went low since the last reset."""
+        return 1 if machine.mem32[self._raw_edges_address] & self._fall_mask else 0
+
+    def reset(self):
+        """pulse_rise_reset and pulse_fall_reset: both latches back to 0 (write 1 to clear)."""
+        machine.mem32[self._raw_edges_address] = self._rise_mask | self._fall_mask
+
+    def pin_high(self):
+        """pin_high: the pin reads high now."""
+        return self._pin.value() == 1
+
 
 # main.py's crash loop (dark pause), loop.py in Disabled (lit pause), the bench's scenario numbers
 def fault_blink_round_ms(code, constants):
@@ -235,6 +281,10 @@ class Board:
 
         # nothing asks it for a pulse yet; the power stage already checks it like the kicker
         self.chipper = Kicker(constants, constants.CHIP_PIN, constants.CHIP_PIO_SM)
+
+        # the power stage's own pin checks, not the drivers' word
+        self.kick_edges = PinEdges(constants.KICK_OUTPUT_PIN)
+        self.chip_edges = PinEdges(constants.CHIP_PIN)
         self.can = CanPort(constants)
 
         # sent in EV_BOOT, shows a watchdog reset

@@ -58,13 +58,14 @@ CMD_SHELL_MONITOR = 5
 # the kinds the mode machine acts on (CAN Receive's "command frame?")
 COMMAND_KINDS = (CMD_MODE, CMD_AUTOKICK, CMD_DAMP)
 
-# Rejection reasons (EVENT CMD_REJECTED, field b)
+# Rejection reasons (EVENT CMD_REJECTED, field c)
 REJ_BAD_LENGTH = 1
 REJ_BAD_VALUE = 2
 REJ_OUT_OF_RANGE = 3
 REJ_NOT_CHARGING = 4
+# not sent since 2026-12-18: a command refused while not ready is always NOT_READY (supervisor chart)
 REJ_FAULTED = 5
-REJ_UNKNOWN_ID = 6
+REJ_UNKNOWN_ID = 6        # only for an ID inside the chicker block, 0x2A0-0x2AF
 REJ_HV_NOT_READY = 7
 REJ_KICKER_UNAVAILABLE = 8
 REJ_NOT_READY = 9         # command while ready == 0
@@ -101,8 +102,8 @@ EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = command kind, c = reason
 EV_HEARTBEAT_LOST = 7     # a = heartbeat gaps so far, b = HV dV
 EV_HEARTBEAT_ACQUIRED = 8 # b = HV dV
-EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = mV, c = shell_monitor_on
-EV_SHELL_FAILURE = 10     # a = 2 reed disconnected, b = mV, c = shell_monitor_on
+EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = V_shell_avg (dV), c = shell_monitor_on
+EV_SHELL_FAILURE = 10     # a = 2 reed disconnected, b = V_shell_avg (dV), c = shell_monitor_on
 EV_SAFE_CHG_DONE = 11     # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
 
 # USB only, so a person can read the E lines without the tables
@@ -166,10 +167,10 @@ def describe_event(event_code, value_a, value_b, value_c):
     elif event_code == EV_HEARTBEAT_ACQUIRED:
         details = "hv=%s" % _decivolts(value_b)
     elif event_code == EV_SHELL_READING:
-        details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
+        details = "shell=%s voltage=%s monitor=%s" % (_name(SHELL_READING_NAMES, value_a), _decivolts(value_b),
                                                         "on" if value_c == 1 else "off")
     elif event_code == EV_SHELL_FAILURE:
-        details = "shell=%s voltage=%dmV monitor=%s" % (_name(SHELL_READING_NAMES, value_a), value_b,
+        details = "shell=%s voltage=%s monitor=%s" % (_name(SHELL_READING_NAMES, value_a), _decivolts(value_b),
                                                         "on" if value_c == 1 else "off")
     elif event_code == EV_SAFE_CHG_DONE:
         details = "hv=%s" % _decivolts(value_b)
@@ -181,7 +182,7 @@ def describe_event(event_code, value_a, value_b, value_c):
 
 # STATUS flags (byte 1)
 FL_HEARTBEAT_OK = 0x01    # heartbeat_ok: a recognised frame from the Pi within 5 s
-FL_SHELL_FAULT = 0x02     # shell_fault: shell not on while the monitor is on. EVENT SHELL_READING says which
+FL_SHELL_FAULT = 0x02     # shell_fault: shell off or not read yet while the monitor is on (a disconnected reed isn't)
 FL_CHARGING = 0x04        # CHARGE pin high
 FL_DISCHARGING = 0x08     # ~DISCHARGE low (bank dumping)
 FL_HV_ABOVE_KICK_MIN = 0x10   # HV >= KICK_MIN_HV

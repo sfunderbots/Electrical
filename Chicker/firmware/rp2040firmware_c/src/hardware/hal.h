@@ -29,20 +29,21 @@ bool hal_driver_selftest_ok(DriverId driver);
 // no hold, nothing queued or running in the PIO
 bool hal_driver_idle(DriverId driver);
 
-// the pin reads high now
-bool hal_driver_pin_high(DriverId driver);
-
-// the pin went high / low since the last fire, start PWM or arm_edge_check
-bool hal_pulse_rise_seen(DriverId driver);
-bool hal_pulse_fall_seen(DriverId driver);
-
-// clear both latches and old edges; the power stage calls it on the first stop only
-void hal_driver_arm_edge_check(DriverId driver);
-
 // fire / start / renew / set duty / stop, picked by the driver
 void hal_driver_run(DriverId driver, const KickerAction *action);
 
 // PIO stopped, pin low as plain GPIO, every later call refused
 void hal_driver_shutdown(DriverId driver);
+
+// ---- the KICK / CHIP pins (board.py's PinEdges): RP2040 edge latches, no interrupt
+// the pin reads high now
+bool hal_pin_high(DriverId driver);
+
+// the pin went high / low since the last hal_pin_edges_reset
+bool hal_pin_rise_seen(DriverId driver);
+bool hal_pin_fall_seen(DriverId driver);
+
+// clear both latches; before a fire / start, after the first stop
+void hal_pin_edges_reset(DriverId driver);
 
 #endif
