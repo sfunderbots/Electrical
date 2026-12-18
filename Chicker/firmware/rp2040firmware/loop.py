@@ -42,7 +42,7 @@ class MainLoop:
         self.mode = ModeSM(constants, now_ms)
 
         self.battery = sensors.BatteryMonitor(constants)
-        self.shell = sensors.ShellMonitor(constants, now_ms)
+        self.shell = sensors.ShellMonitor(constants)
 
         # chart page 1: ready, CAN Receive, CAN Send
         self.supervisor = Supervisor(constants, board.can, now_ms)
@@ -73,7 +73,7 @@ class MainLoop:
         # when the charger went Disabled; None while it isn't, and the LED shows the beam
         self._disabled_time_ms = None
 
-        # ---- Break-beam (sensors): the interrupt assigns the kick itself, as at RoboCup. Never stopped
+        # ---- Break-beam (sensors): the interrupt hands beam_on to the mode machine's Assign Kick. Never stopped
         self._beam_on_level = 0 if constants.BEAM_ACTIVE_LOW else 1
         self.beam_on = False
         board.beam.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._breakbeam_handler)
@@ -115,7 +115,7 @@ class MainLoop:
 
     # ==================================================================== pin interrupts (kept tiny)
     def _breakbeam_handler(self, pin):
-        """Ball in the beam: LED on, and assign the kick if armed."""
+        """Read the beam and show it on the LED; the mode machine decides the kick."""
         self.beam_on = pin.value() == self._beam_on_level
         if self.board.led is not None and self._disabled_time_ms is None:
             self.board.led.value(1 if self.beam_on else 0)
@@ -241,7 +241,7 @@ class MainLoop:
         if utime.ticks_diff(now_ms, self._prev_time_shell) >= constants.SHELL_SAMPLE_MS:
             self._prev_time_shell = now_ms
             shell_raw = self.board.adc_shell.read_u16()
-            self.shell.update(sensors.shell_volts(constants, shell_raw), now_ms)
+            self.shell.update(sensors.shell_volts(constants, shell_raw))
 
         if utime.ticks_diff(now_ms, self._prev_time_batt) >= constants.BATT_SAMPLE_MS:
             self._prev_time_batt = now_ms

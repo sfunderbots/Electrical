@@ -59,7 +59,6 @@ BATT_SAMPLE_MS = 500          # [Henry] battery_ok: battery read every 500 ms (c
 BATT_ON_MIN_V = 14.4          # [Henry] charging allowed above this (3.6 V/cell)...
 BATT_OFF_MIN_V = 14.0         # [Henry] ...and down to this (3.5 V/cell, hysteresis)
 BATT_MAX_V = 17.0             # [RC26]
-BATT_DEBOUNCE_SAMPLES = 3     # [NEW] consecutive samples before the state flips
 
 # ---------------------------------------------------------------------------
 # Power stage interlock (CHARGE / ~DISCHARGE)
@@ -177,12 +176,10 @@ HEARTBEAT_TIMEOUT_MS = 5000      # [Henry]
 #   shell on (reed closed) 0 V, shell off (reed open) 1.65 V, reed disconnected 3.3 V
 # ---------------------------------------------------------------------------
 SHELL_MONITOR_ON_AT_BOOT = True  # False = ignore the shell. The Pi can change it while running (0x2A3)
-SHELL_ZERO_MAX_V = 0.3           # [BENCH] the average must get below this to count as properly zero
-SHELL_ON_MAX_V = 1.2             # [BENCH] average above this = shell off (reed open ~73% of the time)
-SHELL_DISCONNECTED_MIN_V = 2.5   # [BENCH] above this the reed is not plugged in
+SHELL_ON_MAX_V = 1.2             # [BENCH] average at or above this = shell off (reed open ~73% of the time)
+SHELL_DISCONNECTED_MIN_V = 2.5   # [BENCH] at or above this the reed is not plugged in
 SHELL_SAMPLE_MS = 10             # the shell moves slowly, so don't read it every pass
 SHELL_FILTER_MS = 500            # [BENCH] filter sensitivity: higher ignores more bouncing, lower reacts faster
-SHELL_ON_WAIT_MS = 3000          # properly zero this long before the board may charge
 
 # ---------------------------------------------------------------------------
 # Watchdog

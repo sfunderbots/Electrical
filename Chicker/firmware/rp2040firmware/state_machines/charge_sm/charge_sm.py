@@ -38,7 +38,7 @@ class ChargeInputs:
                  "charge_on", "HV_voltage")
 
     def __init__(self):
-        # battery monitor: 1 = 14.4-17.0 V, debounced
+        # battery monitor: 1 = 14.4-17.0 V, stays on down to 14.0 V
         self.battery_ok = 0
 
         # mode machine: 1 = stop charging AND dump the caps

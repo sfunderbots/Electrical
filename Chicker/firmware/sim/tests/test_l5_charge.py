@@ -119,7 +119,7 @@ def test_battery_lost_mid_charge_stops_charging():
     s = _ready_and_charging()
     s.run_until(lambda: s.charge_state == "ChargeStarted", 3000, "charging")
     s.set_battery(volts=12.0)                                         # pack sags below the window
-    s.run(3 * s.constants.BATT_SAMPLE_MS * s.constants.BATT_DEBOUNCE_SAMPLES)
+    s.run(3 * s.constants.BATT_SAMPLE_MS)
     assert s.charge_state == "WaitForBat" and s.w.level(W.PIN_CHARGE) == 0
     assert s.mode == "WaitForBat"
     s.assert_safe()

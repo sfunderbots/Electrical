@@ -18,9 +18,6 @@ MicroPython.
 | Document | What it is |
 |---|---|
 | `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine. Also `power-stage` (the safety driver for the four power pins) and `supervisor_tables` (STATUS, events, fault codes) |
-| `docs/plans/SENSORS-PLAN.md` | what the sensors do, as one chart to draw: HV, DONE, shell, battery, beam |
-| `docs/plans/SUPERVISOR-PLAN.md` | what still changes on the supervisor chart: heartbeat, shell fault, their events, the Pi's frames |
-| `docs/plans/POWER-STAGE-PLAN.md` | the power stage's vulnerability fix still to build (edge latches) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
 | `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
 
@@ -106,15 +103,15 @@ power stage below it enforces the dead time on its own.
   commands until the first frame arrives.
 * **Battery:** OK above **14.4 V** (up to 17.0 V); low again at **14.0 V** or below, or above **17.0 V**. The gap
   stops it flickering while a charge sags the pack. 3 readings in a row before it flips.
-* **Shell off** (average reed voltage above 1.2 V) → `ready = 0`, only while the shell monitor is on. The reed is read
+* **Shell off** (average reed voltage 1.2 V or more) → `ready = 0`, only while the shell monitor is on. The reed is read
   on GPIO28 (flywire from the SHELL_OFF net): 0 V = on, 1.65 V = off, 3.3 V = disconnected. Shorted reed wires also
   read 0 V, so they look like "on". A full dump still takes ~7 s.
 * **Ignoring the shell:** `SHELL_MONITOR_ON_AT_BOOT = False` in `constants.py`, or the Pi sends `0x2A3 [0]` (taken
   even while the shell holds `ready = 0`, so the Pi can always get out). The Pi's choice lasts until the board
   reboots. The reading is still reported while it is ignored.
 * **Shell bouncing:** the reed voltage is averaged, so a bouncing reed that is mostly closed still counts as on.
-  `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). "On" needs
-  the average properly at zero (< 0.3 V) for 3 s (`SHELL_ON_WAIT_MS`), also after a reboot.
+  `SHELL_FILTER_MS` sets how sensitive the filter is (higher ignores more bouncing, lower reacts faster). Every
+  reading sets on, off or disconnected straight from the average (below 1.2 V = on), with no wait.
 * **When `ready` comes back**, the board goes to Idle (caps dumped), so nothing charges until the Pi asks.
 * **Commands:** only good frames (known ID, right length) are acted on. A command while `ready == 0` is rejected
   (`NOT_READY`, or `FAULTED` once the charger is disabled), not saved for later. Commands wait in the supervisor in
@@ -214,7 +211,7 @@ power stage below it enforces the dead time on its own.
 ### Power stage (`power_stage.py`, review X-5)
 
 * Built from `flowcharts/power-stage.png` (2026-12-16): the Crash Check first in every pass, Kick/Chip Action for
-  the kicker then the chipper, Pins after the charge machine. Every rule is on the chart; `docs/plans/POWER-STAGE-PLAN.md` holds the open vulnerabilities.
+  the kicker then the chipper, Pins after the charge machine. Every rule is on the chart.
 * **The dump must be off for > 50 ms before CHARGE may go high**, and CHARGE must be low for > 50 ms before the dump
   turns on. If the charge machine asks too early, the pin simply waits. The 50 ms is measured from the real pin edges.
 * **CHARGE also waits while the kicker or chipper is busy**, and a fire or PWM start while CHARGE is high is a fault

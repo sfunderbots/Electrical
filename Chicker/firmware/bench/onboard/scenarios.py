@@ -30,7 +30,7 @@ from fake_plant import FakePlant
 
 # ---- the fake Pi
 HEARTBEAT_PERIOD_MS = 200       # the Pi's 5 Hz
-# shell 3 s + battery debounce, with room to spare
+# the shell average + one battery reading, with room to spare
 READY_TIMEOUT_MS = 6000
 SHELL_OFF_V = 1.65              # reed open
 NO_BATTERY_V = 0.0
@@ -618,21 +618,20 @@ def scenario_overvoltage(bench):
 
 
 def scenario_battery_loss(bench):
-    """Battery gone while charged: Wait for Bat after the debounce, Not Ready, dumping."""
+    """Battery gone while charged: Wait for Bat within one reading, Not Ready, dumping."""
     constants = bench.constants
     bench.wait_until_ready()
     bench.charge_until_full()
 
-    # the debounce counts from here
+    # the next battery reading sees it, 0-500 ms after the loss
     battery_lost_ms = utime.ticks_ms()
     bench.plant.battery_voltage = NO_BATTERY_V
-    debounce_ms = constants.BATT_DEBOUNCE_SAMPLES * constants.BATT_SAMPLE_MS
-    wait_for_bat_ms = bench.wait_for_state("charge", "WaitForBat", debounce_ms + WAIT_MARGIN_MS)
+    one_reading_ms = constants.BATT_SAMPLE_MS
+    wait_for_bat_ms = bench.wait_for_state("charge", "WaitForBat", one_reading_ms + WAIT_MARGIN_MS)
 
-    # the first disagreeing sample comes 0-500 ms after the loss
-    earliest_ms = (constants.BATT_DEBOUNCE_SAMPLES - 1) * constants.BATT_SAMPLE_MS
-    latest_ms = debounce_ms + LATE_PASSES * bench.slowest_cycle_ms + TICK_ROUNDING_MS
-    bench.check_gap_between("battery loss seen after the debounce", battery_lost_ms, wait_for_bat_ms,
+    earliest_ms = 0
+    latest_ms = one_reading_ms + LATE_PASSES * bench.slowest_cycle_ms + TICK_ROUNDING_MS
+    bench.check_gap_between("battery loss seen within one reading", battery_lost_ms, wait_for_bat_ms,
                             earliest_ms, latest_ms)
     bench.wait_for_state("mode", "NotReady", SHORT_WAIT_MS)
     bench.check_pin("CHARGE", 0)
@@ -1064,7 +1063,7 @@ def run_real_shell():
         bench.send_frame(test_constants.CAN_ID_SHELL_MONITOR, P.encode_shell_monitor(1))
         bench.wait_for_state("mode", "NotReady", SHORT_WAIT_MS)
 
-        # "on" needs the reed properly closed for SHELL_ON_WAIT_MS first
+        # "on" once the average falls below 1.2 V
         print("\n== put the shell back ON")
         events_before = len(bench.events)
         bench.wait_for_state("mode", "IdleMode", OPERATOR_WAIT_MS)

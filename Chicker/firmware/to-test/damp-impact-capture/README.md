@@ -56,7 +56,7 @@ to ~210 V), so there is no low-voltage start here: for the first hits use `bench
 * **Watchdog off** (`WATCHDOG_MS = 0`): printing the recording takes seconds without a loop pass.
 * **Shared ADC:** the RP2040 has one ADC. While the DMA records HV, the firmware's own HV reading comes from the
   newest recorded samples (averaged as `board.hv_raw` does), and the battery, shell and 5 V readings keep their last
-  value (a 3 s recording is shorter than the battery's 3-reading debounce). Everything is put back when the recording ends.
+  value. Everything is put back when the recording ends.
 * USB telemetry off, so the bench messages stay readable.
 
 ## What a recording holds

@@ -1,7 +1,6 @@
 # ADC conversions, the battery verdict, the shell switch and the DONE latch. Pure apart from the raw reads done in
 # loop.py and the DONE interrupt.
 
-import utime
 from machine import Pin
 
 # What the shell reed switch says (EVENT SHELL, field a). Only SHELL_IS_ON is safe to charge with.
@@ -38,18 +37,17 @@ def shell_volts(constants, raw_u16):
 
 
 class BatteryMonitor:
-    """Charging allowed inside the battery window, with hysteresis and debounce.
+    """Charging allowed inside the battery window, with hysteresis.
 
     Old firmware flipped charge_ok on a single sample at 14.7 V; charging itself sags the pack by a
-    few hundred mV, so it could chatter. Here it turns on above BATT_ON_MIN_V, stays on down to
-    BATT_OFF_MIN_V, and needs BATT_DEBOUNCE_SAMPLES agreeing samples to change its mind.
+    few hundred mV, so it could chatter. Here it turns on above BATT_ON_MIN_V and stays on down to
+    BATT_OFF_MIN_V.
     """
 
     def __init__(self, constants):
         self.constants = constants
         self.ok = False
         self.voltage = 0.0
-        self._samples_disagreeing = 0
 
     def update(self, battery_voltage):
         """One battery reading. Returns True while charging is allowed."""
@@ -60,40 +58,33 @@ class BatteryMonitor:
         min_voltage = constants.BATT_OFF_MIN_V if self.ok else constants.BATT_ON_MIN_V
         battery_ok = min_voltage < battery_voltage <= constants.BATT_MAX_V
 
-        # changes only after enough samples in a row disagree
-        if battery_ok != self.ok:
-            self._samples_disagreeing += 1
-            if self._samples_disagreeing >= constants.BATT_DEBOUNCE_SAMPLES:
-                self.ok = battery_ok
-                self._samples_disagreeing = 0
+        if battery_ok:
+            self.ok = True
         else:
-            self._samples_disagreeing = 0
+            self.ok = False
 
         return self.ok
 
 
 class ShellMonitor:
     """Is the shell on, off, or the reed disconnected? Averaged, because a kick shakes the reed."""
-    def __init__(self, constants, now_ms):
+    def __init__(self, constants):
         self.constants = constants
 
-        # not on until proven on, so the board starts safe
+        # not on until the first reading, so the board starts safe
         self.reading = SHELL_NOT_READ_YET
         self.average_voltage = 0.0
         self._first_sample = True
-
-        # the 3 s at zero count from here
-        self._last_not_zero_time = now_ms
 
         # bounce count, telemetry only
         self.flips = 0
         self._prev_shell_voltage = 0.0
 
-    def update(self, shell_voltage, now_ms):
+    def update(self, shell_voltage):
         """One voltage reading. Returns on, off or disconnected."""
         self._count_flips(shell_voltage)
-        self._filter_voltage(shell_voltage, now_ms)
-        self._update_reading(now_ms)
+        self._filter_voltage(shell_voltage)
+        self._update_reading()
         self._first_sample = False
         return self.reading
 
@@ -106,7 +97,7 @@ class ShellMonitor:
 
         self._prev_shell_voltage = shell_voltage
 
-    def _filter_voltage(self, shell_voltage, now_ms):
+    def _filter_voltage(self, shell_voltage):
         """Average out the bouncing. SHELL_FILTER_MS sets the sensitivity."""
         constants = self.constants
         if self._first_sample:
@@ -116,22 +107,15 @@ class ShellMonitor:
             filter_step = constants.SHELL_SAMPLE_MS / constants.SHELL_FILTER_MS
             self.average_voltage += (shell_voltage - self.average_voltage) * filter_step
 
-        if self.average_voltage >= constants.SHELL_ZERO_MAX_V:
-            self._last_not_zero_time = now_ms
-
-    def _update_reading(self, now_ms):
-        """Turn the average into on, off or disconnected."""
+    def _update_reading(self):
+        """Turn the average into on, off or disconnected, every reading."""
         constants = self.constants
-        time_at_zero = utime.ticks_diff(now_ms, self._last_not_zero_time)
-        if self.average_voltage > constants.SHELL_DISCONNECTED_MIN_V:
+        if self.average_voltage >= constants.SHELL_DISCONNECTED_MIN_V:
             self.reading = SHELL_IS_DISCONNECTED
-        elif self.average_voltage > constants.SHELL_ON_MAX_V:
+        elif self.average_voltage >= constants.SHELL_ON_MAX_V:
             self.reading = SHELL_IS_OFF
-        elif time_at_zero >= constants.SHELL_ON_WAIT_MS:
-            self.reading = SHELL_IS_ON
         else:
-            # not sure yet, keep the last answer
-            pass
+            self.reading = SHELL_IS_ON
 
 
 # the charge chart's "done ... latched" input, from hardware sensors

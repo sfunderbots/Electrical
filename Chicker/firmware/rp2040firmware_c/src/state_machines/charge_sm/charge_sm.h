@@ -34,7 +34,7 @@ typedef enum {
 
 // Everything the charge machine reads, filled by the main loop every pass
 typedef struct {
-    // battery monitor: 1 = 14.4-17.0 V, debounced
+    // battery monitor: 1 = 14.4-17.0 V, stays on down to 14.0 V
     uint8_t battery_ok;
 
     // mode machine: 1 = stop charging AND dump the caps; 1 = stop charging, keep the caps

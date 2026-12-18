@@ -29,7 +29,7 @@ from hv_dma_capture import HvCapture
 
 # The Pi sends one every 200 ms
 HEARTBEAT_PERIOD_MS = 200
-# battery debounce (1.5 s) + the 2 s wait after the battery + a full charge (~1.6 s), with margin
+# one battery reading (0.5 s) + the 2 s wait after the battery + a full charge (~1.6 s), with margin
 CHARGE_TIMEOUT_MS = 15000
 # the damp's 500 ms spacing, HV and the charger finishing, before its Charge Hold
 DAMP_START_TIMEOUT_MS = 10000

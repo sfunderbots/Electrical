@@ -88,7 +88,7 @@ def test_battery_loss_aborts_everything():
     s.damp(30000, 12.0, 3000)
     s.run_until(lambda: _pwm_on(s), 500, "damping")
     s.set_battery(volts=11.0)
-    s.run(3 * s.constants.BATT_SAMPLE_MS * s.constants.BATT_DEBOUNCE_SAMPLES)
+    s.run(3 * s.constants.BATT_SAMPLE_MS)
     assert s.mode == "WaitForBat" and not _pwm_on(s) and s.w.level(W.PIN_KICK) == 0
     s.assert_safe()
 
@@ -400,10 +400,6 @@ def _run_until_shell_settles(s):
     s.run(3 * s.constants.SHELL_FILTER_MS)
 
 
-def _run_until_shell_is_on(s):
-    s.run(3 * s.constants.SHELL_FILTER_MS + s.constants.SHELL_ON_WAIT_MS)
-
-
 def _last_shell_event(s):
     return [e for _, e in s.events() if e["code"] == P.EV_SHELL][-1]
 
@@ -424,9 +420,9 @@ def test_shell_off_dumps_and_recovers():
     s.run(50)
     assert s.mode == "ShellOff" and not s.app.power.charge_on
     s.w.shell_volts = SHELL_ON_V
-    s.run(s.constants.SHELL_ON_WAIT_MS - 100)
-    assert s.mode == "ShellOff"                           # zero, but not for long enough yet
-    _run_until_shell_is_on(s)
+    s.run(50)
+    assert s.mode == "ShellOff"                           # the average is still above 1.2 V
+    _run_until_shell_settles(s)
     assert s.mode == "WaitForMessage" and s.app.mode.mode == P.MODE_IDLE
     s.assert_safe()
 
