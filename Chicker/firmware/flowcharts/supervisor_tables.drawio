@@ -286,7 +286,7 @@
             <mxRectangle height="24" width="150" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="vCAjzimekkA0WMM62epY-864" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontSize=14;" value="&lt;b&gt;Events (CAN_ID_EVENT: code, a, b, c; HV in dV (2085 = 208.5V); empty = sent as 0)&lt;/b&gt;" vertex="1">
+        <mxCell id="vCAjzimekkA0WMM62epY-864" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontSize=14;" value="&lt;b&gt;Events (CAN_ID_EVENT: code, a, b, c; HV and V_shell_avg in dV (2085 = 208.5V); empty = sent as 0)&lt;/b&gt;" vertex="1">
           <mxGeometry height="26" width="860" x="760" y="40" as="geometry" />
         </mxCell>
         <mxCell id="vCAjzimekkA0WMM62epY-865" parent="1" style="shape=table;startSize=0;container=1;collapsible=0;childLayout=tableLayout;fontSize=12;" value="" vertex="1">
@@ -562,7 +562,7 @@
             <mxRectangle height="24" width="140" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="vCAjzimekkA0WMM62epY-924" parent="vCAjzimekkA0WMM62epY-920" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="V_shell_avg (V)" vertex="1">
+        <mxCell id="vCAjzimekkA0WMM62epY-924" parent="vCAjzimekkA0WMM62epY-920" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="V_shell_avg in dV" vertex="1">
           <mxGeometry height="24" width="120" x="360" as="geometry">
             <mxRectangle height="24" width="120" as="alternateBounds" />
           </mxGeometry>
@@ -590,7 +590,7 @@
             <mxRectangle height="24" width="140" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="vCAjzimekkA0WMM62epY-930" parent="vCAjzimekkA0WMM62epY-926" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="V_shell_avg (V)" vertex="1">
+        <mxCell id="vCAjzimekkA0WMM62epY-930" parent="vCAjzimekkA0WMM62epY-926" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="V_shell_avg in dV" vertex="1">
           <mxGeometry height="24" width="120" x="360" as="geometry">
             <mxRectangle height="24" width="120" as="alternateBounds" />
           </mxGeometry>
