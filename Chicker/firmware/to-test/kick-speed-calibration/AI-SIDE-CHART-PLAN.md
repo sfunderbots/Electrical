@@ -6,7 +6,9 @@ Plan for a chart not drawn yet: what the AI computer measures during the tests o
 
 Legend: `[machine]`, `{hardware}`, a box name = one state.
 
-## What is measured, and when
+## During the test: what is measured, and when
+
+Matt's script runs the robots; the AI writes the track file and one log row per pass as it goes.
 
 | When | What | From | Into |
 |---|---|---|---|
@@ -24,7 +26,10 @@ Times are logged raw; the fit puts them on vision's clock.
 placed), flight_set, PW_us (a), HV_before_V (b), HV_after_V (c), t_kick_s (the Pi's stamp), vision_time_offset_s,
 sender_x, sender_y, sender_heading, sender_speed_m_s, receiver_x, receiver_y, receiver_heading, miss`
 
-## Pages
+## After each segment: the fit
+
+Runs on the saved log and track file once a segment is finished, not during it. Pages 1 and 2 for every segment,
+then page 3 after run 1, 4 after run 2, 5 after the ball model test, 6 after the check run, 7 at the end.
 
 1. **Prepare a pass** (every segment, every row):
 
