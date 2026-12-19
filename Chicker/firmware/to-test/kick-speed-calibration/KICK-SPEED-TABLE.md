@@ -1,8 +1,8 @@
 # Kick speed table per bottom half, from five robots passing in a pentagram
 
-Goal: every bottom half gets its own kick calibration, measured by five robots passing to each other. The Pi uses
-it in place of today's quadratic. Two runs: **damp passes** (ball at rest) give the speed → PW table,
-**one-touch passes** (ball moving) give the rebound on top of it.
+Goal: every bottom half gets its own kick calibration, measured by five robots passing to each other; the sixth
+gets their average. The Pi uses it in place of today's quadratic. Two runs: **damp passes** (ball at rest) give the
+speed → PW table, **one-touch passes** (ball moving) give the rebound on top of it.
 
 Status: **design, nothing built.** It changes the pass loop in `README.md`: five robots in a pentagram, a damp run
 and a one-touch run, instead of fetched passes between two robots.
@@ -208,7 +208,8 @@ Robots 0–4 evenly round a circle of radius R, each passing to the one two plac
   but the HV spread for `to-test/kick-hv-compensation` is lost, so the setting is off when that spread is wanted.
   Off by default: with no dribbler, a kick from rest in a game nearly always follows a damp, so the 100–210 V kick
   after a damp is what games see.
-* The sixth robot swaps in for a second session, so every bottom half gets its table.
+* The sixth bottom half isn't run: it gets the average of the five tables and k. The robots are near enough the
+  same, and a second session would double the test time.
 
 Other layouts, not used:
 
@@ -232,7 +233,8 @@ Other layouts, not used:
    departures and arrivals from the ball's track), the robot's own speed at the kick, the slow-down refit, the
    table's points from 1.0 to 6.0 m/s. Run 2: incoming speed from the arrival line, its own kick offset, `k` with
    run 1's table fixed, and the check with the from-rest part free. Each bottom half's table and `k` written as a
-   file named by its number. The check run: predicted against measured flight times, no fit.
+   file named by its number, and the average of the five as the sixth's file. The check run: predicted against
+   measured flight times, no fit.
 
 **Rustware, in place of `README.md`'s list 1–4:**
 
