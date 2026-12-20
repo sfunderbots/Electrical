@@ -2,9 +2,10 @@
 # The only code that writes CHARGE / ~DISCHARGE or asks {kicker-driver} / {chipper-driver} for a pulse.
 #
 # Functions, one per chart:
-#   1. crash_check: Crash Check, first in every pass
-#   2. run_actions: Kick/Chip Action, run for kicker_action, then for chipper_action
-#   3. apply: Pins, after the charge machine
+#   1. run_actions: Kick/Chip Action, run for kicker_action, then for chipper_action
+#   2. apply: Pins, after the charge machine
+#
+# A fault never crashes the firmware: power_disabled latches, both charts force safe every pass, the loop runs on.
 
 import utime
 from comms import protocol as P
@@ -18,15 +19,6 @@ CHIP_DRIVER = 1
 CHARGE_PIN_WRONG = 0
 NOT_DISCHARGE_PIN_WRONG = 1
 BOTH_PINS_WRONG = 2
-
-
-class PowerStageError(Exception):
-    """Raised by the Crash Check one pass after a fault, once the event has gone out."""
-    def __init__(self, fault_code):
-        Exception.__init__(self, "power stage fault %d" % fault_code)
-
-        # main.py blinks this one, the EV_FAULT already went out
-        self.fault_code = fault_code
 
 
 class DriverChecks:
@@ -45,7 +37,7 @@ class DriverChecks:
 
 
 class PowerStage:
-    """Every safety rule for the four pins. Any fault forces all four safe; the firmware crashes one pass later."""
+    """Every safety rule for the four pins. Any fault forces all four safe, every pass until a reboot."""
     def __init__(self, constants, charge_pin, not_discharge_pin, kicker, chipper, kick_edges, chip_edges, now_ms):
         self.constants = constants
         self._charge_pin = charge_pin
@@ -69,12 +61,13 @@ class PowerStage:
         # none / EV_FAULT for CAN Send; one at most a pass, the first fault stops the pass
         self.event = None
 
+        # to the supervisor's Ready: 1 = a fault, everything forced safe; latched until a reboot
+        self.power_disabled = 0
+
         # ---- variables
         self.chg_last_off = now_ms
         self.dischg_last_off = now_ms
         self.chg_last_on = now_ms
-        self.crash_pending = False
-        self._crash_code = P.F_NONE
         self._kicker_checks = DriverChecks()
         self._chipper_checks = DriverChecks()
 
@@ -84,19 +77,13 @@ class PowerStage:
         # b of the EV_FAULT, loop.py sets it every pass
         self._HV_voltage = 0.0
 
-    # ==================================================================== Crash Check
-    def crash_check(self, HV_voltage):
-        """First in every pass: last pass's fault has been sent, so crash now."""
+    # ==================================================================== Kick/Chip Action
+    def run_actions(self, kicker_action, HV_voltage):
+        """After the mode machine: the chart for kicker_action, then for the hardcoded chipper_action."""
+        # the power stage's first chart each pass, so its event starts at none here
         self.event = None
         self._HV_voltage = HV_voltage
 
-        if self.crash_pending:
-            # main.py makes every pin safe again and blinks the code until a power cycle
-            raise PowerStageError(self._crash_code)
-
-    # ==================================================================== Kick/Chip Action
-    def run_actions(self, kicker_action):
-        """After the mode machine: the chart for kicker_action, then for the hardcoded chipper_action."""
         self._run_action(kicker_action, self._kicker, self._kick_edges, self._kicker_checks, KICK_DRIVER)
         self._run_action(self.chipper_action, self._chipper, self._chip_edges, self._chipper_checks, CHIP_DRIVER)
 
@@ -107,8 +94,8 @@ class PowerStage:
         # None = no fault so far; the first one ends the chart
         fault_code = None
 
-        if self.crash_pending:
-            # a fault already happened this pass: touch nothing else
+        if self.power_disabled:
+            # a fault this pass or before: touch nothing else, hold everything safe again
             self._force_safe_action()
 
         elif not driver.ok:
@@ -192,8 +179,8 @@ class PowerStage:
     # ==================================================================== Pins
     def apply(self, charge_req, discharge_req):
         """After the charge machine: CHARGE, then ~DISCHARGE, then the readback."""
-        if self.crash_pending:
-            # a fault already happened this pass: touch nothing else
+        if self.power_disabled:
+            # a fault this pass or before: touch nothing else, hold everything safe again
             self._force_safe_pins()
 
         elif charge_req and discharge_req:
@@ -267,11 +254,10 @@ class PowerStage:
 
     # ==================================================================== faults and force safe
     def _fault(self, fault_code, value_c):
-        """event = EV_FAULT, (crash_pending = 1): the Crash Check raises next pass, after CAN Send."""
+        """event = EV_FAULT, power_disabled = 1: sent once, the latch holds until a reboot."""
         HV_tenths = int(self._HV_voltage * 10)
         self.event = (P.EV_FAULT, fault_code, HV_tenths, value_c)
-        self.crash_pending = True
-        self._crash_code = fault_code
+        self.power_disabled = 1
 
     def _force_safe_action(self):
         """Force safe on the Action chart: its own cause first, so the drivers shut down first."""

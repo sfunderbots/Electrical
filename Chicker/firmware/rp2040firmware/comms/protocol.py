@@ -81,7 +81,7 @@ F_CHG_NOT_GRANTED = 4     # the power stage never let CHARGE go high within 1 s 
 F_CAN_INIT = 5            # CAN start failed at power-up (Supervisor), was 4
 F_CRASH = 6               # an exception reached main.py: the board stays crashed, blinking this code. Was 5
 # 7-10 unused
-# ---- the power stage, in its chart's order; each crashes the firmware one pass later
+# ---- the power stage, in its chart's order; each latches power_disabled, the board keeps running safe
 F_DRIVER_SELFTEST = 11    # a driver's boot self-test failed (Kick/Chip Action), was F_KICKER_SELFTEST = 5
 F_NO_PULSE_AFTER_FIRE = 12    # no rising edge within 10 ms of a fire
 F_STUCK_HIGH_AFTER_FIRE = 13  # rose but never fell within 10 ms of a fire

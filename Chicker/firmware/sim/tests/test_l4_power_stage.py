@@ -3,7 +3,6 @@
 import random
 from sim.harness import Sim
 from sim import world as W
-from hardware.power_stage import PowerStageError
 
 
 def test_random_requests_never_break_the_interlock():
@@ -42,7 +41,7 @@ def test_dead_time_both_ways():
     s.assert_safe()
 
 
-def test_readback_mismatch_goes_safe_and_raises():
+def test_readback_mismatch_goes_safe_and_disables():
     s = Sim()
     pw = s.app.power
     import utime
@@ -55,12 +54,10 @@ def test_readback_mismatch_goes_safe_and_raises():
         def value(self, v=None):
             return 0 if v is None else real.value(v)
     pw._charge_pin = Stuck()
-    try:
-        pw.apply(True, False, utime.ticks_ms())
-    except PowerStageError:
-        pass
-    else:
-        raise AssertionError("mismatch not detected")
+    pw.apply(True, False, utime.ticks_ms())
+
+    # no crash any more: the fault latches power_disabled
+    assert pw.power_disabled == 1, "mismatch not detected"
     assert not pw.charge_on and pw.discharging and s.w.level(W.PIN_CHARGE) == 0
 
 

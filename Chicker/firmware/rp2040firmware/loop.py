@@ -1,7 +1,6 @@
 # Wires the board, the state machines, the power stage and the kicker together.
 #
 # One main-loop pass (run_one_loop), always in this order:
-#   0. the power stage's Crash Check: last pass's fault has been sent, so crash now
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
 #   2. supervisor's Heartbeat and Shell, its Ready line, then CAN Receive: recognised frames restart the
 #      heartbeat timer, commands wait for the mode machine
@@ -19,7 +18,7 @@ from comms import protocol as P
 from hardware import sensors
 from comms import console
 from hardware.power_stage import PowerStage
-# the fault code on the LED while the charger is Disabled
+# the fault code on the LED while the charger or the power stage is disabled
 from hardware.board import fault_blink_level
 from state_machines.charge_sm.charge_sm import ChargeSM, ChargeInputs
 from supervisor import Supervisor
@@ -63,7 +62,7 @@ class MainLoop:
 
         self.done_latch = sensors.DoneLatch(board.done)
 
-        # when the charger went Disabled; None while it isn't, and the LED shows the beam
+        # when the charger or the power stage was disabled; None while neither is, and the LED shows the beam
         self._disabled_time_ms = None
 
         # ---- Break-beam (sensors): the interrupt hands beam_on to the mode machine's Assign Kick. Never stopped
@@ -124,9 +123,6 @@ class MainLoop:
         board = self.board
         kicker = board.kicker
 
-        # 0. Crash Check, first in the pass; b of any EV_FAULT this pass is the last HV reading
-        self.power.crash_check(self.HV_voltage)
-
         # 1. sensors
         self._read_sensors(now_ms)
 
@@ -135,7 +131,8 @@ class MainLoop:
         supervisor.heartbeat_and_shell(now_ms, self.shell.reading, self.shell.average_voltage, self.HV_voltage)
 
         charger_disabled = self.charge.charger_disabled == 1
-        supervisor.update_ready(self.battery.ok, charger_disabled)
+        power_disabled = self.power.power_disabled == 1
+        supervisor.update_ready(self.battery.ok, charger_disabled, power_disabled)
 
         # CAN Receive (and USB console) frames
         self._poll_can()
@@ -175,7 +172,8 @@ class MainLoop:
         else:
             kicker_action = self.mode.kicker_action
 
-        self.power.run_actions(kicker_action)
+        # b of any EV_FAULT this pass is this pass's HV reading
+        self.power.run_actions(kicker_action, self.HV_voltage)
         kicker.service()
         board.chipper.service()
 
@@ -198,7 +196,7 @@ class MainLoop:
 
         self.power.apply(self.charge.charge_req, self.charge.discharge_req)
 
-        # the fault code on the LED once the charger is Disabled
+        # the fault code on the LED once the charger or the power stage is disabled
         self._fault_led(now_ms)
 
         # 7. report, watchdog
@@ -262,7 +260,7 @@ class MainLoop:
         self._queue_machine_event(self.mode.event)
         self._queue_machine_event(self.charge.event)
 
-        # the power stage's fault: sent this pass, the Crash Check raises next pass
+        # the power stage's fault: sent once, power_disabled then holds everything safe
         self._queue_machine_event(self.power.event)
 
     def _queue_machine_event(self, machine_event):
@@ -338,12 +336,15 @@ class MainLoop:
             # timed from the end, so the pause isn't counted in the period
             self._prev_time_gc = utime.ticks_ms()
 
-    # the charge faults' blink; a crash blinks from main.py
+    # the charge and power-stage faults' blink; only a Python exception still blinks from main.py
     # ==================================================================== fault LED
     def _fault_led(self, now_ms):
-        """Charger Disabled: the CAN LED blinks the fault code with a lit pause (a crash's is dark)."""
+        """Charger or power stage disabled: the CAN LED blinks the fault code with a lit pause (a crash's is dark)."""
         charger_disabled = self.charge.charger_disabled == 1
-        if not charger_disabled:
+        power_disabled = self.power.power_disabled == 1
+
+        # the board still runs either way, so both get the lit pause
+        if not charger_disabled and not power_disabled:
             self._disabled_time_ms = None
         elif self._disabled_time_ms is None:
             # the pattern starts from the top, so the first round is whole

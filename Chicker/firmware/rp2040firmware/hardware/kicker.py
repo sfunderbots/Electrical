@@ -423,7 +423,7 @@ class Kicker:
         return self._pin.value() == 0
 
     def shutdown(self):
-        """Force safe and main.py's crash path: stop the PIO, pin back to GPIO LOW, then refuse everything."""
+        """Force safe (every pass while power_disabled) and main.py's crash path: stop the PIO, pin LOW, refuse all."""
         # first, so nothing (power stage, loop.py's service(), the console) can start the PIO again
         self.locked_out = True
         self.pwm_running = False

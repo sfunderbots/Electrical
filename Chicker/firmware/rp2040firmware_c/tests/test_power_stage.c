@@ -62,8 +62,6 @@ static const KickerAction START_PWM = { .type = ACT_START_PWM, .freq_hz = 30000,
 static const KickerAction STOP = { .type = ACT_STOP_PWM };
 static const KickerAction SET_DUTY = { .type = ACT_SET_DUTY, .duty_percent = 20.0f };
 
-static uint8_t crash_code;
-
 static void start(void)
 {
     now_ms = 1000;
@@ -74,15 +72,12 @@ static void start(void)
     power_stage_init(&power, &default_constants, now_ms);
 }
 
-// one loop pass: Crash Check, Kick/Chip Action, Pins
+// one loop pass: Kick/Chip Action, Pins
 static void pass(const KickerAction *action, bool charge_req, bool discharge_req)
 {
     now_ms += PASS_MS;
-    crash_code = power_stage_crash_check(&power, 200.0f);
-    if (crash_code == 0) {
-        power_stage_run_actions(&power, action);
-        power_stage_apply(&power, charge_req, discharge_req);
-    }
+    power_stage_run_actions(&power, action, 200.0f);
+    power_stage_apply(&power, charge_req, discharge_req);
 }
 
 static void passes(int count, const KickerAction *action, bool charge_req, bool discharge_req)
@@ -136,8 +131,15 @@ void test_power_stage(void)
     CHECK("CHARGE and discharge asked: F_CHARGE_AND_DISCHARGE", fault_is(F_CHARGE_AND_DISCHARGE, 0));
     CHECK("EV_FAULT b = HV in tenths", power.event.b == 2000);
     CHECK("force safe: pins safe, both drivers shut down", all_safe());
-    pass(&NONE, true, false);
-    CHECK("crash one pass later, with its code", crash_code == F_CHARGE_AND_DISCHARGE);
+    CHECK("power_disabled latched", power.power_disabled);
+    drivers[KICKER_DRIVER].shut_down = false;
+    drivers[CHIPPER_DRIVER].shut_down = false;
+    pass(&FIRE, true, false);
+    CHECK("next pass: no second event, nothing fired, CHARGE low",
+          power.event.code == EV_NONE && drivers[KICKER_DRIVER].fires == 0 && charge_level == 0);
+    CHECK("...and forced safe again", all_safe());
+    passes(100, &NONE, true, false);
+    CHECK("still disabled 200 ms later, still safe", power.power_disabled && all_safe());
 
     start();
     pass(&NONE, false, false);

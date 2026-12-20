@@ -191,7 +191,7 @@ HV_STALE_MS = 50                 # loop is unhealthy if the HV reading is older 
 
 # ---------------------------------------------------------------------------
 # Fault blink: the fault code on CAN_LED_PIN until a power cycle.
-# Crashed (main.py): dark pause. Charger Disabled (loop.py), board still running: lit pause.
+# Crashed (main.py): dark pause. Charger Disabled or power_disabled (loop.py), board still running: lit pause.
 # ---------------------------------------------------------------------------
 FAULT_BLINK_LONG_MS = 1500       # [Henry] one long blink per ten; 2 s felt too long on the board
 FAULT_BLINK_SHORT_MS = 200       # [Henry] one short blink per unit

@@ -368,7 +368,6 @@ class Bench:
 
         # every call run_one_loop makes, in its order
         self.profile_owners = (
-            ("crash check", app.power, "crash_check"),
             ("sensors", app, "_read_sensors"),
             ("CAN poll", app, "_poll_can"),
             ("supervisor", app.supervisor, "update_ready"),

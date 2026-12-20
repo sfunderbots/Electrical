@@ -64,7 +64,7 @@ class PinEdges:
         return self._pin.value() == 1
 
 
-# main.py's crash loop (dark pause), loop.py in Disabled (lit pause), the bench's scenario numbers
+# main.py's crash loop (dark pause), loop.py in Disabled / power_disabled (lit pause), the bench's scenario numbers
 def fault_blink_round_ms(code, constants):
     """How long one round of code takes: its blinks, then the pause."""
     tens = code // 10

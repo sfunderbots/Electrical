@@ -71,6 +71,9 @@ static void renew_command(ModeSM *mode_sm, uint32_t now_ms, const ModeInputs *in
         // Damp Ready starts the damp, Wait takes it as the renew
         mode_sm->new_damp_request = 1;
 
+        // the latest command wins: a DAMP after an AUTOKICK in the damp cancels the kick
+        mode_sm->new_kick_request = 0;
+
         // capped, not rejected, so the damp still runs
         mode_sm->damp_freq = capped_u32(command->freq_hz, constants->DAMP_FREQ_MIN, constants->DAMP_FREQ_MAX);
         mode_sm->damp_duty_percent = capped_float(command->duty, constants->DAMP_DUTY_MIN, constants->DAMP_DUTY_MAX);

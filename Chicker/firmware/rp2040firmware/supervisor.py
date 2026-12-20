@@ -1,13 +1,13 @@
 # Supervisor, chart page 1: no states, only the Ready line and four flowcharts.
 #
 #   heartbeat_and_shell Heartbeat and Shell: heartbeat_ok, shell_fault and their events, every pass before Ready
-#   update_ready        Ready: battery_ok && heartbeat_ok && !shell_fault && !charger_disabled
+#   update_ready        Ready: battery_ok && heartbeat_ok && !shell_fault && !charger_disabled && !power_disabled
 #   receive_frame       CAN Receive: every frame from the Pi (or typed on the USB console)
 #   send_reject_event   Send Reject Event: at most once per REJECT_EVENT_GAP_MS for the same CAN id and reason
 #   can_send            CAN Send: every queued event, then STATUS if it is due
 #
-# Chart: flowcharts/supervisor.drawio, tables in supervisor_tables.drawio. The inputs come from the sensors and the charge
-# machine, through loop.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
+# Chart: flowcharts/supervisor.drawio, tables in supervisor_tables.drawio. The inputs come from the sensors, the charge
+# machine and the power stage, through loop.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
 # frames). It never touches a pin.
 
 import utime
@@ -128,9 +128,11 @@ class Supervisor:
         self._last_shell_monitor_on = self.shell_monitor_on
 
     # ==================================================================== Ready
-    def update_ready(self, battery_ok, charger_disabled):
+    def update_ready(self, battery_ok, charger_disabled, power_disabled):
         """Ready line: every input must be good before the board takes commands or charges."""
-        all_good = battery_ok and self.heartbeat_ok and not self.shell_fault and not charger_disabled
+        # power_disabled too: the Pi gets NOT_READY rejects, and the charge machine stops asking for CHARGE
+        all_good = (battery_ok and self.heartbeat_ok and not self.shell_fault and not charger_disabled
+                    and not power_disabled)
         self.ready = 1 if all_good else 0
 
     # ==================================================================== CAN Receive

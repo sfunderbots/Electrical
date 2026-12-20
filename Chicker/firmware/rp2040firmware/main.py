@@ -2,10 +2,10 @@
 #
 # Boot: every power-stage pin is driven to its reset-safe level before anything else is imported
 # (CHARGE low, ~DISCHARGE low = dumping, KICK/CHIP low). The mode machine then waits for the battery and the
-# first heartbeat from the Pi, and idles until a command arrives. Any exception - including Ctrl-C / Thonny "Stop" - lands in
-# the safe state: kick pin low, CHARGE low, bank dumping. Any exception but Ctrl-C then blinks a fault code on the
-# CAN LED until a power cycle: a power-stage crash its own (its EV_FAULT went out last pass), any other F_CRASH,
-# after sending EV_FAULT (F_CRASH) (flowcharts/power-stage.png).
+# first heartbeat from the Pi, and idles until a command arrives. A power-stage or charge fault never ends up here:
+# the loop keeps running with everything safe (power_disabled / charger Disabled). Any exception - including Ctrl-C /
+# Thonny "Stop" - lands in the safe state: kick pin low, CHARGE low, bank dumping. Any exception but Ctrl-C then sends
+# EV_FAULT (F_CRASH) and blinks F_CRASH on the CAN LED until a power cycle.
 #
 # Files on the board: every .py file in this folder, plus canbus/. Old firmware (RoboCup 2026) is in legacy/.
 
@@ -21,7 +21,6 @@ import sys
 import utime
 from comms import protocol as P
 from hardware.board import Board, fault_blink_level
-from hardware.power_stage import PowerStageError
 from loop import MainLoop
 
 
@@ -90,14 +89,8 @@ def run(constants=constants):
             sys.print_exception(e)
 
             # tell the Pi, then stay crashed; a restart would charge the faulted hardware again
-            if isinstance(e, PowerStageError):
-                # its EV_FAULT went out last pass
-                fault_code = e.fault_code
-            else:
-                fault_code = P.F_CRASH
-                _send_crash_event(constants, board, main_loop)
-
-            _stay_crashed(constants, main_loop, fault_code)
+            _send_crash_event(constants, board, main_loop)
+            _stay_crashed(constants, main_loop, P.F_CRASH)
 
 
 if __name__ == "__main__":

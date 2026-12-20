@@ -27,7 +27,7 @@ Against it: a Pico SDK setup on the PC, flashing a `.uf2` instead of copying fil
 | Supervisor (Ready line, CAN Receive / Send) | `supervisor.py` | – | next |
 | Sensors (HV, battery, shell, beam) | `hardware/sensors.py`, `board.py` | – | needs the Pico SDK |
 | Kicker driver (PIO program) | `hardware/kicker.py` | – | needs the Pico SDK; the PIO program carries over |
-| Power stage | `hardware/power_stage.py` | – | needs the Pico SDK |
+| Power stage | `hardware/power_stage.py` | `src/hardware/power_stage.c` | ported behind `hal.h`, PC tests pass |
 | CAN (MCP2515 over SPI), protocol encode / decode | `hardware/board.py`, `comms/` | – | needs the Pico SDK |
 | USB console and telemetry | `comms/console.py`, `loop.py` | – | same telemetry lines, so `bench/link.py` and `bring_up.py` keep working |
 | Main loop, watchdog, safe landing | `loop.py`, `main.py` | – | needs the Pico SDK |

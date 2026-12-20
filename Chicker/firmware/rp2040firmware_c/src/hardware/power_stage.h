@@ -40,12 +40,13 @@ typedef struct {
     // none / EV_FAULT for CAN Send; one at most a pass, the first fault stops the pass
     Event event;
 
+    // to the supervisor's Ready: a fault, everything forced safe; latched until a reboot
+    bool power_disabled;
+
     // ---- variables
     uint32_t chg_last_off_ms;
     uint32_t dischg_last_off_ms;
     uint32_t chg_last_on_ms;
-    bool crash_pending;
-    uint8_t crash_code;
     DriverChecks kicker_checks;
     DriverChecks chipper_checks;
 
@@ -58,11 +59,9 @@ typedef struct {
 
 void power_stage_init(PowerStage *power, const Constants *constants, uint32_t now_ms);
 
-// Crash Check, first in every pass. Returns the fault code to crash with (last pass sent its event), 0 = carry on
-uint8_t power_stage_crash_check(PowerStage *power, float HV_voltage);
-
-// Kick/Chip Action, after the mode machine: kicker_action, then the hardcoded chipper_action
-void power_stage_run_actions(PowerStage *power, const KickerAction *kicker_action);
+// Kick/Chip Action, after the mode machine: kicker_action, then the hardcoded chipper_action.
+// HV_voltage is b of any EV_FAULT this pass
+void power_stage_run_actions(PowerStage *power, const KickerAction *kicker_action, float HV_voltage);
 
 // Pins, after the charge machine
 void power_stage_apply(PowerStage *power, bool charge_req, bool discharge_req);

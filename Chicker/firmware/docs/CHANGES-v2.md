@@ -79,6 +79,7 @@ Signals go down one chain, and a machine writes only its own outputs (the "autho
 | Signal | Written by | Read by | Meaning |
 |---|---|---|---|
 | `charger_disabled` | charge | supervisor | 1 = charging disabled for good (a charger fault) → `ready = 0` |
+| `power_disabled` | power stage | supervisor | 1 = a power-stage fault, all four pins held safe until a reboot → `ready = 0` |
 
 The mode machine controls charging through exactly two flags:
 
@@ -95,7 +96,8 @@ power stage below it enforces the dead time on its own.
 ### Supervisor (`supervisor.py`, chart page 1)
 
 * **One Ready line** replaces the old Wait for Bat, Start BKBM, Heartbeat Lost, Shell Off and Locked states:
-  `ready = battery_ok && heartbeat_ok && !shell_fault && !charger_disabled`. Every fault does the same thing: the
+  `ready = battery_ok && heartbeat_ok && !shell_fault && !charger_disabled && !power_disabled` (`power_disabled`
+  added 2026-12-20). Every fault does the same thing: the
   mode machine goes to Not Ready, which stops charging, dumps the caps, disarms the kick and stops the damping PWM,
   all in the same loop pass. A single kick pulse already in flight finishes (at most 5 ms).
 * **Heartbeat:** any recognised frame from the Pi counts (not an invalid or unhandled one); **5 s** without one →
@@ -168,6 +170,11 @@ power stage below it enforces the dead time on its own.
   beam is used; nothing is armed during the hold, Stop PWM or Coil Off Wait. No ball within 2 s of the AUTOKICK →
   Timeout (`EV_ARM_EXPIRED` c = 1). An AUTOKICK inside the 100 ms blank when the damp ends → Arm Expired
   (`EV_ARM_EXPIRED` c = 0). An AUTOKICK before Initial Kick goes to Autokick Mode instead.
+* **A DAMP cancels a waiting kick (2026-12-20):** Renew Command's DAMP also clears `new_kick_request`, so the latest
+  command wins. Before, a DAMP sent after an AUTOKICK while still on the Damp sheet only renewed the damp, and the kick
+  still fired once the 100 ms blank had passed. From Stop PWM on the machine is Autokick, so a DAMP there is a switch
+  and De-arm Damp already cancelled it. A cancelled kick sends no `EV_ARM_EXPIRED`, the same as one cancelled by IDLE
+  or CHARGE.
 * Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–1000 µs
   (`DAMP_INITIAL_KICK_MAX_US`).
 
@@ -213,8 +220,8 @@ power stage below it enforces the dead time on its own.
 
 ### Power stage (`power_stage.py`, review X-5)
 
-* Built from `flowcharts/power-stage.png` (2026-12-16): the Crash Check first in every pass, Kick/Chip Action for
-  the kicker then the chipper, Pins after the charge machine. Every rule is on the chart.
+* Built from `flowcharts/power-stage.png` (2026-12-16): Kick/Chip Action for the kicker then the chipper, Pins after
+  the charge machine. Every rule is on the chart.
 * **The dump must be off for > 50 ms before CHARGE may go high**, and CHARGE must be low for > 50 ms before the dump
   turns on. If the charge machine asks too early, the pin simply waits. The 50 ms is measured from the real pin edges.
 * **CHARGE also waits while the kicker or chipper is busy**, and a fire or PWM start while CHARGE is high is a fault
@@ -227,8 +234,13 @@ power stage below it enforces the dead time on its own.
   before a fire or start PWM, and after the first stop.
 * Every CHARGE / ~DISCHARGE write is read back. Asking for CHARGE and the discharge at once is a fault.
 * **Every fault** sets the EV_FAULT (b = HV, c = driver or pin), forces all four outputs safe (drivers shut down,
-  CHARGE low, discharge on), and the firmware crashes one pass later, after CAN Send. `main.py` then blinks that
-  code (not `F_CRASH`) until a power cycle.
+  CHARGE low, discharge on) and latches `power_disabled` until a reboot. **The firmware no longer crashes
+  (2026-12-20):** both charts force safe again every pass while `power_disabled`, and the loop keeps running, so
+  STATUS (fault in byte 3), the heartbeat and rejects keep going and the LED blinks the code with the lit pause.
+  `power_disabled` drops `ready` (supervisor), so the mode machine sits in Not Ready (stop PWM, stop charging every
+  pass) and the Pi's commands get `REJ_NOT_READY`. Without it the charge machine would keep asking for CHARGE and
+  fault `F_CHG_NOT_GRANTED`, and byte 3 (the latest fault) would hide the power-stage code. The Crash Check and
+  `PowerStageError` are gone.
 * The C port has the same power stage behind `hal.h`, tested on the PC (`tests/test_power_stage.c`).
 
 ### Break-beam
@@ -279,8 +291,9 @@ Changes for the Pi (mode review T-4):
   `EV_FAULT` (a = 6, b = the last HV), then stays crashed until a power cycle: it feeds the watchdog so the board
   never restarts and charges again, and blinks the code on the CAN LED (1 s dark, long 1.5 s blink = tens, short = units,
   then a 4 s dark pause). Ctrl-C still stops it for Thonny. STATUS stops for good, so the Pi's timeout fires.
-* Charge faults (1–4) blink their code the same way once the charger is Disabled, but with a **lit** 4 s pause: the
-  board is still running and STATUS keeps going. Lit pause = Disabled, dark pause = crashed. The LED stops showing
+* Charge faults (1–4) blink their code the same way once the charger is Disabled, and power-stage faults (11–19)
+  once `power_disabled` (2026-12-20; they crashed before), but with a **lit** 4 s pause: the board is still running
+  and STATUS keeps going. Lit pause = disabled, dark pause = crashed (only `F_CRASH` now). The LED stops showing
   the break-beam then (`loop.py` `_fault_led()`); not on a dry run, where the kicker's PIO owns the LED.
 * Fault codes renumbered again (2026-12-16) so the blink tells the source: 1-3 charge, 4 `F_CAN_INIT` (was 8),
   5 `F_CRASH`, 6-10 unused, 11-19 the power stage in its chart's order (11 `F_DRIVER_SELFTEST`, was

@@ -70,15 +70,15 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="u_xOPCBbvgMXim_aFtH9-27" edge="1" parent="1" source="u_xOPCBbvgMXim_aFtH9-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;resizable=0;exitX=1;exitY=0;exitDx=0;exitDy=0;" target="u_xOPCBbvgMXim_aFtH9-26">
-          <mxGeometry relative="1" as="geometry">
+          <mxGeometry relative="1" x="0.0008" as="geometry">
             <Array as="points">
               <mxPoint x="760" y="492.5" />
-              <mxPoint x="760" y="450" />
+              <mxPoint x="760" y="463" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="u_xOPCBbvgMXim_aFtH9-28" connectable="0" parent="u_xOPCBbvgMXim_aFtH9-27" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="command.mode == MODE_CHARGE" vertex="1">
-          <mxGeometry relative="1" x="-0.3706" as="geometry">
+          <mxGeometry relative="1" x="-0.3393" as="geometry">
             <mxPoint x="-51" y="-12" as="offset" />
           </mxGeometry>
         </mxCell>
@@ -131,10 +131,10 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="u_xOPCBbvgMXim_aFtH9-26" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Charge Mode" vertex="1">
-          <mxGeometry height="60" width="80" x="1023.1300000000001" y="420" as="geometry" />
+          <mxGeometry height="60" width="80" x="1023.1300000000001" y="433" as="geometry" />
         </mxCell>
         <mxCell id="u_xOPCBbvgMXim_aFtH9-53" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;span style=&quot;&quot;&gt;chg_stop_mode_ctrl = 1&lt;/span&gt;&lt;br style=&quot;padding: 0px; margin: 0px;&quot;&gt;" vertex="1">
-          <mxGeometry height="30" width="173" x="1170" y="235" as="geometry" />
+          <mxGeometry height="30" width="173" x="1180" y="200" as="geometry" />
         </mxCell>
         <mxCell id="u_xOPCBbvgMXim_aFtH9-55" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;span style=&quot;&quot;&gt;chg_stop_mode_ctrl = 1&lt;/span&gt;" vertex="1">
           <mxGeometry height="30" width="173" x="1170" y="335" as="geometry" />
@@ -249,7 +249,7 @@
             <mxPoint x="1214.0600000000006" y="990" as="sourcePoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="vN4GgHghfTleeFCwsNsY-28" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;new_damp_request = 1&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;settings = command&#39;s settings, capped&lt;/div&gt;&lt;/div&gt;&lt;div&gt;restart damp_timer&lt;/div&gt;" vertex="1">
+        <mxCell id="vN4GgHghfTleeFCwsNsY-28" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;new_damp_request = 1&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;new_kick_request = 0&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;settings = command&#39;s settings, capped&lt;/div&gt;&lt;/div&gt;&lt;div&gt;restart damp_timer&lt;/div&gt;" vertex="1">
           <mxGeometry height="70" width="228.74" x="1001.26" y="955" as="geometry" />
         </mxCell>
         <mxCell id="vN4GgHghfTleeFCwsNsY-30" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;span style=&quot;font-size: 14px;&quot;&gt;Assign Kick (run by breakbeam interrupt, sensors)&lt;/span&gt;" vertex="1">
@@ -326,13 +326,13 @@
           <mxGeometry height="30" width="85" x="242.8100000000004" y="830" as="geometry" />
         </mxCell>
         <mxCell id="vN4GgHghfTleeFCwsNsY-50" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#e1d5e7;strokeColor=#9673a6;" value="kicker_action = stop PWM" vertex="1">
-          <mxGeometry height="30" width="178.13" x="1164.87" y="435" as="geometry" />
+          <mxGeometry height="30" width="178.13" x="1164.87" y="448" as="geometry" />
         </mxCell>
         <mxCell id="vN4GgHghfTleeFCwsNsY-51" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#e1d5e7;strokeColor=#9673a6;" value="kicker_action = stop PWM" vertex="1">
           <mxGeometry height="30" width="178.13" x="1164.87" y="365" as="geometry" />
         </mxCell>
         <mxCell id="vN4GgHghfTleeFCwsNsY-52" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;align=left;fillColor=#e1d5e7;strokeColor=#9673a6;" value="kicker_action = stop PWM" vertex="1">
-          <mxGeometry height="30" width="178.13" x="1164.87" y="265" as="geometry" />
+          <mxGeometry height="30" width="178.13" x="1163.7399999999998" y="230" as="geometry" />
         </mxCell>
         <mxCell id="vN4GgHghfTleeFCwsNsY-54" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="** outputs are 0/none unless otherwise specified **&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="30" width="310" x="150" y="403" as="geometry" />
@@ -341,16 +341,19 @@
           <mxGeometry height="30" width="190" x="259" y="520" as="geometry" />
         </mxCell>
         <mxCell id="5dRVrnljTJnlp4dkUzYF-3" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(mode = MODE_CHARGE,&lt;div&gt;damp_active = 0)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="190" x="1151.87" y="465" as="geometry" />
+          <mxGeometry height="40" width="190" x="1151.87" y="478" as="geometry" />
         </mxCell>
-        <mxCell id="5dRVrnljTJnlp4dkUzYF-4" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(mode = MODE_IDLE,&lt;div&gt;damp_active = 0)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="178.13" x="1160" y="395" as="geometry" />
+        <mxCell id="5dRVrnljTJnlp4dkUzYF-4" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(mode = MODE_IDLE,&lt;div&gt;damp_active = 0&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;)&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="178.13" x="1154.06" y="395" as="geometry" />
         </mxCell>
         <mxCell id="5dRVrnljTJnlp4dkUzYF-5" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="variables are in brackets (internal)" vertex="1">
           <mxGeometry height="30" width="282.5" x="160" y="433" as="geometry" />
         </mxCell>
-        <mxCell id="5dRVrnljTJnlp4dkUzYF-6" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="(mode = none,&lt;div&gt;damp_active = 0)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="30" width="190" x="1151.87" y="295" as="geometry" />
+        <mxCell id="5dRVrnljTJnlp4dkUzYF-6" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=12.190000000000055;" value="(mode = none,&lt;div&gt;damp_active = 0&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;)&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="40" width="190" x="1157.8" y="263" as="geometry" />
+        </mxCell>
+        <mxCell id="BiOGCEKDd6wmC3q907bl-3" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="(need to make sure we can still exit out from damp to kick and cancel going to &quot;charge&quot; stage (the variables will still allow a kick)" vertex="1">
+          <mxGeometry height="50" width="310" x="1043" y="580" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

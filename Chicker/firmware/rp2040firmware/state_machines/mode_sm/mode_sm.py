@@ -208,6 +208,9 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
             # Damp Ready starts the damp, Wait takes it as the renew
             self.new_damp_request = 1
 
+            # the latest command wins: a DAMP after an AUTOKICK in the damp cancels the kick
+            self.new_kick_request = 0
+
             # capped, not rejected, so the damp still runs
             self.damp_freq = capped(command.freq_hz, constants.DAMP_FREQ_MIN, constants.DAMP_FREQ_MAX)
             self.damp_duty_percent = capped(command.duty, constants.DAMP_DUTY_MIN, constants.DAMP_DUTY_MAX)

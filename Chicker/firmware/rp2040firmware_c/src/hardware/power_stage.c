@@ -1,7 +1,7 @@
 // Power stage, one function per chart:
-//   1. power_stage_crash_check: Crash Check, first in every pass
-//   2. power_stage_run_actions: Kick/Chip Action, for kicker_action then chipper_action
-//   3. power_stage_apply: Pins, after the charge machine
+//   1. power_stage_run_actions: Kick/Chip Action, for kicker_action then chipper_action
+//   2. power_stage_apply: Pins, after the charge machine
+// A fault never crashes the firmware: power_disabled latches, both charts force safe every pass.
 #include "power_stage.h"
 #include "../state_machines/sm_base.h"
 
@@ -20,13 +20,12 @@ void power_stage_init(PowerStage *power, const Constants *constants, uint32_t no
     power->charge_on = false;
     power->dischg_on = true;
     power->event = (Event){ .code = EV_NONE };
+    power->power_disabled = false;
 
     // variables
     power->chg_last_off_ms = now_ms;
     power->dischg_last_off_ms = now_ms;
     power->chg_last_on_ms = now_ms;
-    power->crash_pending = false;
-    power->crash_code = NO_FAULT;
     power->kicker_checks = (DriverChecks){ 0 };
     power->chipper_checks = (DriverChecks){ 0 };
     power->chipper_action = (KickerAction){ .type = ACT_NONE };
@@ -34,13 +33,12 @@ void power_stage_init(PowerStage *power, const Constants *constants, uint32_t no
 }
 
 // ==================================================================== faults and force safe
-// event = EV_FAULT, (crash_pending = 1): the Crash Check crashes next pass, after CAN Send
+// event = EV_FAULT, power_disabled = 1: sent once, the latch holds until a reboot
 static void fault(PowerStage *power, uint8_t fault_code, int32_t value_c)
 {
     int32_t HV_tenths = (int32_t)(power->HV_voltage * 10.0f);
     power->event = (Event){ .code = EV_FAULT, .a = fault_code, .b = HV_tenths, .c = value_c };
-    power->crash_pending = true;
-    power->crash_code = fault_code;
+    power->power_disabled = true;
 }
 
 // CHARGE = 0 before ~DISCHARGE = 0 (discharge on); no dead time, something is already wrong
@@ -66,21 +64,6 @@ static void force_safe_pins(PowerStage *power)
     charge_and_discharge_safe(power);
     hal_driver_shutdown(KICKER_DRIVER);
     hal_driver_shutdown(CHIPPER_DRIVER);
-}
-
-// ==================================================================== Crash Check
-uint8_t power_stage_crash_check(PowerStage *power, float HV_voltage)
-{
-    power->event = (Event){ .code = EV_NONE };
-    power->HV_voltage = HV_voltage;
-
-    // last pass's fault has been sent, so crash now
-    uint8_t crash_code = NO_FAULT;
-    if (power->crash_pending) {
-        crash_code = power->crash_code;
-    }
-
-    return crash_code;
 }
 
 // ==================================================================== Kick/Chip Action
@@ -146,8 +129,8 @@ static void run_action(PowerStage *power, const KickerAction *action, DriverId d
     // the first fault ends the chart
     uint8_t fault_code = NO_FAULT;
 
-    if (power->crash_pending) {
-        // a fault already happened this pass: touch nothing else
+    if (power->power_disabled) {
+        // a fault this pass or before: touch nothing else, hold everything safe again
         force_safe_action(power);
     } else if (!hal_driver_selftest_ok(driver)) {
         // can only fail on the first pass, before CHARGE can go high
@@ -191,8 +174,12 @@ static void run_action(PowerStage *power, const KickerAction *action, DriverId d
     }
 }
 
-void power_stage_run_actions(PowerStage *power, const KickerAction *kicker_action)
+void power_stage_run_actions(PowerStage *power, const KickerAction *kicker_action, float HV_voltage)
 {
+    // the power stage's first chart each pass, so its event starts at none here
+    power->event = (Event){ .code = EV_NONE };
+    power->HV_voltage = HV_voltage;
+
     run_action(power, kicker_action, KICKER_DRIVER, &power->kicker_checks);
     run_action(power, &power->chipper_action, CHIPPER_DRIVER, &power->chipper_checks);
 }
@@ -237,8 +224,8 @@ static int32_t wrong_pin(const PowerStage *power)
 
 void power_stage_apply(PowerStage *power, bool charge_req, bool discharge_req)
 {
-    if (power->crash_pending) {
-        // a fault already happened this pass: touch nothing else
+    if (power->power_disabled) {
+        // a fault this pass or before: touch nothing else, hold everything safe again
         force_safe_pins(power);
     } else if (charge_req && discharge_req) {
         // carrying on would let CHARGE go high while the discharge is asked for

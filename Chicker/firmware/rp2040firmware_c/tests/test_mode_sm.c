@@ -279,6 +279,16 @@ static void test_damp_sheet(void)
     step_with(&DAMP);
     CHECK("a DAMP after the damp's kick is a switch", in_state(DE_ARM_DAMP));
 
+    printf("\n== a DAMP cancels an AUTOKICK during the damp\n");
+    to_damp_wait();
+    step_with(&AUTOKICK);
+    CHECK("the AUTOKICK is waiting", mode_sm.new_kick_request == 1);
+    step_with(&DAMP);
+    CHECK("the DAMP clears it, and Wait takes it as a renew", mode_sm.new_kick_request == 0 && in_state(RENEW_DAMP));
+    run_for(default_constants.DAMP_BEAM_BLANK_MS + 20);
+    CHECK("past the blank: still damping, no Stop PWM",
+          mode_sm.mode == MODE_DAMP && mode_sm.damp_active == 1 && mode_sm_status_mode(&mode_sm) == STATUS_DAMP);
+
     printf("\n== AUTOKICK before the PWM starts\n");
     to_idle();
     step_with(&DAMP);

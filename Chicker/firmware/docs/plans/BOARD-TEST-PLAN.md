@@ -64,7 +64,8 @@ prints). Henry keeps using Thonny the rest of the time; the two just can't hold 
      with and without it), and give it an option to leave the real CHARGE / dump pins alone (fake pins too) for extra
      safety; with no battery, toggling CHARGE into an unpowered LT3750 is harmless anyway.
 8. **Safety paths on the board.** The no-battery path for real (Wait for Bat, commands rejected "not ready", CHARGE
-   low, dump on, STATUS / telemetry still sent); an injected crash → `main.py` leaves every pin safe; the watchdog
+   low, dump on, STATUS / telemetry still sent); an injected power-stage fault → `power_disabled`, every pin safe,
+   the loop and STATUS keep going, lit-pause blink; an injected crash → `main.py` leaves every pin safe; the watchdog
    starts after 3 s and resets a hung loop. A few short dry kicker pulses only (to check the pin), so pins aren't
    driven into unpowered chips more than needed.
 
