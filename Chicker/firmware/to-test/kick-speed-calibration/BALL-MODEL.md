@@ -4,15 +4,16 @@ Goal: the AI's ball model (Matt's, Rustware `world/src/ball.rs`) gets the field'
 pass with it: sliding, then rolling once the ball is down to 0.685 of its launch speed, slowing at −2.646 and
 −0.3022 m/s² (`crates/perception/config/common.toml`).
 
-Status: **design, nothing built.** Step 3 of the order in `KICK-SPEED-TABLE.md`: it needs the kick tables from runs
-1 and 2.
+Status: **design, nothing built.** Step 3 of the order in `KICK-SPEED-TABLE.md`. It fits each launch speed from
+its own track (`BALL-CALIBRATION-FIT-PLAN.md`), so it doesn't need runs 1 and 2's kick tables first; when they exist,
+they are its starting guess.
 
 ## Why its own test
 
 * A kick error is the same at every distance; a model error grows with distance. A model that slows the ball too
   much makes the AI ask for too much launch speed, and passes arrive too fast. No kick table can fix that.
 * The kick test's passes are fast and mostly sliding. Rolling shows best in slow, long passes.
-* With the kick tables done, every launch speed is known, so this test only fits the model.
+* Every launch speed is fitted from its own track, so the kick tables are only the starting guess.
 * The slow-down belongs to the carpet, not the robot. On a new field, this test and the check run are run again; the
   kick tables stay.
 
@@ -30,15 +31,20 @@ Status: **design, nothing built.** Step 3 of the order in `KICK-SPEED-TABLE.md`:
 
 * A pass that stops short is kept: its whole roll to a stop is the best rolling data. We place the ball in front of
   the receiver, and the loop carries on.
+* Also, as TIGERs do, long kicks diagonally over the whole field into a backstop: the longest roll for each kick.
+  Speeds so the ball stops before the far corner by Matt's model (unproven).
 * The AI logs every vision frame (`t_capture`) to the track file, as in the kick test.
 
 ## The fit
 
-* Launch speed: from each bottom half's table for the PW fired, checked against the line through the first 5
-  frames ("Timing a pass" in `KICK-SPEED-TABLE.md`).
-* Then sliding, rolling and the 0.685 from every pass's whole track (every frame from departure to arrival or
-  stop). The switch from sliding to rolling shows in the track as a change in slow-down.
-* Prints how far the track is from the model, by distance, with Matt's numbers and with the refitted ones.
+* Launch speed: fitted per kick from its own track (`BALL-CALIBRATION-FIT-PLAN.md`), starting from the table's
+  speed for the PW fired; the line through the first 5 frames ("Timing a pass" in `KICK-SPEED-TABLE.md`) is printed
+  beside it.
+* Sliding, rolling and the 0.685 shared by every kick (the pooled fit), against every pass's whole track (every
+  frame from departure to arrival or stop). The switch from sliding to rolling shows in the track as a change in
+  slow-down. A kick that never reaches rolling doesn't count for rolling or the 0.685.
+* Prints how far the track is from the model, by distance, with Matt's numbers and with the refitted ones, and the
+  pooled numbers next to the per-kick average.
 
 ## After the fit
 

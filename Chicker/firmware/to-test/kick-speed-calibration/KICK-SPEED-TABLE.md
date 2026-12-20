@@ -11,8 +11,8 @@ and a one-touch run, instead of fetched passes between two robots.
 
 1. Run 1, damp passes (0.75 s and 1.25 s flights): the speed → PW table per bottom half.
 2. Run 2, one-touch passes (0.75 s and 1.25 s flights): `k` per bottom half.
-3. The ball model, from two robots passing slowly (`BALL-MODEL.md`). Then runs 1 and 2 are refitted on their saved
-   logs with the model fixed. No new driving.
+3. The ball model, from two robots passing slowly (`BALL-MODEL.md`). It fits its own launch speeds, so it can also
+   run before runs 1 and 2. Then runs 1 and 2 are refitted on their saved logs with the model fixed. No new driving.
 4. The check run: a slower, wider pentagram. Nothing is fitted; the tables and the model predict every pass, and the
    fit prints how far off they are.
 
@@ -46,11 +46,13 @@ chicker's data, the HV, the old firmware's PW).
 
 ## The ball's slow-down
 
-The flight time over a pass gives the ball's average speed, not its launch speed. The fit works back to the launch
-speed with the AI's own ball model (Matt's, Rustware `world/src/ball.rs`): sliding, then rolling once the ball is
-down to 0.685 of its launch speed. It keeps the model and the 0.685, and refits the sliding and rolling slow-downs
-(today −2.646 and −0.3022 m/s², `crates/perception/config/common.toml`), starting from Matt's numbers. The new
-numbers are a first pass: `BALL-MODEL.md` sets the final numbers (step 3 of the order).
+The flight time over a pass gives the ball's average speed, not its launch speed. So the launch speed comes from
+fitting every vision frame of the pass's track (`BALL-CALIBRATION-FIT-PLAN.md`, TIGERs' method), with the AI's own
+ball model (Matt's, Rustware `world/src/ball.rs`): sliding, then rolling once the ball is down to 0.685 of its launch
+speed. The same fit refits the sliding and rolling slow-downs and the 0.685 (today −2.646 and −0.3022 m/s²,
+`crates/perception/config/common.toml`), starting from Matt's numbers. Pentagram passes mostly slide, so they pin the
+sliding best. The new numbers are a first pass: `BALL-MODEL.md` sets the final numbers (step 3 of the order). The
+flight time stays as the check ("Timing a pass").
 
 ## The test
 
@@ -64,9 +66,9 @@ place the ball in front of the robot it was meant for, which kicks it on from re
 
 * About the same time in the air for every pass keeps the one-frame timing error the same share (2 % or less) for
   every kick: slow kicks go close, fast kicks far.
-* Two times, not one: each speed is kicked over two distances, which is what separates the slow-down from
-  the kick strength and lets the fit check the timing. With one time, a timing error looks like every kick being a
-  bit weaker.
+* Two times, not one: each speed is kicked over two distances. The track fit doesn't need it, but the flight-time
+  check does: it is what separates the slow-down from the kick strength there and checks the timing. With one
+  time, a timing error looks like every kick being a bit weaker.
 * Top speed 6 m/s: the limit is 6.5 m/s, and 6 is a high target we can easily hit.
 * Pass length for each (Matt's model, today's numbers):
 
@@ -97,7 +99,8 @@ place the ball in front of the robot it was meant for, which kicks it on from re
 * Every receiver stands facing the next robot with AUTOKICK armed, PW from today's curve as in run 1. **The
   receiver doesn't damp**: the ball breaks the beam and is kicked straight on, turned 36°.
 * Launches come out faster than run 1's at the same PW, so the flights run a little under 0.75 s and 1.25 s.
-* Incoming speed: the slope of the arrival line (the ball's last 5 frames, "Timing a pass").
+* Incoming speed: the incoming pass's fitted track at the arrival; the slope of the arrival line (the ball's last
+  5 frames, "Timing a pass") is the check.
 * One-touch kicks get their own kick offset, averaged apart from run 1's: a moving ball may start differently.
 * The receiver's `EV_KICK_FIRED` marks the ball breaking the beam: a cross-check on the arrival from vision.
 * The fit holds run 1's table fixed and fits only `k`.
@@ -123,6 +126,9 @@ Step 4 of the order, after the ball model and the refit of runs 1 and 2.
 
 ### Timing a pass
 
+The launch speed comes from the track fit (`BALL-CALIBRATION-FIT-PLAN.md`). Everything below is its starting guess
+and the check printed beside it; the check run still measures flight times this way.
+
 Every time is put on vision's clock. Vision frames carry the camera's capture time (SSL-Vision `t_capture`), not
 the time the AI received them. Each Pi's stamps go onto vision's clock with its `vision_time_offset`.
 
@@ -141,6 +147,9 @@ is measured, below.
 3. A straight line through distance-from-the-start-point against capture time. Where it crosses zero is when
    vision says the ball started moving (`t_start`).
 4. Kick offset = `t_start` − fire time.
+
+With the track fit, the offset is the fitted launch time − fire time; the line above is its starting guess and
+the check.
 
 The offset holds the plunger getting the ball moving, what the clock sync leaves over, and the CAN and Pi delay.
 The ball's speed drops out: the line is run back to the start point, so it doesn't matter how far out the ball first
@@ -229,10 +238,12 @@ Other layouts, not used:
 
 1. `pass_loop.py`: the five-robot pentagram, runs 1 and 2 (`receive_mode` damp / one-touch) and the check run, R steps from 0.35 to 3.0 m with two speeds per R
    (about 0.75 s and 1.25 s flights, top 6 m/s), after a miss, waits for the ball to be placed in front of the robot it was meant for.
-2. `kick_calibration_fit.py`: any number of robots. Timing as in "Timing a pass" (fire time, kick offset,
-   departures and arrivals from the ball's track), the robot's own speed at the kick, the slow-down refit, the
+2. `kick_calibration_fit.py`: any number of robots. The track fit per kick and pooled
+   (`BALL-CALIBRATION-FIT-PLAN.md`), beside today's endpoint fit. Timing as in "Timing a pass" (fire time, kick offset,
+   departures and arrivals from the ball's track) as its starting guess and check, the robot's own speed at the kick, the slow-down refit, the
    table's points from 1.0 to 6.0 m/s. Run 2: incoming speed from the arrival line, its own kick offset, `k` with
-   run 1's table fixed, and the check with the from-rest part free. Each bottom half's table and `k` written as a
+   run 1's table fixed (incoming speed from the incoming pass's fitted track), and the check with the from-rest
+   part free. Each bottom half's table and `k` written as a
    file named by its number, and the average of the five as the sixth's file. The check run: predicted against
    measured flight times, no fit.
 

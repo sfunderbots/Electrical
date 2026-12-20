@@ -25,6 +25,31 @@ Left on the charts:
 * `power-stage.png`: the "faulted state not a firmware crash" note is answered, remove it. `power_disabled` is
   missing from the OUTPUTS list (e.g. "1 = a fault, everything forced safe; latched until reboot (to [Supervisor])").
 
+### Also from the 2026-12-20 meeting
+
+* **Rust, probably, merged with our charts.** The team is probably moving the firmware to Rust: Steven Guido has
+  `origin/rust-firmware` (last commits 2026-07-12: a built-in bring-up self-test, first hardware PASS, a runtime
+  charge ceiling, CHIP gated behind `config::CHIP_INSTALLED`). Not final. Steven's branch doesn't replace ours: the two
+  are merged, and the flowcharts stay the design. The state machines come from the charts; what Steven's branch has
+  that the charts don't (self-test, charge ceiling, CHIP gate, flashing) is weighed piece by piece and drawn on a
+  chart if it stays. Until Rust is final, the C port (`rp2040firmware_c/`) stays in step with the charts but gets no
+  new parts. Next: compare Steven's branch with the charts, part by part: what it has that the charts don't, and
+  which chart rules it is missing.
+* **Kick calibration, TIGERs method.** Henry talked to TIGERs people on Discord. GitHub Copilot drafted
+  `to-test/kick-speed-calibration/BALL-CALIBRATION-FIT-PLAN.md` on 2026-12-19 from their 2026 TDP (section 2.3, PDF
+  in the same folder, both untracked). It adds a fit of the whole vision track per kick, beside the endpoint-timing
+  fit (`kick_calibration_fit.py`). Rewritten by Claude on 2026-12-20 after checking it against the paper: what
+  TIGERs do (CMA-ES, average of kept kicks, 2σ drop, diagonal kicks, in-match median of 31), `k_switch` fitted (the
+  paper puts it at 0.58–0.71; Rustware's 0.685 is high), and how it merges: **the launch speed comes from the
+  track fit**, so it no longer depends on the Pi clocks or the kick offset; "Timing a pass" becomes the check.
+  Merge agreed and applied on 2026-12-20 to `AI-SIDE-CHART-PLAN.md`, `KICK-SPEED-TABLE.md`, `BALL-MODEL.md` (list in
+  the plan's "What changed where"). The track file already keeps every vision frame of the test.
+* **The autoref is out** (decided 2026-12-20, `AUTOREF-KICK-SPEED-NOTES.md`). Andre (TIGERs) on Discord: the TIGERs
+  autoref fits the same model with the slow-downs fixed at vision's broadcast numbers, so its `vel` can't calibrate
+  them. Andre also said TIGERs fit speed samples (the positions differentiated); our plan fits positions (less
+  noise) plus the chicker's fire time as a weighted pull on the launch time, and tries the speed samples on the
+  simulator. Still to build: the track fitter and its simulator test.
+
 ### 1. Fault instead of crash (reviewers' request)
 
 **Before 2026-12-20.** Any power-stage fault (codes 11-19) set `crash_pending`. The next pass's Crash Check raised

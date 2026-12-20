@@ -1,130 +1,143 @@
-# Ball calibration fit and automation plan
+# Fitting the whole track of every kick (the TIGERs 2026 method)
 
-## Scope
+Goal: every kick's launch speed and the field's slow-down from one fit, using every vision frame of the pass, as
+TIGERs do (ETDP 2026, section 2.3; `soccer_smallsize__2026__TIGERs_Mannheim__0.pdf` in this folder). It merges into
+the plans in this folder; it doesn't replace them.
 
-Implement the missing fit and automatic quality-control stages for ball-model calibration. This plan assumes the
-existing simulator and vision-track logging can provide ball trajectories, robot kick points, and kick events.
-It does not propose rebuilding those systems or editing the existing plans.
+Status: **design, nothing built.** First drafted by GitHub Copilot on 2026-12-19 from the paper; checked against the
+paper and Andre's answers on Discord (TIGERs, 2026-12-19), and merged into this folder's plans on 2026-12-20 ("What
+changed where"). The fitter itself isn't written.
 
-The target is a field-specific flat-ball model whose parameters are inferred from observed trajectories, then used
-to infer each kick's actual initial velocity for the per-robot kick-speed calibration.
+## What TIGERs do
 
-## TIGERs 2026 method
+* **The model** (2.1) is Matt's: sliding at `a_slide`, then rolling at `a_roll` once the ball is down to
+  `k_switch` × its launch speed (Rustware: −2.646, −0.3022 m/s², 0.685).
+* **Collecting** (2.3): two robots pass on an empty field, from varied places at varied speeds. Flat kicks go
+  diagonally over the whole field, for the longest travel. The speeds are varied on purpose: the same kicks
+  calibrate the robots' kick strength.
+* **Recording:** every ball position with its SSL-Vision timestamp, from the kick until the ball stops, crosses a
+  field line or touches a robot.
+* **Fitting each kick:** a derivative-free global solver (CMA-ES) finds the kick location, the kick velocity and the
+  model's numbers that best match every recorded point (least mean squared error). It starts from the play's kick
+  location and the commanded speed. Andre (Discord, 2026-12-19) describes it slightly differently: the raw ball
+  positions are differentiated into 1D speed samples, and the solver fits the two-phase model to those, giving the
+  launch speed, both slow-downs and `k_switch`.
+* **Selecting:** partly by hand. Short kicks and tracks with vision gaps are dropped; an automatic step drops every
+  kick with any number outside 2 standard deviations of all kicks, and is run again until it stops dropping.
+* **The result:** the average of the kicks left.
+* **In matches** (2.4): every kick is fitted the same way, and the median of at least 31 kicks is kept. Less reliable:
+  the ball rarely rolls to a stop, vision loses it behind robots, and dribbler spin changes `k_switch`.
 
-The 2026 TIGERs TDP fits the full SSL-Vision trajectory for each kick. Its optimizer estimates the kick location,
-initial velocity, and ball-model parameters by minimizing the error between predicted and observed ball positions.
-It then sanity-checks and selects samples before aggregating their parameters. Its sample selection is described as
-semi-automated; the automated version here should make that selection measurable, repeatable, and safe to reject.
+Two more points from the paper:
 
-The TDP's flat-ball model has two phases:
+* `k_switch` should be 1/(1 + β), between 0.60 (hollow sphere) and 0.71 (solid); others measured 0.58–0.60.
+  Rustware's 0.685 is near the top of that range, so it is fitted, not kept fixed.
+* Once calibrated, SSL-Vision can publish `a_slide` and `a_roll` (`SSL_GeometryModels`, `straight_two_phase`). Where
+  the field's vision publishes them (competitions), they are a check on ours.
+* **Not the autoref** (Andre): its `vel` comes from the same model with the slow-downs fixed at vision's broadcast
+  numbers, so it can't calibrate them (`AUTOREF-KICK-SPEED-NOTES.md`, decided not used).
 
-1. Sliding, with a constant deceleration magnitude `a_slide`.
-2. Rolling, starting when speed reaches `q * launch_speed`, with constant deceleration magnitude `a_roll`.
+## What it changes: the launch speed comes from the track
 
-Both acceleration parameters must be free in the fit. Do not lock them to the AI's current configuration values:
-those values are only initial guesses and later comparison points. Fit the switch ratio `q` as well when the data
-supports it; report when it is too uncertain to distinguish from the decelerations.
+`BALL-MODEL.md` already fits the slow-down to every frame of every pass, but takes each launch speed from the kick
+tables. `KICK-SPEED-TABLE.md` gets the launch speed from the flight time, worked back through the model. The track
+fit gets both from the same frames:
 
-Reference: [TIGERs Mannheim 2026 ETDP](https://download.tigers-mannheim.de/tdps/soccer_smallsize__2026__TIGERs_Mannheim__0.pdf),
-section 2.3.
+| | Now ("Timing a pass") | Track fit |
+|---|---|---|
+| Launch speed | flight time over the pass, worked back through the model | fitted to every frame of the track |
+| Frames used | the first 5 and the last 5 | every frame until the ball stops or is touched |
+| Needs the Pi's clock and the kick offset | yes | no: the launch time is fitted from vision; the Pi's stamp only pairs the kick with its PW and HV |
+| Slow-down | fixed while fitting the kicks, refitted later | fitted with every kick |
 
-## Inputs and time/position semantics
+* **Runs 1 and 2:** the track fit gives each kick's launch speed; the speed → PW table and `k` are fitted to those.
+  "Timing a pass" stays as the starting guess and as a check printed beside it.
+* **The kick offset** comes out better: fitted launch time − fire time, for every kick.
+* **The schedule stays** (pentagram, R steps, about 0.75 s and 1.25 s flights). The two flight times are no longer
+  needed to tell the kick from the slow-down, but the check run still uses them.
+* **Rolling:** pentagram passes are short and mostly slide, so on their own they pin `a_slide`, not `a_roll` or
+  `k_switch`. Those come from `BALL-MODEL.md`'s slow, long passes, plus TIGERs' long diagonal kicks. A kick that
+  never reaches rolling isn't used for `a_roll` or `k_switch`.
+* **The order loosens:** the ball model test no longer needs the kick tables first, since it fits each launch speed
+  itself. The last step stays: runs 1 and 2 are refitted with the final model numbers fixed, so the tables and the
+  model match.
 
-For each kick, consume:
+## The fit
 
-* The ball's 2D vision positions and their SSL-Vision capture timestamps, `t_capture`. These are the trajectory
-  observations; do not substitute packet receive times.
-* The robot-provided kick point, converted to the ball-centre position in field coordinates. Treat it as a
-  measured anchor with uncertainty, not an infallible fixed point.
-* The robot's kick event and timestamp for associating the kick with its track and initializing launch time.
-  Convert the Pi timestamp to vision time and correct the known event-reporting delay. The corrected event time is
-  still only a prior: ball motion may begin after the electrical event.
-* Robot identity and the actual PW/HV values for later fitting the robot's kick-speed curve.
+**Per kick.** Unknowns: launch point, launch time, launch velocity (2D), `a_slide`, `a_roll`, `k_switch`.
 
-The timestamp of every ball-position residual remains `t_capture`. Keep clock conversion and event-delay handling
-at the kick-association boundary so Pi timing offsets do not accidentally become ball-model parameters.
+* Starting guess: the sender's pose + `BALL_START_OFFSET_M` along its heading; fire time + the kick offset; today's
+  curve's speed for the PW fired; Matt's numbers for the model.
+* Error: the distance between the model and every frame, each at its own `t_capture`, from the launch until the ball
+  stops, crosses a field line or comes within reach of a robot. Positions, not speeds: differentiating the
+  positions first (Andre's description of TIGERs) adds noise. The speed-sample fit runs on the simulator as a
+  comparison. A robust loss, so one bad frame can't drag the fit.
+* Two weighted terms from the robots, neither exact: the launch point is pulled towards the sender's pose +
+  `BALL_START_OFFSET_M`, and the launch time towards the chicker's fire time + the kick offset. The fire time is
+  what vision doesn't have: it pins the start of the track, which helps most on short tracks.
+* Solver: `scipy.optimize.least_squares` with a robust loss, from the starting guess (the fit already uses scipy).
+  The guess is close, so a global search like CMA-ES shouldn't be needed; the simulator test decides (unproven).
 
-## Trajectory fit
+**Pooled, per segment.** Each kick keeps its own launch point, time and velocity; `a_slide`, `a_roll` and
+`k_switch` are shared by every kick in the segment. Printed next to the per-kick average (TIGERs' result); the two
+should agree.
 
-For each kick, fit a piecewise 2D trajectory to all usable vision samples from launch until the ball stops, leaves
-the tracked region, or touches a robot/obstacle. Use the robot kick point to constrain the fitted launch position.
-Estimate a per-kick launch time and 2D initial velocity; do not use a finite-difference velocity or autoref velocity
-as the fit's target. They may be used as initial guesses or logged for comparison.
+**One-touches:** fitted with the model fixed. A ball one-touched off the plunger may leave spinning, which moves
+`k_switch` (2.4). Kicks from rest have little spin (no dribbler), so only they fit the model.
 
-Fit the ball parameters from the trajectory, with `a_slide` and `a_roll` free and physically bounded. Use the
-current AI values as starting guesses only. Fit `q` as a free parameter when identifiable; also run a fixed-`q`
-comparison to detect weak identifiability rather than silently treating the current ratio as truth.
+## Dropping bad kicks
 
-Minimize position residuals in field coordinates, with robust loss and per-observation weights if vision
-uncertainty is available. Include a weighted residual for the robot kick point. Do not hard-lock the trajectory to
-that point: robot pose, ball-centre offset, heading, and timing can all carry error.
+Automatic, every drop logged with its reason; nothing is deleted from the logs.
 
-### Fit and aggregation strategy
+* Too few frames, or too little travel.
+* A gap in vision's track.
+* The ball comes within reach of a third robot (a touch).
+* The solver didn't converge.
+* A number outside its physical bounds.
+* Leftover error too big.
+* Then TIGERs' step: any kick with a number outside 2 standard deviations, repeated. Checked on the simulator before
+  it is trusted.
 
-1. Implement a per-kick fitter, following the TDP, with launch point, launch time, initial velocity, `a_slide`,
-   `a_roll`, and (when enabled) `q` as optimizer parameters.
-2. Record convergence, residuals, parameter uncertainty, and whether the observed track covers both sliding and
-   rolling. A kick that never reaches rolling cannot independently identify `a_roll`.
-3. Implement a pooled fit across kicks as a cross-check: per-kick launch point/time/velocity remain distinct,
-   while `a_slide`, `a_roll`, and `q` are shared and free across the session.
-4. Compare the pooled estimate with a robust aggregation of valid per-kick estimates. Prefer the pooled result
-   only when simulator and held-out-track tests show it is stable; otherwise use the per-kick aggregation and
-   report its spread.
+## When a session counts
 
-Use the robot event time as a launch-time initialization or uncertainty-weighted prior, not an exact timestamp.
-Likewise, initialize launch position from the robot kick point but allow the vision fit to refine it within its
-measurement uncertainty.
+* Enough kept kicks reach rolling.
+* The per-kick average and the pooled fit agree.
+* `k_switch` is pinned down, or printed as unsure.
+* Kicks held back from the fit are predicted within the check run's limit (`AI-SIDE-CHART-PLAN.md`, "Not decided
+  yet" 2).
 
-## Automatic sample selection and session result
+Otherwise the fit prints why and asks for more or longer kicks, instead of writing files.
 
-Automatically mark a kick invalid, with a reason, when its track has insufficient usable samples or travel,
-tracking gaps, an apparent collision, a failed optimizer, implausible parameters, or excessive trajectory
-residuals. Use robust fitting and parameter-spread checks to prevent a few bad tracks from dominating; do not
-silently delete data or apply an arbitrary two-standard-deviation rule without validating it against the simulator.
+## Simulator first
 
-A session can produce a calibration candidate only when:
+`test_kick_calibration.py`'s simulated pair knows the true launch points, times, speeds and model numbers. The track
+fit must recover `a_slide`, `a_roll` and `k_switch`, not only the launch speed, with:
 
-* Enough accepted tracks cover the sliding and rolling phases.
-* Free acceleration estimates are stable across kicks and the pooled/per-kick comparisons are consistent.
-* The switch ratio is either sufficiently identified or explicitly marked uncertain.
-* Held-out trajectories meet a prediction-error threshold established from simulator recovery and real vision
-  noise.
+* different launch speeds and directions, enough of them reaching rolling;
+* vision noise, missing frames, single bad frames, short tracks;
+* errors in the start point and the fire time;
+* touches and cut-off tracks, which must be dropped with the right reason;
+* `k_switch` free, and fixed at 0.685 as a comparison;
+* positions against speed samples (the derivative), with and without the fire-time term.
 
-If these conditions fail, report why and request more or better samples instead of publishing a success-shaped
-calibration. Save the candidate parameters, units, accepted/rejected kick IDs and reasons, residual summaries,
-uncertainties, and software/model version together.
+## What changed where (2026-12-20)
 
-## Simulator-first implementation and validation
+* `AI-SIDE-CHART-PLAN.md`: page 1 has "Fit Track" after Check Pass; Departure Line and Arrival Line are its starting
+  guess and the check. Page 2's offset is the fitted launch time − fire time. Page 3 fits the table to the fitted
+  launch speeds, with a pooled model; page 4 fits `k` to them. Page 5's Fit Model is the pooled fit. The track file
+  already keeps every vision frame of the test.
+* `KICK-SPEED-TABLE.md`: launch speed from the track fit; "Timing a pass" is its starting guess and the check; "The
+  ball's slow-down" fits the 0.685 too; run 2's incoming speed from the incoming pass's fitted track; the ball model
+  can run first.
+* `BALL-MODEL.md`: launch speeds fitted per kick (the tables are the starting guess), so it doesn't wait for runs 1
+  and 2; adds long diagonal kicks; the pooled fit.
+* `AUTOREF-KICK-SPEED-NOTES.md`: decided, not used.
+* Still to build: the track fitter in `kick_calibration_fit.py`, beside today's endpoint fit, and its simulator test
+  in `test_kick_calibration.py`.
 
-Use the existing simulator as the fit's first test oracle: its true trajectory, launch point, launch time, initial
-velocity, and ball parameters are known. Check recovery of both free accelerations—not just initial velocity—and
-exercise:
+## Unproven
 
-* Different launch speeds and directions, with enough tracks reaching the rolling phase.
-* Vision-position noise, missing frames, isolated outliers, and short tracks.
-* Kick-point and event-time offsets, including the known event-reporting delay.
-* Tracks with collisions or incomplete trajectories, which should be rejected or diagnosed.
-* Free-`q` recovery and the fixed-`q` comparison when the data cannot reliably distinguish the switch ratio.
-
-Then run the same fitter on recorded field tracks, inspect per-kick diagnostics, and validate predictions on
-held-out kicks. Compare fitted launch velocities to the autoref as a diagnostic only; disagreement is evidence to
-investigate, not an instruction to force the fit to match it.
-
-## Feed into kick-speed calibration
-
-After the ball model passes its validation gates, use each accepted kick's fitted initial speed, robot identity,
-actual PW, and HV as a calibration observation. Fit each robot's PW/HV-to-launch-speed relationship from kicks at
-rest; fit one-touch/rebound behavior separately so incoming-ball effects do not bias the from-rest curve.
-
-The pentagram can then select safe pass distances and speeds to cover the required kick range. A fixed 0.75 s
-transit is not required for the trajectory fit: the full track supplies the motion information. Keep timing
-diversity where it helps validate event timing, but choose routes based on track quality, model coverage, and field
-safety rather than preserving the endpoint-only fit's timing schedule.
-
-## Existing files intentionally left unchanged
-
-This is a new fit-focused plan. The earlier documents remain as-is:
-
-* `BALL-MODEL.md` — current ball-model test proposal.
-* `KICK-SPEED-TABLE.md` — current kick-speed test proposal.
-* `kick_calibration_fit.py` — current endpoint-timing fitter.
+* Whether `least_squares` from the guess finds the same answer as a global search.
+* How many kicks reach rolling in our lab: the field is smaller than a competition field.
+* Whether our robots' kicks leave the ball with spin.
+* Whether the lab's SSL-Vision publishes `SSL_GeometryModels`.

@@ -1,7 +1,14 @@
-# Notes: the autoref's kick speed (not reviewed yet)
+# Notes: the autoref's kick speed (decided: not used)
 
-Written 2026-12-18 for Henry to look at later. Nothing in `KICK-SPEED-TABLE.md`, `BALL-MODEL.md` or
-`AI-SIDE-CHART-PLAN.md` has been changed for this. Every point below is a proposal.
+**Decided 2026-12-20: the autoref's speed is not used for the calibration.** Andre (TIGERs, Discord, 2026-12-19):
+the TIGERs autoref fits the same two-phase model to the ball's track, but with the sliding and rolling slow-downs
+fixed at the values SSL-Vision broadcasts, refining `vel` as more frames come in. Calibration needs those slow-downs
+free, so its `vel` can't calibrate them, and it comes from the same vision frames our own track fit uses
+(`BALL-CALIBRATION-FIT-PLAN.md`). The referee's too-fast call still comes from the autoref with vision's numbers;
+the table's 6 m/s top leaves room for that.
+
+Written 2026-12-18 for Henry to look at later; kept for the record. Nothing in `KICK-SPEED-TABLE.md`,
+`BALL-MODEL.md` or `AI-SIDE-CHART-PLAN.md` was changed for it. Every point below was a proposal.
 
 ## What the autoref gives
 

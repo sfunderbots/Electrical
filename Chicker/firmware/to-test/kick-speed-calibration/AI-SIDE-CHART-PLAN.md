@@ -46,19 +46,24 @@ Arrival Line         last 5 frames before the receiver's front (pose + BALL_ARRI
    │                 → arrival time, incoming speed (its slope)
 Check Pass           miss, under 5 frames at either end, ball near a third robot ──▶ Drop Pass
    │ ok
-Pass Record          distance, fire time, t_start, arrival, incoming speed, PW, HV, sender speed
+Fit Track            every frame from the departure until the ball stops or is touched: launch point, time,
+   │                 velocity, sliding, rolling, k_switch (BALL-CALIBRATION-FIT-PLAN.md). The two lines above are
+   │                 its starting guess. Not converged, or too far off ──▶ Drop Pass (with the reason)
+Pass Record          distance, fire time, t_start, fitted launch time and speed, arrival, incoming speed (the
+                     fitted track's speed at the arrival), PW, HV, sender speed
 ```
 
 2. **Kick offset** (once a segment's passes are prepared):
 
 ```
-Offsets              every kick: t_start − fire time
+Offsets              every kick: fitted launch time − fire time (t_start − fire time printed beside it)
    │
 Group                kicks from rest (damp, placed) and one-touches apart
    │
 Average              per group; per PW band if it changes with PW
    │
 Flight Times         every pass: departure = fire time + its group's offset; flight = arrival − departure
+                     (the check beside the track fit, and the check run's measure)
 ```
 
    Prints: the offset's spread and how it changes with PW.
@@ -66,12 +71,12 @@ Flight Times         every pass: departure = fire time + its group's offset; fli
 3. **After run 1** (damp passes):
 
 ```
-Fit Run 1            every kick from rest at once: launch(PW, HV) + sender speed along its heading, through
-   │                 the ball model over the pass distance → predicted flight time, against the measured one.
-   │                 Unknowns: each bottom half's launch curve and HV gain, sliding, rolling (0.685 fixed),
-   │                 timing bias
-Print Checks         timing bias near 0; leftover errors by distance (growing with distance = the model)
-   │
+Fit Run 1            every kick from rest at once: launch(PW, HV) + sender speed along its heading, against
+   │                 its fitted launch speed. Unknowns: each bottom half's launch curve and HV gain
+Pooled Model         sliding, rolling, k_switch shared by every kick of the run, each kick's launch its own;
+   │                 slide-only kicks don't count for rolling or k_switch. A first pass: page 5 sets them
+Print Checks         pooled against the per-kick average; the flight-time fit beside it (launch through the
+   │                 model → flight time; timing bias near 0, leftover errors growing with distance = the model)
 Make Tables          each bottom half: PW at 1.0, 1.5 … 6.0 m/s at 210 V
    │
 Sixth Table          the five tables' PW averaged at each speed
@@ -80,7 +85,7 @@ Sixth Table          the five tables' PW averaged at each speed
 4. **After run 2** (one-touches):
 
 ```
-Fit k                run 1's tables and the model fixed: launch = table speed(PW, HV) + k × incoming speed ×
+Fit k                run 1's tables and the model fixed: fitted launch = table speed(PW, HV) + k × incoming speed ×
    │                 cos(turn) + sender speed; one k per bottom half. Turn: this pass's departure line against
    │                 the last pass's arrival line
 Check Fit            run 2 alone, from-rest part free: its curve against run 1's table
@@ -93,11 +98,12 @@ Sixth k              the five k averaged
 5. **After the ball model test** (`BALL-MODEL.md`):
 
 ```
-Launch Speeds        every kick: table speed for its PW and HV, checked against its departure line
-   │
-Fit Model            sliding, rolling and the 0.685 against every frame of every pass's track
-   │                 (departure to arrival or stop)
-Print Checks         track error by distance, Matt's numbers against the refit
+Launch Speeds        every kick: fitted from its own track (page 1); the table speed for its PW and HV is the
+   │                 starting guess, the departure line the check
+Fit Model            the pooled track fit: sliding, rolling and k_switch shared by every kick, against every
+   │                 frame of every pass's track (departure to arrival or stop); slide-only kicks left out
+Print Checks         track error by distance, Matt's numbers against the refit; pooled against the per-kick
+   │                 average; k_switch pinned down or unsure
    │
 Refit Runs 1 and 2   pages 3 and 4 again on their saved logs, model fixed; sixth table and k again
 ```
