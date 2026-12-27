@@ -24,6 +24,8 @@ from comms import protocol as P
 from hardware import sensors
 # the scenario number uses the fault blink
 from hardware.board import fault_blink_level, fault_blink_round_ms
+from hardware.kicker import ACT_FIRE_PW
+from hardware.power_stage import KICK_DRIVER, CHARGE_PIN_WRONG, NOT_DISCHARGE_PIN_WRONG
 from loop import MainLoop
 from fake_board import FakeBoard, make_test_constants, BATTERY_V
 from fake_plant import FakePlant
@@ -46,6 +48,12 @@ WAIT_MARGIN_MS = 1000
 SHORT_WAIT_MS = 200
 # outside the hardware filter's 0x2A0-0x2AF
 UNKNOWN_CAN_ID = 0x123
+# inside 0x2A0-0x2AF, no frame uses it
+UNUSED_CHICKER_ID = 0x2A5
+# no such mode
+BAD_MODE = 7
+# reed unplugged, the pull-up wins
+SHELL_DISCONNECTED_V = 3.3
 COMMANDS_FOR_SPAM = 10
 
 # long enough for ~100 passes, short enough to fit in a damp
@@ -471,6 +479,76 @@ class Bench:
                 print("  memory: %s, 0 bytes a pass over %d passes" % (title, self.measured_passes))
 
 
+# ---------------------------------------------------------------------------------------- fault injection
+# a broken line can't be made on the bench, so these stand in for one
+class StuckReadPin:
+    """CHARGE or ~DISCHARGE with its read-back stuck at one level. Writes still reach the real pin."""
+    def __init__(self, real_pin, stuck_level):
+        self.real_pin = real_pin
+        self.stuck_level = stuck_level
+
+    def value(self, *new_level):
+        """Pin.value(): a write goes to the real pin, a read gives the stuck level."""
+        level_read = None
+        if new_level:
+            self.real_pin.value(new_level[0])
+        else:
+            level_read = self.stuck_level
+
+        return level_read
+
+
+class ForcedEdges:
+    """The kicker's edge latches with one reading forced. The other readings come from the real pin."""
+    def __init__(self, real_edges, forced_reading, forced_value):
+        self.real_edges = real_edges
+        self.forced_reading = forced_reading
+        self.forced_value = forced_value
+
+    def _read(self, reading_name, real_reading):
+        """The forced value for the forced reading, the real pin's for the rest."""
+        if reading_name == self.forced_reading:
+            reading = self.forced_value
+        else:
+            reading = real_reading()
+
+        return reading
+
+    def rise_seen(self):
+        return self._read("rise_seen", self.real_edges.rise_seen)
+
+    def fall_seen(self):
+        return self._read("fall_seen", self.real_edges.fall_seen)
+
+    def pin_high(self):
+        return self._read("pin_high", self.real_edges.pin_high)
+
+    def reset(self):
+        self.real_edges.reset()
+
+
+def check_power_disabled(bench, fault_code, value_c, events_before):
+    """A power-stage fault: EV_FAULT, latched, Not Ready, every pin safe, and the loop still answers."""
+    # the pin checks run PULSE_CHECK_MS after a fire or a stop
+    bench.wait_for_state("mode", "NotReady", bench.constants.PULSE_CHECK_MS + SHORT_WAIT_MS)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_FAULT code", P.EV_FAULT, "a", fault_code, events_before)
+    bench.check_event("EV_FAULT which pin or driver", P.EV_FAULT, "c", value_c, events_before)
+    power_disabled = bench.app.power.power_disabled
+    bench.check("power_disabled latched", power_disabled == 1, "power_disabled=%d" % power_disabled)
+
+    # the real pins, not the stand-ins
+    bench.check_pin("CHARGE", 0)
+    bench.check_pin("~DISCHARGE", 0)
+    bench.check_pin("kick LED", 0)
+
+    # not a crash: the loop runs on and refuses commands
+    events_before = len(bench.events)
+    bench.send_mode(P.MODE_CHARGE)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("charge rejected, not ready", P.EV_CMD_REJECTED, "c", P.REJ_NOT_READY, events_before)
+
+
 # ---------------------------------------------------------------------------------------- scenarios
 def scenario_no_battery(bench):
     """No battery: Not Ready, dumping, commands rejected. Then the battery arrives."""
@@ -703,6 +781,9 @@ def scenario_autokick(bench):
     # the ball leaves
     bench.board.set_beam(False)
     bench.wait_for_state("mode", "KickReady", SHORT_WAIT_MS)
+
+    # EV_KICK_FIRED waits PW + 25 ms for the HV to settle
+    bench.run_for(SHORT_WAIT_MS)
     bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
     bench.wait_for_pin("kick LED", 0, SHORT_WAIT_MS)
 
@@ -880,6 +961,7 @@ def scenario_kick_during_damp(bench):
 def scenario_damp_kick_low_hv(bench):
     """Kick during a damp with the bank under 100 V: Wait for Kick lets the charger top up, then the fire."""
     constants = bench.constants
+    events_before = len(bench.events)
     start_damp(bench)
     bench.send_kick()
 
@@ -894,6 +976,8 @@ def scenario_damp_kick_low_hv(bench):
     bench.wait_for_state("mode", "KickChargeHold", recharge_timeout_ms)
     bench.wait_for_state("mode", "KickWithPWAssigned", constants.CHARGE_TIMEOUT_MS)
     bench.board.set_beam(False)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
 
 
 def scenario_damp_low_hv(bench):
@@ -994,12 +1078,410 @@ def scenario_bad_frames(bench):
     bench.check_state("mode", "ChargeMode")
 
 
+def scenario_charge_pin_readback(bench):
+    """CHARGE reads back low after it is written high: F_CHG_PIN_READBACK c = 0, everything safe."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+
+    # the power stage reads back through this; the real pin still gets every write
+    bench.app.power._charge_pin = StuckReadPin(bench.board.charge, 0)
+    bench.send_mode(P.MODE_CHARGE)
+    bench.wait_for_state("charge", "ChargeToggleWait", constants.BATT_SETTLE_MS + WAIT_MARGIN_MS)
+    check_power_disabled(bench, P.F_CHG_PIN_READBACK, CHARGE_PIN_WRONG, events_before)
+
+
+def scenario_discharge_pin_readback(bench):
+    """~DISCHARGE still reads low (dumping) after the dump is turned off: F_CHG_PIN_READBACK c = 1."""
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+
+    # reads "dumping" whatever is written, like a shorted line
+    bench.app.power._not_discharge_pin = StuckReadPin(bench.board.not_discharge, 0)
+
+    # Charge Mode keeps the caps, so the dump turns off
+    bench.send_mode(P.MODE_CHARGE)
+    bench.run_for(SHORT_WAIT_MS)
+    check_power_disabled(bench, P.F_CHG_PIN_READBACK, NOT_DISCHARGE_PIN_WRONG, events_before)
+
+
+def scenario_charge_and_discharge(bench):
+    """One pass asks for CHARGE and the dump together: F_CHARGE_AND_DISCHARGE, everything safe."""
+    constants = bench.constants
+    power = bench.app.power
+    bench.wait_until_ready()
+    bench.send_mode(P.MODE_CHARGE)
+    bench.wait_for_state("charge", "ChargeStarted", constants.BATT_SETTLE_MS + WAIT_MARGIN_MS)
+    events_before = len(bench.events)
+
+    # the charge machine never asks for both, so this pass does it in its place
+    def apply_both_once(charge_req, discharge_req):
+        """Both requests for one pass, then the real apply again."""
+        del power.apply
+        power.apply(1, 1)
+
+    power.apply = apply_both_once
+    bench.run_one_pass()
+    check_power_disabled(bench, P.F_CHARGE_AND_DISCHARGE, 0, events_before)
+
+
+def scenario_fire_while_charging(bench):
+    """A fire handed to the power stage while CHARGE is high: F_FIRE_WHILE_CHARGING, nothing fired."""
+    constants = bench.constants
+    power = bench.app.power
+    kicker = bench.board.kicker
+    bench.wait_until_ready()
+    bench.send_mode(P.MODE_CHARGE)
+    bench.wait_for_state("charge", "ChargeStarted", constants.BATT_SETTLE_MS + WAIT_MARGIN_MS)
+    events_before = len(bench.events)
+    pulses_before = kicker.pulses
+
+    # Kick Charge Hold always drops CHARGE first, so this pass skips it
+    def fire_once(kicker_action, HV_voltage):
+        """A fire for one pass, then the real run_actions again."""
+        del power.run_actions
+        power.run_actions((ACT_FIRE_PW, constants.TEST_KICK_PW_US), HV_voltage)
+
+    power.run_actions = fire_once
+    bench.run_one_pass()
+    check_power_disabled(bench, P.F_FIRE_WHILE_CHARGING, KICK_DRIVER, events_before)
+    bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
+
+
+def scenario_driver_selftest(bench):
+    """The kicker's boot self-test failed: F_DRIVER_SELFTEST on the first pass, the board never gets ready."""
+    events_before = len(bench.events)
+
+    # as if Board's PIO self-test had failed
+    bench.board.kicker.ok = False
+    bench.run_one_pass()
+    check_power_disabled(bench, P.F_DRIVER_SELFTEST, KICK_DRIVER, events_before)
+
+
+def scenario_kick_stuck_at_rest(bench):
+    """The kicker pin reads high with nothing running: F_STUCK_HIGH_AT_REST, everything safe."""
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+    bench.app.power._kick_edges = ForcedEdges(bench.board.kick_edges, "pin_high", 1)
+    bench.run_one_pass()
+    check_power_disabled(bench, P.F_STUCK_HIGH_AT_REST, KICK_DRIVER, events_before)
+
+
+def fault_at_kick(bench, forced_reading, forced_value, fault_code):
+    """Charged, AUTOKICK, the ball: the pulse fires, then the forced edge reading fails its 10 ms check."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    bench.charge_until_full()
+    events_before = len(bench.events)
+    bench.app.power._kick_edges = ForcedEdges(bench.board.kick_edges, forced_reading, forced_value)
+    bench.send_kick()
+    bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+    bench.board.set_beam(True)
+    bench.wait_for_state("mode", "KickWithPWAssigned", SHORT_WAIT_MS)
+    bench.board.set_beam(False)
+    check_power_disabled(bench, fault_code, KICK_DRIVER, events_before)
+
+
+def scenario_no_pulse_after_fire(bench):
+    """No rising edge 10 ms after a fire: F_NO_PULSE_AFTER_FIRE."""
+    fault_at_kick(bench, "rise_seen", 0, P.F_NO_PULSE_AFTER_FIRE)
+
+
+def scenario_stuck_high_after_fire(bench):
+    """Rose but never fell 10 ms after a fire: F_STUCK_HIGH_AFTER_FIRE."""
+    fault_at_kick(bench, "fall_seen", 0, P.F_STUCK_HIGH_AFTER_FIRE)
+
+
+def fault_at_stop(bench, forced_reading, fault_code):
+    """A damp hold, then Idle stops it with the forced edge reading in place."""
+    constants = bench.constants
+    start_damp(bench)
+
+    # past the start PWM's own pin check, so only the stop is judged
+    bench.run_for(constants.PULSE_CHECK_MS * 2)
+    events_before = len(bench.events)
+    bench.app.power._kick_edges = ForcedEdges(bench.board.kick_edges, forced_reading, 1)
+    bench.send_mode(P.MODE_IDLE)
+    check_power_disabled(bench, fault_code, KICK_DRIVER, events_before)
+
+
+def scenario_pulse_after_stop(bench):
+    """A rising edge after the stop PWM: F_PULSE_AFTER_STOP."""
+    fault_at_stop(bench, "rise_seen", P.F_PULSE_AFTER_STOP)
+
+
+def scenario_stuck_high_after_stop(bench):
+    """The pin still high after the stop PWM. The rest check runs every pass, so it reports first."""
+    fault_at_stop(bench, "pin_high", P.F_STUCK_HIGH_AT_REST)
+
+
+def scenario_charge_not_granted(bench):
+    """The power stage never lets CHARGE rise: Charge not granted 1 s into Charge Toggle Wait, Disabled."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+
+    # as if a stuck flag in the power stage blocked every CHARGE request
+    def never_allowed():
+        return False
+
+    bench.app.power._chg_allowed = never_allowed
+    bench.send_mode(P.MODE_CHARGE)
+    toggle_wait_ms = bench.wait_for_state("charge", "ChargeToggleWait", constants.BATT_SETTLE_MS + WAIT_MARGIN_MS)
+    fault_ms = bench.wait_for_state("charge", "FaultNotGranted", constants.CHARGE_GRANT_TIMEOUT_MS + WAIT_MARGIN_MS)
+    bench.check_gap("not granted 1 s into Charge Toggle Wait", toggle_wait_ms, fault_ms,
+                    constants.CHARGE_GRANT_TIMEOUT_MS)
+    bench.wait_for_state("charge", "Disabled", SHORT_WAIT_MS)
+    bench.check_event("EV_FAULT not granted", P.EV_FAULT, "a", P.F_CHG_NOT_GRANTED, events_before)
+    bench.wait_for_state("mode", "NotReady", SHORT_WAIT_MS)
+    bench.check_pin("CHARGE", 0)
+    bench.wait_for_pin("~DISCHARGE", 0, SHORT_WAIT_MS)
+
+
+def scenario_safe_charge(bench):
+    """safe_chg: Charged to ~50V 236 ms after CHARGE rises, 5 s, Safe Charge Test Done, Disabled."""
+    constants = bench.constants
+    events_before = len(bench.events)
+
+    # the bench-only branch, put back after so the other scenarios run normally
+    real_safe_charge = constants.SAFE_CHARGE
+    constants.SAFE_CHARGE = 1
+    try:
+        bench.wait_until_ready()
+        bench.send_mode(P.MODE_CHARGE)
+        charge_rise_ms = bench.wait_for_pin("CHARGE", 1, constants.BATT_SETTLE_MS + WAIT_MARGIN_MS)
+        at_50V_ms = bench.wait_for_state("charge", "ChargedTo50V", constants.SAFE_CHARGE_MS + WAIT_MARGIN_MS)
+        bench.check_gap("Charged to ~50V 236 ms after CHARGE rose", charge_rise_ms, at_50V_ms,
+                        constants.SAFE_CHARGE_MS)
+        done_ms = bench.wait_for_state("charge", "SafeChargeTestDone", constants.SAFE_CHARGE_WAIT_MS + WAIT_MARGIN_MS)
+        bench.check_gap("Safe Charge Test Done 5 s later", at_50V_ms, done_ms, constants.SAFE_CHARGE_WAIT_MS)
+        bench.wait_for_state("charge", "Disabled", SHORT_WAIT_MS)
+        bench.run_for(SHORT_WAIT_MS)
+        bench.check_event("EV_SAFE_CHG_DONE", P.EV_SAFE_CHG_DONE, "b", None, events_before)
+        bench.wait_for_state("mode", "NotReady", SHORT_WAIT_MS)
+        bench.check_pin("CHARGE", 0)
+        bench.wait_for_pin("~DISCHARGE", 0, SHORT_WAIT_MS)
+    finally:
+        constants.SAFE_CHARGE = real_safe_charge
+
+
+def scenario_battery_loss_in_damp(bench):
+    """Battery gone during the hold: Not Ready stops the PWM at once, LED low, CHARGE low, dumping."""
+    constants = bench.constants
+    kicker = bench.board.kicker
+    start_damp(bench)
+    aborts_before = kicker.aborts
+    bench.plant.battery_voltage = NO_BATTERY_V
+
+    # the next battery reading sees it, inside the damp
+    bench.wait_for_state("mode", "NotReady", constants.BATT_SAMPLE_MS + WAIT_MARGIN_MS)
+    bench.check("kicker aborted", kicker.aborts > aborts_before, "%d" % (kicker.aborts - aborts_before))
+    bench.check("PWM stopped", not kicker.pwm_running, "")
+    bench.check_pin("kick LED", 0)
+    bench.check_state("charge", "WaitForBat")
+    bench.check_pin("CHARGE", 0)
+    bench.wait_for_pin("~DISCHARGE", 0, SHORT_WAIT_MS)
+
+
+def scenario_shell_off_while_armed(bench):
+    """Shell off while a kick is armed: Not Ready disarms, a ball then fires nothing, the bank dumps."""
+    constants = bench.constants
+    kicker = bench.board.kicker
+    bench.wait_until_ready()
+    bench.charge_until_full()
+    bench.send_kick()
+    bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+    pulses_before = kicker.pulses
+
+    # the filter takes about half a second, inside the 2 s arm
+    bench.board.adc_shell.voltage = SHELL_OFF_V
+    bench.wait_for_state("mode", "NotReady", constants.SHELL_FILTER_MS * 4)
+    bench.check("disarmed", bench.app.mode.armed == 0, "armed=%d" % bench.app.mode.armed)
+
+    # a ball now must not be kicked
+    bench.board.set_beam(True)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.board.set_beam(False)
+    bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
+    bench.check_pin("kick LED", 0)
+    bench.check_pin("CHARGE", 0)
+    bench.wait_for_pin("~DISCHARGE", 0, SHORT_WAIT_MS)
+
+
+def scenario_charge_stops_damp(bench):
+    """CHARGE during the hold: Charge Mode stops the PWM at once and keeps the caps (no dump)."""
+    kicker = bench.board.kicker
+    start_damp(bench)
+    aborts_before = kicker.aborts
+    bench.send_mode(P.MODE_CHARGE)
+    bench.wait_for_state("mode", "ChargeMode", SHORT_WAIT_MS)
+    bench.check("kicker aborted", kicker.aborts > aborts_before, "%d" % (kicker.aborts - aborts_before))
+    bench.check("PWM stopped", not kicker.pwm_running, "")
+    bench.check_pin("kick LED", 0)
+
+    # Charge Mode keeps the caps, so the dump stays off
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_pin("~DISCHARGE", 1)
+
+
+def scenario_damp_while_armed(bench):
+    """DAMP while a kick is armed: De-arm Damp disarms, the damp starts with its Initial Kick."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    bench.charge_until_full()
+    bench.send_kick()
+    bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+    bench.send_damp()
+    bench.wait_for_state("mode", "DeArmDamp", SHORT_WAIT_MS)
+    bench.check("disarmed", bench.app.mode.armed == 0, "armed=%d" % bench.app.mode.armed)
+    bench.wait_for_state("mode", "InitialKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+    bench.wait_for_state("mode", "Wait", SHORT_WAIT_MS)
+    bench.check("PWM running", bench.board.kicker.pwm_running, "pwm_running=%s" % bench.board.kicker.pwm_running)
+
+
+def scenario_autokick_from_idle(bench):
+    """AUTOKICK straight from Idle, bank dumped: the charger tops up, the ball fires once HV >= 100 V."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    bench.check_state("charge", "Inhibited")
+    events_before = len(bench.events)
+    bench.send_kick()
+    bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+
+    # the ball is assigned at once, so the 2 s timeout can't end it while the charger works
+    bench.board.set_beam(True)
+    recharge_timeout_ms = constants.CHARGE_SPACING_MS + constants.CHARGE_TIMEOUT_MS
+    bench.wait_for_state("mode", "KickChargeHold", recharge_timeout_ms)
+    bench.check("HV at least 100 V before the fire", bench.app.HV_voltage >= constants.KICK_MIN_HV,
+                "%.1f V" % bench.app.HV_voltage)
+    bench.wait_for_state("mode", "KickWithPWAssigned", constants.CHARGE_TIMEOUT_MS)
+    bench.board.set_beam(False)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
+
+
+def scenario_kick_width_capped(bench):
+    """AUTOKICK with a width under 100 us: it still fires, at 100 us (Renew Command's cap)."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    bench.charge_until_full()
+    events_before = len(bench.events)
+
+    # the low side, so the frame's 2 bytes fit at both speeds
+    too_short_us = constants.KICK_MIN_US - 50
+    bench.send_frame(constants.CAN_ID_KICK, P.encode_kick(too_short_us))
+    bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
+    bench.board.set_beam(True)
+    bench.wait_for_state("mode", "KickWithPWAssigned", SHORT_WAIT_MS)
+    bench.board.set_beam(False)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_KICK_FIRED at the 100 us cap", P.EV_KICK_FIRED, "a", constants.KICK_MIN_US, events_before)
+
+
+def scenario_shell_disconnected(bench):
+    """Reed unplugged: EV_SHELL_FAILURE, not a fault, the board ends up ready."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+    changes_before = len(bench.state_changes)
+    bench.board.adc_shell.voltage = SHELL_DISCONNECTED_V
+    bench.run_for(constants.SHELL_FILTER_MS * 4)
+    bench.check_event("EV_SHELL_FAILURE, disconnected", P.EV_SHELL_FAILURE, "a", sensors.SHELL_IS_DISCONNECTED,
+                      events_before)
+    bench.check_state("mode", "IdleMode")
+
+    # the average crosses the "off" band on its way up
+    went_not_ready = False
+    for state_change in bench.state_changes[changes_before:]:
+        if state_change[1] == "mode" and state_change[2] == "NotReady":
+            went_not_ready = True
+
+    print("  info  Not Ready on the way to disconnected: %s" % went_not_ready)
+
+
+def scenario_frame_rejects(bench):
+    """Bad value, an unused chicker ID, the same reject twice in 1 s sent once, and the old 0x2AA frame."""
+    constants = bench.constants
+    bench.wait_until_ready()
+    events_before = len(bench.events)
+    bench.send_frame(constants.CAN_ID_MODE, bytes((BAD_MODE,)))
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("bad MODE value rejected", P.EV_CMD_REJECTED, "c", P.REJ_BAD_VALUE, events_before)
+
+    # the same reject inside 1 s: not sent again
+    events_before = len(bench.events)
+    bench.send_frame(constants.CAN_ID_MODE, bytes((BAD_MODE,)))
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_no_event("repeat reject inside 1 s not sent", P.EV_CMD_REJECTED, events_before)
+
+    # only the Pi sends in the chicker block, so an unused ID there is a Pi bug
+    events_before = len(bench.events)
+    bench.send_frame(UNUSED_CHICKER_ID, bytes((1,)))
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("unused chicker ID rejected", P.EV_CMD_REJECTED, "c", P.REJ_UNKNOWN_ID, events_before)
+
+    # the old frame still drives the modes
+    bench.send_frame(constants.CAN_ID_LEGACY, P.encode_legacy(P.LEGACY_MODE_CHARGE, 0, 0))
+    bench.wait_for_state("mode", "ChargeMode", SHORT_WAIT_MS)
+    bench.send_frame(constants.CAN_ID_LEGACY, P.encode_legacy(P.LEGACY_MODE_IDLE, 0, 0))
+    bench.wait_for_state("mode", "IdleMode", SHORT_WAIT_MS)
+
+
+def scenario_battery_window(bench):
+    """Over 17 V never ready; once on, 14.2 V stays on; under 14.0 V off, and 14.2 V doesn't bring it back."""
+    constants = bench.constants
+
+    # two readings, so the window has been checked
+    two_readings_ms = 2 * constants.BATT_SAMPLE_MS + SHORT_WAIT_MS
+    bench.plant.battery_voltage = constants.BATT_MAX_V + 1.0
+    bench.run_for(two_readings_ms)
+    bench.check_state("mode", "NotReady")
+    bench.check_state("charge", "WaitForBat")
+    bench.plant.battery_voltage = BATTERY_V
+    bench.wait_until_ready()
+
+    # between the two limits the hysteresis keeps it on
+    between_limits_v = (constants.BATT_ON_MIN_V + constants.BATT_OFF_MIN_V) / 2
+    bench.plant.battery_voltage = between_limits_v
+    bench.run_for(two_readings_ms)
+    bench.check_state("mode", "IdleMode")
+    bench.plant.battery_voltage = constants.BATT_OFF_MIN_V - 0.2
+    bench.wait_for_state("mode", "NotReady", two_readings_ms)
+    bench.check_state("charge", "WaitForBat")
+
+    # it must pass 14.4 V to come back
+    bench.plant.battery_voltage = between_limits_v
+    bench.run_for(two_readings_ms)
+    bench.check_state("mode", "NotReady")
+
+
+def scenario_can_init_fault(bench):
+    """CAN failed to start at power-up: EV_FAULT F_CAN_INIT queued at boot."""
+    # a second MainLoop on the same board, as if the MCP2515 hadn't answered
+    bench.board.can.ok = False
+    failed_can_loop = MainLoop(bench.board, bench.constants)
+    found_fault = False
+    for event in failed_can_loop.supervisor._events:
+        if event[0] == P.EV_FAULT and event[1] == P.F_CAN_INIT:
+            found_fault = True
+
+    bench.check("EV_FAULT CAN init at boot", found_fault, "%d boot events" % len(failed_can_loop.supervisor._events))
+
+
 SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing, scenario_uvlo_fault,
              scenario_too_slow, scenario_overvoltage, scenario_battery_loss, scenario_heartbeat_loss,
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_ends_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
              scenario_damp_kick_low_hv, scenario_damp_low_hv, scenario_idle_stops_damp,
-             scenario_damp_kick_no_ball, scenario_damp_kick_in_blank, scenario_bad_frames)
+             scenario_damp_kick_no_ball, scenario_damp_kick_in_blank, scenario_bad_frames,
+             scenario_charge_pin_readback, scenario_discharge_pin_readback, scenario_charge_and_discharge,
+             scenario_fire_while_charging, scenario_driver_selftest, scenario_kick_stuck_at_rest,
+             scenario_no_pulse_after_fire, scenario_stuck_high_after_fire, scenario_pulse_after_stop,
+             scenario_stuck_high_after_stop, scenario_charge_not_granted, scenario_safe_charge,
+             scenario_battery_loss_in_damp, scenario_shell_off_while_armed, scenario_charge_stops_damp,
+             scenario_damp_while_armed, scenario_autokick_from_idle, scenario_kick_width_capped,
+             scenario_shell_disconnected, scenario_frame_rejects, scenario_battery_window,
+             scenario_can_init_fault)
 
 
 # not a test, so kept out of run_all
