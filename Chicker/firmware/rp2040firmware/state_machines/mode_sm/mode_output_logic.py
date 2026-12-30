@@ -10,8 +10,7 @@ from state_machines.mode_sm.mode_sm import (
     DE_ARM_KICK, KICK_READY, WAIT_FOR_SPACING, ARM_KICK, WAIT_FOR_KICK, KICK_CHARGE_HOLD, KICK_WITH_PW_ASSIGNED,
     TIMEOUT,
     DE_ARM_DAMP, DAMP_READY, WAIT_FOR_SPACING_AND_HV, DAMP_CHARGE_HOLD, INITIAL_KICK, WAIT_FOR_SETTLE,
-    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
-    ARM_EXPIRED)
+    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE)
 
 # The driver runs the PWM this much longer than the damp timeout, so Wait's timeout ends a normal damp
 PWM_EXTRA_SEGMENTS = 2
@@ -108,9 +107,9 @@ class ModeOutputLogic:
         elif self.state == TIMEOUT:
             self.armed = 0
 
-            # c = 1: it was armed, no ball came
+            # armed, no ball came; c unused, the only sender now
             HV_tenths = int(inputs.HV_voltage * 10)
-            self.event = (P.EV_ARM_EXPIRED, self.kick_PW, HV_tenths, 1)
+            self.event = (P.EV_ARM_EXPIRED, self.kick_PW, HV_tenths, 0)
 
             # a late ball must not be kicked
             self.new_kick_request = 0
@@ -228,13 +227,6 @@ class ModeOutputLogic:
             self.kicker_action = STOP_PWM_ACTION
             self.event = self._damp_done_event(now_ms, inputs)
             self.damp_active = 0
-
-        elif self.state == ARM_EXPIRED:
-            self.armed = 0
-
-            # c = 0: asked inside the 100 ms blank, never armed (the Kick sheet's c = 1 is armed, no ball)
-            HV_tenths = int(inputs.HV_voltage * 10)
-            self.event = (P.EV_ARM_EXPIRED, self.kick_PW, HV_tenths, 0)
 
         # Kick sheet's EVERY PASS box, after the state so a state's event goes first
         # ---------------------------------------------------------------- EVERY PASS (any state, not a state)

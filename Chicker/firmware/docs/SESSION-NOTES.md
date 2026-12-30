@@ -2,6 +2,203 @@
 
 Where we left off, so the next session starts here.
 
+## 2026-12-30: dropped-AUTOKICK fix drawn and coded, a catch event proposed
+
+### Done
+
+* **Charts (Henry):**
+  * `damp-sheet.png`: Wait (2) is just `new_kick_request`. Arm Expired, its event box and its arrows are gone, and
+    Damp Done → De-arm Damp is unlabelled.
+  * `supervisor_tables.png`: EV_ARM_EXPIRED's c column is empty. Only the kick sheet's Timeout sends it now (armed,
+    no ball within 2 s).
+* **Code, to match:**
+  * `mode_next_state_logic.py`: Wait (2) without the 100 ms check; Damp Done always goes to De-arm Damp; the
+    ARM_EXPIRED branch is gone.
+  * `mode_output_logic.py`: Arm Expired's output is gone, and Timeout sends EV_ARM_EXPIRED with c = 0.
+  * `mode_sm.py`: the `ARM_EXPIRED` state and name are gone.
+  * `constants.py`: `DAMP_BEAM_BLANK_MS` is gone.
+  * `protocol.py`: the EV_ARM_EXPIRED comment and the USB E line no longer use c.
+* **Bench, to match:**
+  * `fake_board.py`: the blank override is gone.
+  * `scenarios.py`:
+    * Kick during a damp expects Stop PWM on the next pass.
+    * The low-HV and no-ball damp kicks don't wait for the blank.
+    * The two EV_ARM_EXPIRED checks look at a (the kick width), not c.
+    * `scenario_damp_kick_in_blank` is replaced by `scenario_damp_kick_as_it_ends`: the AUTOKICK and HV below 30 V in
+      the same pass, and Stop PWM must win and the ball fire.
+* **Checked:** every edited file parses, and line endings are CRLF. **Not yet run on the board.**
+
+### Next
+
+1. Run the 44 board scenarios (`python bench/upload.py --port COM7`, then run_all), with C10 (the
+   `scenario_autokick_from_idle` expectation) approved first. This is also the "check the current machines" step
+   before any Break2 code.
+2. `CHANGES-v2.md` lines 163-176 still describe the 100 ms blank and Arm Expired: update them.
+3. `sim/tests/` are stale anyway (state names from before the mode merge, e.g. `WaitForMessage`). Henry's call.
+
+### Open questions
+
+* **DAMP duty cap:** the new `supervisor_tables.png` says `capped 5–95 %`, but it was 0.5–95 % and the code has
+  `DAMP_DUTY_MIN = 0.5`. Was it on purpose? If yes, set the constant to 5.0; if not, put the chart back.
+* **A DAMP re-sent after a catch:** Damp Ready would start a new damp whose Initial Kick pushes the caught ball away.
+  Does the Pi keep sending DAMP after the ball is caught? Suggested: Damp Ready → Wait for Spacing and HV only on
+  `new_damp_request && breakbeam_on == 0`.
+
+### A catch gets its own event (EV_BALL_CAUGHT)
+
+Henry: a catch should send its own event, not be ORed into (3). He drew the Ball Caught box on `damp-sheet.png`
+(2026-12-30 00:31), then the renumbering and Ball Caught → De-arm Damp (11:20). What's left to draw is in
+`docs/plans/BREAK2-PLAN.md`: the (3) label, the event's values, `damp_active = 0`, the event rows, and the two
+Break2 checks. Decided 2026-12-30:
+
+* (3) reads the level `plunger_back`, read once a pass like `done`. On a tuned damp the plunger is held out, and the
+  ball pushes it home and it stays, so no latch, interrupt or reset is needed (Plunger Watch, `plunger_left` dropped).
+* No setting and no 0x2A5 frame: without Break2 the pin reads "clear" forever, so the damp works as today.
+* Coil Off Wait stays one 50 ms arrow: once the PWM stops the plunger always comes home (EV_PLUNGER_NOT_BACK and
+  `PLUNGER_BACK_MAX_MS` dropped).
+* Break2 is checked at the two moments its reading is known, each with a split arrow and a one-pass state that
+  sends EV_BREAK2_FAILURE (13):
+  * the fire: Kick with PW Assigned records `plunger_back_at_fire`; "clear" → Break2 Stuck Clear (1). Missing,
+    unplugged or frozen "clear". The kick is never delayed (the pulse has gone).
+  * Start Damping PWM: the plunger is out, `break2_ok = !plunger_back`; "back" → Break2 Stuck Back (2). Frozen
+    "back", the likely failure (dirt, misalignment, dead LED all read "blocked"). Wait (3) is
+    `break2_ok && plunger_back`, so that damp runs on its timeout instead of ending at once.
+  * At most one event per kick and one per damp (the checks look for opposite readings). Henry: one per kick at
+    most; a dedicated event is fine. Mounting Break2 the other way round (blocked when out) isn't possible.
+
+The design:
+
+```
+Wait --(1) new_damp_request--> Renew Damp
+Wait --(2) new_kick_request--> Stop PWM
+Wait --(3) break2_ok && plunger_back--> Ball Caught              (new)
+Wait --(4) damp_timer >= timeout || HV <= 30--> Damp Done        (was (3))
+Wait --(5) hv_adjust_timer >= 25ms--> HV Duty Adjustment         (was (4))
+
+Ball Caught --> De-arm Damp        (next pass, no label)
+  outputs:   kicker_action = stop PWM
+             event = EV_BALL_CAUGHT(hold ms, hv_before_damp, hv_after_damp)
+  variables: (damp_active = 0, hv_after_damp = HV)
+```
+
+* **Why (2) comes before (3):** the order only matters when both are true in the same pass. If Ball Caught went first,
+  De-arm Damp would clear `new_kick_request` while the mode is still DAMP, so no ANY STATE 2, and the kick would be
+  dropped (the same bug as the timeout). With the kick first: Stop PWM → Coil Off Wait (plunger already back) →
+  kick. The rule: anything that ends the damp comes after the kick request.
+* **Why (3) comes before the timeout:** "caught" says more than "timed out".
+* **`chg_hold_mode_ctrl = 0`** (the chart default), like Damp Done: charging starts again at once, which is the point
+  of Break2. It's safe with stop PWM in the same pass, because the charger can't raise CHARGE yet: New Charge holds it
+  low for 50 ms and the GUARD needs 500 ms since the last charge. Only the states where the coil is or may be on hold
+  the charge (Damp Charge Hold to Wait, Renew Damp, HV Duty Adjustment, Stop PWM, Coil Off Wait).
+* **Why De-arm Damp, not back to Wait:** Wait holds the charge off, and `plunger_back` stays 1 with the ball
+  against the plunger, so (3) would fire again. After De-arm Damp the machine waits in Damp Ready. The AI's AUTOKICK
+  changes the mode, so ANY STATE 2 → kick sheet, and Break1 sees the ball and fires.
+* **What the Pi can then tell apart:** EV_BALL_CAUGHT = caught. EV_DAMP_DONE then EV_KICK_FIRED = kicked during the
+  damp. EV_DAMP_DONE alone = timeout or flat bank. A flickering Break2 shows as EV_BALL_CAUGHT with no ball.
+
+
+## 2026-12-29: second break-beam (plunger back), new robot
+
+Nothing in the code or charts changed that day. Everything here is a design to draw, or a question; the
+dropped-AUTOKICK parts were drawn and coded on 2026-12-30 (above).
+
+### New robot, what the firmware needs to know
+
+* **Second break-beam, `Break2`:** broken when the plunger is back (at rest). It replaces the HV impact detector:
+  the damp sees the ball land by the plunger coming back, not by a step in HV. `to-test/damp-impact-capture/` is no
+  longer needed for the firmware (keep or delete: Henry's call).
+* **The 10-pin connector (Akhil):** CANL, CANH, Break1, Break2, I2C SDA, I2C SCL (IMU), 5 V, GND: 8 of 10 pins used.
+  The IMU sits dead centre on the bottom of the baseplate.
+* **Power:** two side packs, `2S 18650, 8.4 V max` each, in series as before (lower centre of gravity). The
+  baseplate holds the power switch and sends power to the midplate over an XT30, like the motor drivers.
+* Answered by Henry: the packs are in series, same voltage as before (`battery_ok` window unchanged). The chicker
+  does not read the IMU (nothing changes here).
+* **C port paused** (Henry, 2026-12-29): MicroPython only until everything is validated.
+
+Still open (Akhil): **which RP2040 pin is Break2 on with the new midplate?** (For now: Henry's JST, below.) Today used: 2-6, 8, 9, 16-20 (CAN SPI, INT), 23 (Break1),
+26-29 (ADC). Polarity: assume low = broken, like Break1 (`BEAM_ACTIVE_LOW`, still "confirm on the bench").
+
+### Chart changes to draw
+
+* `docs/plans/BREAK2-PLAN.md`: the plunger beam (a hand switch on a JST for now).
+* Drawn and coded on 2026-12-30 (above): Wait (2) = `new_kick_request`, Arm Expired gone.
+
+Code once drawn (Python only, the C port is paused):
+
+* `mode_next_state_logic.py`, `mode_output_logic.py`, `mode_sm.py`: Wait (3) and Ball Caught, `break2_ok` in
+  Start Damping PWM, `plunger_back_at_fire` in Kick with PW Assigned, the two split arrows, Break2 Stuck Back and
+  Break2 Stuck Clear.
+* `sensors.py` / `loop.py`: the plunger pin read once a pass, handing `plunger_back` to the mode machine.
+* `protocol.py`: EV_BALL_CAUGHT (12), EV_BREAK2_FAILURE (13).
+* `constants.py`: `PLUNGER_BEAM_PIN = 13` (pull-up, so unplugged reads "clear"); `BREAKBEAM_PIN` stays 23.
+* `CHANGES-v2.md` (Break2), `scenarios.py` (new ones: a catch, no Break2, stuck back, stuck clear), `sim/tests/`.
+
+### Break2, not chart changes
+
+**What a broken Break2 does:**
+
+* stuck "clear" (never reads back), unplugged or not fitted: the damp works as today (timeout or kick request);
+  every kick sends EV_BREAK2_FAILURE (1).
+* stuck "back": `break2_ok = 0` at each damp, so the damp runs on its timeout or kick request, with
+  EV_BREAK2_FAILURE (2) once per damp. Kicks still work.
+* flickering: false catches end damps early. The Pi sees EV_BALL_CAUGHT with no ball.
+
+**Trying it now: a hand switch as Break2** (Henry, 2026-12-29)
+
+* Break1 stays on the power pillar (GPIO23), as today, so most pins stay the same.
+* Break2: a 2-pin JST with GPIO13 (header J5 pin 8) and GND beside it. The switch shorts GPIO13 to GND (closed =
+  plunger back); keep it closed "at rest". No protection diode: an optional series resistor in the cable
+  (330 Ω-4.7 kΩ).
+* Internal pull-up on GPIO13, **only for this switch**, until the Break2 beam board. With the real board: no internal
+  pull, like Break1, and check its output never goes above 3.3 V (the RP2040 isn't 5 V tolerant).
+* Old midplate / stackup with no JST: the pull-up reads "clear", so the damp works as before.
+* Catch: open the switch, send a DAMP; once in Wait, close it. The damp ends (EV_BALL_CAUGHT, hold ms shorter
+  than the timeout) and charging starts.
+* A kick with the switch open sends EV_BREAK2_FAILURE (1). A DAMP with the switch closed through the Initial Kick
+  sends EV_BREAK2_FAILURE (2) and runs to its timeout. A hand can't open the switch within 4 ms of the Initial Kick:
+  hold it open before sending the DAMP to test a catch.
+* Switch bounce: harmless, Wait leaves on the first "back" it reads.
+
+**Ideas only (not proposed yet):**
+
+* Kick proof: after `fire PW`, the plunger must leave the beam within a few ms. "Pin pulsed, plunger never moved"
+  catches an open solenoid or dead IGBT that the KICK pin check can't see.
+* Plunger travel time per kick (fire to back) in EV_KICK_FIRED: a per-kick number tied to launch speed, for the
+  per-robot calibration. Unproven, needs measuring against vision.
+* Don't arm a kick while the plunger is still out (a kick from a forward plunger is weak); a plunger not back long
+  after a kick = jammed.
+* Wait for Settle on `plunger_back == 0` instead of the 4 ms (5 x PW) guess.
+* A STATUS flag for `plunger_back`: byte 1 is full (0x01-0x80), it needs another byte.
+
+**First bench checks with the real beam (before any number is final):** the plunger clears Break2 within 4 ms of
+the Initial Kick (or `break2_ok = 0` on a working beam); stop PWM to `plunger_back = 1` well under Coil Off Wait's
+50 ms (or a kick during a damp sends EV_BREAK2_FAILURE (1)). Damp with no ball: `plunger_back` must
+stay 0 for the whole hold (the PWM holds the plunger out). Ball rolled down a ramp into a damp: `plunger_back` must
+read 1 and stay there, and the plunger must reach Break2 (if the PWM stops the plunger short of the beam, a catch is
+never seen).
+
+### Kick calibration, from Matthew (2026-12-21)
+
+* Measure the spread between 2-3 robots before building it per robot: if they match, one shared table is simpler
+  and saves calibration time.
+* Not the star pass for one-touch: angled one-touch kicks behave differently. Two robots back and forth instead
+  (easier to control the speed at contact too). Henry: with a damp the robot can turn first, so a damped kick is a
+  straight back-and-forth anyway; Matthew: yes, just not one-touch star passes.
+* Open: most of the AI's play is angled one-touch shots, so they still need calibrating, as their own case after
+  the straight one. `to-test/kick-speed-calibration/` still has the pentagram schedule: not changed until Henry
+  decides.
+
+### Chart intent review (not done yet)
+
+What has been checked so far: the code against the charts (every arrow of both machines run in the simulator,
+2026-10-26, and on the board, 2026-12-22), plus intent problems found along the way (the kick-cancel gap, the reed
+unplug, trusting the driver). Not done: a list of what we want the chicker to do in a match, walked through the
+charts one situation at a time. Proposed: write the situations first (damp then kick, one-touch, catch then charge,
+command changes mid-action, ball already in the beam, low battery mid-damp, CAN lost, ...), each with what should
+happen, then trace each through the PNGs and write down where a chart does something else.
+
+Found so far: the dropped AUTOKICK at the end of a damp (fix drawn on `damp-sheet.png` 2026-12-30).
+
 ## 2026-12-22: every scenario on the board, no battery
 
 State at the end of the session: `bench/onboard/scenarios.py` went from 22 to 44 scenarios (uncommitted), run on the

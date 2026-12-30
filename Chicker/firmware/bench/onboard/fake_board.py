@@ -71,7 +71,6 @@ def make_test_constants(slow_motion):
         test_constants.DAMP_ADJUST_PERIOD_MS = SLOW_DAMP_SEGMENT_MS
         test_constants.DAMP_SEGMENT_MS = SLOW_DAMP_SEGMENT_MS
         test_constants.DAMP_COIL_OFF_WAIT_MS = SLOW_WAIT_MS
-        test_constants.DAMP_BEAM_BLANK_MS = SLOW_WAIT_MS
         test_constants.TEST_KICK_PW_US = SLOW_KICK_PW_US
         test_constants.TEST_DAMP_FREQ_HZ = SLOW_DAMP_FREQ_HZ
         test_constants.TEST_DAMP_DUTY_PERCENT = SLOW_DAMP_DUTY_PERCENT

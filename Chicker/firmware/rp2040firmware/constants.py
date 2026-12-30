@@ -117,7 +117,6 @@ DAMP_COIL_OFF_WAIT_MS = 50       # [Henry] Coil Off Wait: "time since last pulse
                                  #         current to die down before the fire. Tune on the bench
                                  #         The ball isn't held during it: may cut to 0 or remove
 DAMP_MIN_HOLD_HV = 30.0          # [BENCH] Wait: "HV <= 30 V" ends the damp, the hold doesn't work below it
-DAMP_BEAM_BLANK_MS = 100         # [BENCH] Wait: "kick_timer >= 100 ms" before Stop PWM, plunger bounce
 DAMP_FREQ_DEFAULT = 30000        # [RC26]
 DAMP_FREQ_MIN = 1000
 DAMP_FREQ_MAX = 40000            # [RC26] ">37 kHz is pushing it"

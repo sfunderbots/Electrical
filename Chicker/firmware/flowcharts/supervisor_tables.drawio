@@ -287,7 +287,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="vCAjzimekkA0WMM62epY-864" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontSize=14;" value="&lt;b&gt;Events (CAN_ID_EVENT: code, a, b, c; HV and V_shell_avg in dV (2085 = 208.5V); empty = sent as 0)&lt;/b&gt;" vertex="1">
-          <mxGeometry height="26" width="860" x="760" y="40" as="geometry" />
+          <mxGeometry height="26" width="700" x="760" y="40" as="geometry" />
         </mxCell>
         <mxCell id="vCAjzimekkA0WMM62epY-865" parent="1" style="shape=table;startSize=0;container=1;collapsible=0;childLayout=tableLayout;fontSize=12;" value="" vertex="1">
           <mxGeometry height="288" width="640" x="760" y="68" as="geometry" />
@@ -427,7 +427,7 @@
             <mxRectangle height="24" width="120" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="vCAjzimekkA0WMM62epY-895" parent="vCAjzimekkA0WMM62epY-890" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="1 armed / 0 never armed" vertex="1">
+        <mxCell id="vCAjzimekkA0WMM62epY-895" parent="vCAjzimekkA0WMM62epY-890" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;spacingLeft=4;fontSize=12;" value="" vertex="1">
           <mxGeometry height="24" width="160" x="480" as="geometry">
             <mxRectangle height="24" width="160" as="alternateBounds" />
           </mxGeometry>
@@ -1043,7 +1043,7 @@
             <mxRectangle height="85" width="110" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="pi-pr3c2" parent="pi-pr3" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;verticalAlign=middle;spacingLeft=4;fontSize=12;" value="0&amp;ndash;1: freq Hz, 0 = 30 kHz, capped 1&amp;ndash;40 kHz&lt;br&gt;2&amp;ndash;3: duty in 0.01 %, capped 0.5&amp;ndash;95 %&lt;br&gt;4&amp;ndash;5: hold ms, 0 = 3000, capped 0&amp;ndash;5000&lt;br&gt;6&amp;ndash;7: initial kick &amp;micro;s, 0 = 800, capped 100&amp;ndash;1000" vertex="1">
+        <mxCell id="pi-pr3c2" parent="pi-pr3" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;align=left;verticalAlign=middle;spacingLeft=4;fontSize=12;" value="0–1: freq Hz, 0 = 30 kHz, capped 1–40 kHz&lt;br&gt;2–3: duty in 0.01 %, capped 5–95 %&lt;br&gt;4–5: hold ms, 0 = 3000, capped 0–5000&lt;br&gt;6–7: initial kick µs, 0 = 800, capped 100–1000" vertex="1">
           <mxGeometry height="85" width="245" x="160" as="geometry">
             <mxRectangle height="85" width="245" as="alternateBounds" />
           </mxGeometry>

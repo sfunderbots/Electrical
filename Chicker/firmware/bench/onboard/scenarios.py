@@ -789,7 +789,7 @@ def scenario_autokick(bench):
 
 
 def scenario_arm_timeout(bench):
-    """AUTOKICK and no ball: Timeout after 2 s, EV_ARM_EXPIRED c = 1, nothing fired."""
+    """AUTOKICK and no ball: Timeout after 2 s, EV_ARM_EXPIRED, nothing fired."""
     constants = bench.constants
     kicker = bench.board.kicker
     bench.wait_until_ready()
@@ -803,7 +803,7 @@ def scenario_arm_timeout(bench):
     timeout_ms = bench.wait_for_state("mode", "Timeout", constants.KICK_ARM_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("armed kick expires after 2 s", autokick_ms, timeout_ms, constants.KICK_ARM_TIMEOUT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "c", 1, events_before)
+    bench.check_event("EV_ARM_EXPIRED with the PW", P.EV_ARM_EXPIRED, "a", constants.TEST_KICK_PW_US, events_before)
     bench.check("nothing fired", kicker.pulses == pulses_before, "%d" % (kicker.pulses - pulses_before))
 
     bench.check_state("mode", "KickReady")
@@ -927,21 +927,20 @@ def scenario_damp_renew(bench):
 
 
 def scenario_kick_during_damp(bench):
-    """AUTOKICK during the hold: the PWM stops after the beam blank, coil off wait, Wait for Kick arms, the ball fires."""
+    """AUTOKICK during the hold: the PWM stops on the next pass, coil off wait, Wait for Kick arms, the ball fires."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
     kick_sent_ms = utime.ticks_ms()
     bench.send_kick()
 
-    # damp_active holds the AUTOKICK off, so it is still the Damp sheet inside the blank
-    bench.run_for(constants.DAMP_BEAM_BLANK_MS // 2)
-    status_mode = bench.app.mode.status_mode()
-    bench.check("AUTOKICK held during the PWM", status_mode == 4, "status mode %d" % status_mode)
-
     # Stop PWM lasts one pass, so wait for it straight away
-    stop_ms = bench.wait_for_state("mode", "StopPWM", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
-    bench.check_gap("PWM stops after the beam blank", kick_sent_ms, stop_ms, constants.DAMP_BEAM_BLANK_MS)
+    stop_ms = bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+    bench.check_gap("PWM stops on the next pass", kick_sent_ms, stop_ms, 0)
+
+    # damp_active kept ANY STATE 2 off, so the damp's Wait took the AUTOKICK
+    status_mode = bench.app.mode.status_mode()
+    bench.check("AUTOKICK taken by the damp", status_mode == 4, "status mode %d" % status_mode)
     bench.wait_for_state("mode", "CoilOffWait", SHORT_WAIT_MS)
 
     # Stop PWM set mode to AUTOKICK, so a repeat is a renew
@@ -969,7 +968,7 @@ def scenario_damp_kick_low_hv(bench):
     bench.plant.HV_voltage = constants.KICK_MIN_HV - 10.0
 
     # the AUTOKICK stops the PWM itself, the ball comes in once Wait for Kick arms
-    bench.wait_for_state("mode", "StopPWM", constants.DAMP_BEAM_BLANK_MS + WAIT_MARGIN_MS)
+    bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
     bench.board.set_beam(True)
     recharge_timeout_ms = constants.CHARGE_SPACING_MS + constants.CHARGE_TIMEOUT_MS
@@ -1012,42 +1011,46 @@ def scenario_idle_stops_damp(bench):
 
 
 def scenario_damp_kick_no_ball(bench):
-    """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED c = 1."""
+    """AUTOKICK during the hold, no ball: the PWM stops, Wait for Kick times out after 2 s, EV_ARM_EXPIRED."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
     autokick_ms = utime.ticks_ms()
     bench.send_kick()
-    bench.wait_for_state("mode", "WaitForKick", constants.DAMP_BEAM_BLANK_MS + constants.DAMP_COIL_OFF_WAIT_MS
-                         + WAIT_MARGIN_MS)
+    bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
 
     # kick_timer counts from the AUTOKICK, not from Wait for Kick
     timeout_ms = bench.wait_for_state("mode", "Timeout", constants.KICK_ARM_TIMEOUT_MS + WAIT_MARGIN_MS)
     bench.check_gap("armed kick expires 2 s after the AUTOKICK", autokick_ms, timeout_ms, constants.KICK_ARM_TIMEOUT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, was armed", P.EV_ARM_EXPIRED, "c", 1, events_before)
+    bench.check_event("EV_ARM_EXPIRED with the PW", P.EV_ARM_EXPIRED, "a", constants.TEST_KICK_PW_US, events_before)
     bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
     bench.check_state("mode", "KickReady")
     bench.check_pin("kick LED", 0)
 
 
-def scenario_damp_kick_in_blank(bench):
-    """AUTOKICK, then the damp ends inside the 100 ms blank: Arm Expired, EV_ARM_EXPIRED c = 0."""
+def scenario_damp_kick_as_it_ends(bench):
+    """AUTOKICK in the pass the damp ends: Wait's (2) goes before (3), so the kick still fires."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
+    hold_HV_voltage = bench.plant.HV_voltage
+
+    # both arrive in the same pass: the old 100 ms blank dropped this kick
     bench.send_kick()
-
-    # the bank drains before the blank passes, so the damp ends first
     bench.plant.HV_voltage = constants.DAMP_MIN_HOLD_HV - 5.0
-    bench.wait_for_state("mode", "DampDone", constants.DAMP_BEAM_BLANK_MS)
 
-    # Arm Expired lasts one pass, so wait for it straight away
-    bench.wait_for_state("mode", "ArmExpired", SHORT_WAIT_MS)
+    # Stop PWM lasts one pass; Damp Done instead never reaches it
+    bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+    bench.plant.HV_voltage = hold_HV_voltage
+    bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
+
+    # the robot drives the ball into the beam
+    bench.board.set_beam(True)
+    bench.wait_for_state("mode", "KickWithPWAssigned", SHORT_WAIT_MS)
+    bench.board.set_beam(False)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_ARM_EXPIRED, never armed", P.EV_ARM_EXPIRED, "c", 0, events_before)
-    bench.check_no_event("no kick fired", P.EV_KICK_FIRED, events_before)
-    bench.check_pin("kick LED", 0)
+    bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
 
 
 def scenario_bad_frames(bench):
@@ -1473,7 +1476,7 @@ SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_ends_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
              scenario_damp_kick_low_hv, scenario_damp_low_hv, scenario_idle_stops_damp,
-             scenario_damp_kick_no_ball, scenario_damp_kick_in_blank, scenario_bad_frames,
+             scenario_damp_kick_no_ball, scenario_damp_kick_as_it_ends, scenario_bad_frames,
              scenario_charge_pin_readback, scenario_discharge_pin_readback, scenario_charge_and_discharge,
              scenario_fire_while_charging, scenario_driver_selftest, scenario_kick_stuck_at_rest,
              scenario_no_pulse_after_fire, scenario_stuck_high_after_fire, scenario_pulse_after_stop,

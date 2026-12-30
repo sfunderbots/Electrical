@@ -8,8 +8,7 @@ from state_machines.mode_sm.mode_sm import (
     DE_ARM_KICK, KICK_READY, WAIT_FOR_SPACING, ARM_KICK, WAIT_FOR_KICK, KICK_CHARGE_HOLD, KICK_WITH_PW_ASSIGNED,
     TIMEOUT,
     DE_ARM_DAMP, DAMP_READY, WAIT_FOR_SPACING_AND_HV, DAMP_CHARGE_HOLD, INITIAL_KICK, WAIT_FOR_SETTLE,
-    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE,
-    ARM_EXPIRED)
+    START_DAMPING_PWM, WAIT, RENEW_DAMP, HV_DUTY_ADJUSTMENT, STOP_PWM, COIL_OFF_WAIT, DAMP_DONE)
 
 
 class ModeNextStateLogic:
@@ -171,12 +170,8 @@ class ModeNextStateLogic:
         # ---- the damp loop
         # Wait's arrows in numbered order
         elif self.state == WAIT:
-            kick_timer = utime.ticks_diff(now_ms, self._kick_timer_start_ms)
             damp_timer = utime.ticks_diff(now_ms, self._damp_timer_start_ms)
             hv_adjust_timer = utime.ticks_diff(now_ms, self._hv_adjust_timer_start_ms)
-
-            # (2) waits out the plunger bounce after the Initial Kick
-            kick_blank_passed = kick_timer >= constants.DAMP_BEAM_BLANK_MS
 
             # (3) below 30 V the hold doesn't work, so don't keep pulsing the IGBT
             damp_timed_out = damp_timer >= self.damp_timeout_ms
@@ -186,7 +181,8 @@ class ModeNextStateLogic:
             if self.new_damp_request == 1:
                 next_state = RENEW_DAMP
             # (2) an AUTOKICK during the damp: the beam can't see the ball while the plunger is out, so let it go
-            elif self.new_kick_request == 1 and kick_blank_passed:
+            # before (3), so a kick near the timeout is never dropped
+            elif self.new_kick_request == 1:
                 next_state = STOP_PWM
             # (3)
             elif damp_timed_out or bank_drained:
@@ -216,15 +212,7 @@ class ModeNextStateLogic:
 
         # ---- the damp ends
         elif self.state == DAMP_DONE:
-            # (1) every AUTOKICK ends with EV_KICK_FIRED or EV_ARM_EXPIRED
-            if self.new_kick_request == 1:
-                next_state = ARM_EXPIRED
-            # (2)
-            elif self.new_kick_request == 0:
-                next_state = DE_ARM_DAMP
-
-        elif self.state == ARM_EXPIRED:
-            # next pass
+            # next pass; Wait's (2) took any kick request, so none waits here
             next_state = DE_ARM_DAMP
 
         return next_state

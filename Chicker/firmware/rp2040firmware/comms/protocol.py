@@ -97,7 +97,7 @@ F_CHG_PIN_READBACK = 19       # CHARGE / ~DISCHARGE don't read back as written (
 EV_BOOT = 1               # a = reset cause, c = FW major*100 + minor
 EV_KICK_FIRED = 2         # a = width_us, b = HV dV before the kick, c = HV dV after it (PW/1000 + 25 ms later)
 EV_DAMP_DONE = 3          # a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end
-EV_ARM_EXPIRED = 4        # a = kick width, b = HV dV, c = 1 armed, no ball; 0 asked, never armed (damp ended in the 100 ms)
+EV_ARM_EXPIRED = 4        # a = kick width, b = HV dV: armed, no ball within 2 s
 EV_FAULT = 5              # a = fault code, b = HV at the time dV
 EV_CMD_REJECTED = 6       # a = CAN id, b = command kind, c = reason
 EV_HEARTBEAT_LOST = 7     # a = heartbeat gaps so far, b = HV dV
@@ -150,8 +150,7 @@ def describe_event(event_code, value_a, value_b, value_c):
         # names match the Damp sheet
         details = "held=%dms hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
     elif event_code == EV_ARM_EXPIRED:
-        # c: 1 = armed and no ball came, 0 = asked but the damp ended first
-        details = "width=%dus hv=%s armed=%s" % (value_a, _decivolts(value_b), "yes" if value_c == 1 else "no")
+        details = "width=%dus hv=%s" % (value_a, _decivolts(value_b))
     elif event_code == EV_FAULT:
         details = "fault=%s hv=%s" % (_name(FAULT_NAMES, value_a), _decivolts(value_b))
 

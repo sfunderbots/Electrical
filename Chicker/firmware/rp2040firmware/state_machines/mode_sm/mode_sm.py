@@ -37,14 +37,13 @@ HV_DUTY_ADJUSTMENT = const(20)       # "HV Duty Adjustment": duty corrected for 
 STOP_PWM = const(21)                 # "Stop PWM": an AUTOKICK during the damp lets the ball go (one pass)
 COIL_OFF_WAIT = const(22)            # "Coil Off Wait": 50 ms for the solenoid current, then Wait for Kick
 DAMP_DONE = const(23)                # "Damp Done": timeout or HV <= 30 V (one pass)
-ARM_EXPIRED = const(24)              # "Arm Expired": an AUTOKICK inside the 100 ms blank, the damp ended (one pass)
 
 NAMES = ("NotReady", "IdleMode", "ChargeMode",
          "DeArmKick", "KickReady", "WaitForSpacing", "ArmKick", "WaitForKick", "KickChargeHold",
          "KickWithPWAssigned", "Timeout",
          "DeArmDamp", "DampReady", "WaitForSpacingAndHV", "DampChargeHold", "InitialKick", "WaitForSettle",
          "StartDampingPWM", "Wait", "RenewDamp", "HVDutyAdjustment", "StopPWM", "CoilOffWait",
-         "DampDone", "ArmExpired")
+         "DampDone")
 
 # STATUS byte 0: the Pi only needs which sheet, not the state
 STATUS_AUTOKICK = const(3)
@@ -225,7 +224,7 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
             # the GUARD's cap: out of range still fires, at the nearest limit
             self.kick_PW = capped(command.width_us, constants.KICK_MIN_US, constants.KICK_MAX_US)
 
-            # the 2 s timeout and the damp's 100 ms beam blank both count from here
+            # the kick sheet's 2 s timeout counts from here
             self._kick_timer_start_ms = now_ms
 
         else:
