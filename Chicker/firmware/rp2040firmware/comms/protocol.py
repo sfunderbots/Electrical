@@ -93,22 +93,43 @@ F_CHARGE_AND_DISCHARGE = 18   # charge_req and discharge_req both on (Pins)
 F_CHG_PIN_READBACK = 19       # CHARGE / ~DISCHARGE don't read back as written (Pins)
 # F_KICKER_REFUSED (was 7) removed: the driver refuses only after a failed self-test, which is 11
 
-# Events
+# Events, grouped as supervisor_tables.png numbers them
+# ---- board and link
 EV_BOOT = 1               # a = reset cause, c = FW major*100 + minor
-EV_KICK_FIRED = 2         # a = width_us, b = HV dV before the kick, c = HV dV after it (PW/1000 + 25 ms later)
-EV_DAMP_DONE = 3          # a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end
-EV_ARM_EXPIRED = 4        # a = kick width, b = HV dV: armed, no ball within 2 s
-EV_FAULT = 5              # a = fault code, b = HV at the time dV
-EV_CMD_REJECTED = 6       # a = CAN id, b = command kind, c = reason
-EV_HEARTBEAT_LOST = 7     # a = heartbeat gaps so far, b = HV dV
-EV_HEARTBEAT_ACQUIRED = 8 # b = HV dV
-EV_SHELL_READING = 9      # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = V_shell_avg (dV), c = shell_monitor_on
-EV_SHELL_FAILURE = 10     # a = 2 reed disconnected, b = V_shell_avg (dV), c = shell_monitor_on
-EV_SAFE_CHG_DONE = 11     # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
+EV_FAULT = 2              # a = fault code, b = HV at the time dV
+EV_SAFE_CHG_DONE = 3      # b = HV dV: safe_chg bench test finished, Disabled until a power cycle (page 5)
+EV_CMD_REJECTED = 4       # a = CAN id, b = command kind, c = reason
+EV_HEARTBEAT_LOST = 5     # a = heartbeat gaps so far, b = HV dV
+EV_HEARTBEAT_ACQUIRED = 6 # b = HV dV
+# ---- kick and damp
+EV_KICK_FIRED = 7         # a = width_us, b = HV dV before the kick, c = HV dV after it (PW/1000 + 25 ms later)
+EV_ARM_EXPIRED = 8        # a = kick width, b = HV dV: armed, no ball within 2 s
+EV_DAMP_DONE = 9          # a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end: kicked
+EV_BALL_CAUGHT = 10       # a = hold_ms actual, b = HV dV before the Initial Kick, c = HV dV at the end: caught
+EV_DAMP_TIMEOUT = 11      # a = DAMP_TIMEOUT_* reason, b = HV dV before the Initial Kick, c = HV dV at the end
+# ---- sensors
+EV_BREAK2_FAILURE = 12    # a = BREAK2_* reason, b = HV dV
+EV_SHELL_FAILURE = 13     # a = 2 reed disconnected, b = V_shell_avg (dV), c = shell_monitor_on
+EV_SHELL_READING = 14     # a = 0 on, 1 off, 2 reed disconnected, 3 not read yet, b = V_shell_avg (dV), c = shell_monitor_on
+
+# EV_DAMP_TIMEOUT a: why the damp ended
+DAMP_TIMEOUT_TIMEOUT = 1  # damp_timer reached the timeout
+DAMP_TIMEOUT_HV_FLOOR = 2 # HV fell to 30 V
+DAMP_TIMEOUT_BOTH = 3     # else: both in the same pass
+
+# EV_BREAK2_FAILURE a: which reading was wrong
+BREAK2_STUCK_CLEAR = 1    # "clear" at rest and with the plunger out: missing, unplugged or frozen "clear"
+BREAK2_STUCK_BACK = 2     # "back" at rest and with the plunger out: frozen "back"
+BREAK2_BOTH_WRONG = 3     # else: "clear" at rest, "back" out (flickering, wired inverted)
 
 # USB only, so a person can read the E lines without the tables
-EVENT_NAMES = ("NONE", "BOOT", "KICK_FIRED", "DAMP_DONE", "ARM_EXPIRED", "FAULT", "CMD_REJECTED",
-               "HEARTBEAT_LOST", "HEARTBEAT_ACQUIRED", "SHELL_READING", "SHELL_FAILURE", "SAFE_CHG_DONE")
+EVENT_NAMES = ("NONE", "BOOT", "FAULT", "SAFE_CHG_DONE", "CMD_REJECTED", "HEARTBEAT_LOST", "HEARTBEAT_ACQUIRED",
+               "KICK_FIRED", "ARM_EXPIRED", "DAMP_DONE", "BALL_CAUGHT", "DAMP_TIMEOUT",
+               "BREAK2_FAILURE", "SHELL_FAILURE", "SHELL_READING")
+# index = EV_DAMP_TIMEOUT a
+DAMP_TIMEOUT_NAMES = ("NONE", "TIMEOUT", "HV_FLOOR", "BOTH")
+# index = EV_BREAK2_FAILURE a
+BREAK2_FAILURE_NAMES = ("NONE", "STUCK_CLEAR", "STUCK_BACK", "BOTH_WRONG")
 # index = F_* code
 FAULT_NAMES = ("NONE", "CHG_UVLO_THERMAL", "CHG_TOO_SLOW", "CHG_OVERVOLT", "CHG_NOT_GRANTED", "CAN_INIT", "CRASH",
                "UNUSED_7", "UNUSED_8", "UNUSED_9", "UNUSED_10",
@@ -149,6 +170,13 @@ def describe_event(event_code, value_a, value_b, value_c):
     elif event_code == EV_DAMP_DONE:
         # names match the Damp sheet
         details = "held=%dms hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+    elif event_code == EV_BALL_CAUGHT:
+        details = "held=%dms hv_before=%s hv_after=%s" % (value_a, _decivolts(value_b), _decivolts(value_c))
+    elif event_code == EV_DAMP_TIMEOUT:
+        details = "reason=%s hv_before=%s hv_after=%s" % (_name(DAMP_TIMEOUT_NAMES, value_a), _decivolts(value_b),
+                                                          _decivolts(value_c))
+    elif event_code == EV_BREAK2_FAILURE:
+        details = "reason=%s hv=%s" % (_name(BREAK2_FAILURE_NAMES, value_a), _decivolts(value_b))
     elif event_code == EV_ARM_EXPIRED:
         details = "width=%dus hv=%s" % (value_a, _decivolts(value_b))
     elif event_code == EV_FAULT:
@@ -185,8 +213,8 @@ FL_SHELL_FAULT = 0x02     # shell_fault: shell off or not read yet while the mon
 FL_CHARGING = 0x04        # CHARGE pin high
 FL_DISCHARGING = 0x08     # ~DISCHARGE low (bank dumping)
 FL_HV_ABOVE_KICK_MIN = 0x10   # HV >= KICK_MIN_HV
-FL_HV_ABOVE_DAMP_MIN = 0x20   # HV >= DAMP_MIN_HV
-FL_ARMED = 0x40           # a kick is armed (AUTOKICK, or a kick during a damp)
+FL_ARMED = 0x20           # a kick is armed (AUTOKICK, or a kick during a damp)
+FL_PLUNGER_BACK = 0x40    # Break2: the plunger is back at rest
 FL_BALL_IN_BEAM = 0x80    # the ball is in the break-beam
 
 

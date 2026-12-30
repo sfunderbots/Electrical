@@ -1,7 +1,7 @@
 # Stand-in board for USB-only tests: the real chip, pins, PIO and CAN, with fake inputs.
 # Runs from the PC with "mpremote mount", so nothing is stored on the board.
 # Real pins: CHARGE and ~DISCHARGE. The kicker drives the CAN LED, the real KICK pin is held low.
-# Fake inputs: HV, battery, 5 V, shell, DONE and the break-beam. fake_plant.py moves them.
+# Fake inputs: HV, battery, 5 V, shell, DONE and both break-beams. fake_plant.py moves them.
 
 import constants as real_constants
 from machine import Pin
@@ -87,7 +87,7 @@ def make_test_constants(slow_motion):
 
 # ---------------------------------------------------------------------------------------- fake inputs
 class FakeInputPin:
-    """Stands in for DONE or the break-beam: the test sets the level, an edge calls the interrupt."""
+    """Stands in for DONE or a break-beam: the test sets the level, an edge calls the interrupt."""
     def __init__(self, level):
         self.level = level
         self._trigger = 0
@@ -151,6 +151,9 @@ class FakeBoard(Board):
         beam_clear_level = 1 if constants.BEAM_ACTIVE_LOW else 0
         self.done = FakeInputPin(0)
         self.beam = FakeInputPin(beam_clear_level)
+
+        # Break2 unplugged reads "clear" (pull-up), like a robot without it
+        self.beam2 = FakeInputPin(1)
         self.adc_batt = FakeADC(constants, constants.BATT_DIVIDER, constants.BATT_GAIN_TRIM, 0.0, BATTERY_V)
         self.adc_5v = FakeADC(constants, constants.V5_DIVIDER, 1.0, 0.0, RAIL_5V)
         self.adc_shell = FakeADC(constants, 1.0, 1.0, 0.0, SHELL_ON_V)
@@ -168,3 +171,10 @@ class FakeBoard(Board):
             self.beam.set_level(broken_level)
         else:
             self.beam.set_level(1 - broken_level)
+
+    def set_plunger_back(self, plunger_back):
+        """Plunger back or out at Break2: the switch closed to GND is back."""
+        if plunger_back:
+            self.beam2.set_level(0)
+        else:
+            self.beam2.set_level(1)

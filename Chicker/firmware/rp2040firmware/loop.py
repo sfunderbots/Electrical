@@ -4,7 +4,7 @@
 #   1. read the sensors (HV every pass, shell every 10 ms, battery every 500 ms)
 #   2. supervisor's Heartbeat and Shell, its Ready line, then CAN Receive: recognised frames restart the
 #      heartbeat timer, commands wait for the mode machine
-#   3. Break-beam, once per pass: Assign Kick on the Mode sheet
+#   3. Break-beam and Plunger Back, once per pass: Assign Kick and Assign Catch on the Mode sheet
 #   4. mode machine (Mode, Kick and Damp sheets), one command per pass from the supervisor
 #   5. the power stage checks the kicker and chipper and hands on their actions, then the holds are serviced
 #   6. DONE latch, charge machine, then the power stage drives CHARGE / ~DISCHARGE
@@ -70,6 +70,10 @@ class MainLoop:
         self.beam_on = False
         board.beam.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._breakbeam_handler)
 
+        # ---- Plunger Back (sensors): the same, Break2 to the mode machine's Assign Catch
+        self.plunger_back = False
+        board.beam2.irq(trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, handler=self._plunger_back_handler)
+
         # ---- reporting
         # CAN Send is in supervisor.py, and the seq numbers are dropped
 
@@ -115,6 +119,14 @@ class MainLoop:
         # Assign Kick, drawn once on the Mode sheet
         self.mode.assign_kick(self.beam_on)
 
+    def _plunger_back_handler(self, pin):
+        """Read Break2; the mode machine latches the catch."""
+        # closed to GND = plunger back
+        self.plunger_back = pin.value() == 0
+
+        # Assign Catch, drawn once on the Mode sheet
+        self.mode.assign_catch(self.plunger_back)
+
     # ==================================================================== main loop pass
     def run_one_loop(self):
         """One pass of the main loop: read everything, update every state machine, drive the pins, report."""
@@ -143,6 +155,9 @@ class MainLoop:
         #    A ball already in the beam when the kick is armed makes no interrupt, so check here too
         self._breakbeam_handler(board.beam)
 
+        # the same for Break2: a missed edge is read here
+        self._plunger_back_handler(board.beam2)
+
         # 4. mode machine
         mode_inputs = self.mode_inputs
         mode_inputs.ready = supervisor.ready
@@ -157,6 +172,7 @@ class MainLoop:
         mode_inputs.done_state = board.done.value()
         mode_inputs.time_since_last_pulse_ms = kicker.time_since_last_pulse_ms(now_ms)
         mode_inputs.time_since_last_pulse_us = kicker.time_since_last_pulse_us(utime.ticks_us())
+        mode_inputs.plunger_back = 1 if self.plunger_back else 0
         self.mode.update_state(now_ms, mode_inputs)
 
         # 5. Kick/Chip Action (power stage), then the drivers keep their holds fed
@@ -276,7 +292,7 @@ class MainLoop:
         # FL_ARMED: the mode machine's armed
         armed = self.mode.armed == 1
         flags = supervisor.status_flags(self.power.charge_on, self.power.dischg_on, self.HV_voltage,
-                                        armed, self.beam_on)
+                                        armed, self.plunger_back, self.beam_on)
 
         # STATUS byte 0: which sheet, not the state
         supervisor.can_send(now_ms, self.mode.status_mode(), flags, self.HV_voltage)
@@ -294,13 +310,14 @@ class MainLoop:
 
         mode = self.mode
         console.write("T t=%d mode=%s mnum=%d chg=%s hv=%.1f vb=%.2f v5=%.2f done=%d beam=%d ch=%d nd=%d "
-                      "kp=%d armed=%d assigned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d rx=%d txe=%d "
-                      "hbgap=%d lp=%d vs=%.2f shell=%d shchk=%d shflip=%d" % (
+                      "kp=%d armed=%d assigned=%d plunger=%d returned=%d duty=%.2f fault=%d kicks=%d ab=%d ur=%d "
+                      "rx=%d txe=%d hbgap=%d lp=%d vs=%.2f shell=%d shchk=%d shflip=%d" % (
                           now_ms, mode.state_name(), mode.status_mode(), self.charge.state_name(),
                           self.HV_voltage, self.battery.voltage, self.voltage_5V, self.board.done.value(),
                           1 if self.beam_on else 0, 1 if self.power.charge_on else 0,
                           0 if self.power.dischg_on else 1, kicker.pin_level(),
-                          mode.armed, mode.kick_assigned, mode.adjusted_duty, self.supervisor.latest_fault,
+                          mode.armed, mode.kick_assigned, 1 if self.plunger_back else 0, mode.plunger_returned,
+                          mode.adjusted_duty, self.supervisor.latest_fault,
                           kicker.pulses, kicker.aborts, kicker.underruns,
                           self.supervisor.frames_recognised, self.board.can.tx_errors,
                           self.supervisor.hb_gaps, self.slowest_loop_us, self.shell.average_voltage,

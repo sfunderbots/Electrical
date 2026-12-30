@@ -30,20 +30,22 @@ WAIT_FOR_SPACING_AND_HV = const(13)  # "Wait for Spacing and HV": 500 ms since t
 DAMP_CHARGE_HOLD = const(14)         # "Damp Charge Hold": waits for done == 0
 INITIAL_KICK = const(15)             # "Initial Kick": throws the plunger out to meet the ball (one pass)
 WAIT_FOR_SETTLE = const(16)          # "Wait for Settle": 5 x PW from the Initial Kick's start
-START_DAMPING_PWM = const(17)        # "Start Damping PWM" (one pass)
-WAIT = const(18)                     # "Wait": the PWM holds the ball
-RENEW_DAMP = const(19)               # "Renew Damp": a repeat DAMP, renew the PWM (one pass)
-HV_DUTY_ADJUSTMENT = const(20)       # "HV Duty Adjustment": duty corrected for HV, every 25 ms (one pass)
-STOP_PWM = const(21)                 # "Stop PWM": an AUTOKICK during the damp lets the ball go (one pass)
-COIL_OFF_WAIT = const(22)            # "Coil Off Wait": 50 ms for the solenoid current, then Wait for Kick
-DAMP_DONE = const(23)                # "Damp Done": timeout or HV <= 30 V (one pass)
+START_DAMPING_PWM = const(17)        # "Start Damping PWM": Break2 must read "clear" here (one pass)
+BREAK2_STUCK = const(18)             # "Break2 Stuck": a wrong Break2 reading, the damp runs on (one pass)
+WAIT = const(19)                     # "Wait": the PWM holds the ball
+RENEW_DAMP = const(20)               # "Renew Damp": a repeat DAMP, renew the PWM (one pass)
+HV_DUTY_ADJUSTMENT = const(21)       # "HV Duty Adjustment": duty corrected for HV, every 25 ms (one pass)
+DAMP_DONE = const(22)                # "Damp Done": an AUTOKICK during the damp lets the ball go (one pass)
+COIL_OFF_WAIT = const(23)            # "Coil Off Wait": 50 ms for the solenoid current, then Wait for Kick
+BALL_CAUGHT = const(24)              # "Ball Caught": the plunger came back, the ball is held (one pass)
+DAMP_TIMEOUT = const(25)             # "Damp Timeout": timeout or HV <= 30 V (one pass)
 
 NAMES = ("NotReady", "IdleMode", "ChargeMode",
          "DeArmKick", "KickReady", "WaitForSpacing", "ArmKick", "WaitForKick", "KickChargeHold",
          "KickWithPWAssigned", "Timeout",
          "DeArmDamp", "DampReady", "WaitForSpacingAndHV", "DampChargeHold", "InitialKick", "WaitForSettle",
-         "StartDampingPWM", "Wait", "RenewDamp", "HVDutyAdjustment", "StopPWM", "CoilOffWait",
-         "DampDone")
+         "StartDampingPWM", "Break2Stuck", "Wait", "RenewDamp", "HVDutyAdjustment", "DampDone", "CoilOffWait",
+         "BallCaught", "DampTimeout")
 
 # STATUS byte 0: the Pi only needs which sheet, not the state
 STATUS_AUTOKICK = const(3)
@@ -53,7 +55,7 @@ STATUS_DAMP = const(4)
 class ModeInputs:
     """Everything the mode machine reads, filled by loop.py every loop pass."""
     __slots__ = ("ready", "command", "HV_voltage", "done_state", "time_since_last_pulse_ms",
-                 "time_since_last_pulse_us")
+                 "time_since_last_pulse_us", "plunger_back")
 
     def __init__(self):
         # supervisor: 1 = board safe, commands accepted, charging allowed
@@ -74,6 +76,9 @@ class ModeInputs:
         # the same in us, for Wait for Settle
         self.time_since_last_pulse_us = 0
 
+        # Break2 level this pass, for Initial Kick and Start Damping PWM
+        self.plunger_back = 0
+
 
 # Imported after the states on purpose: the two logic files read the states from this file
 from state_machines.mode_sm.mode_next_state_logic import ModeNextStateLogic
@@ -87,7 +92,8 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
     Functions:
       1. update_state: once per main loop pass, Renew Command, next state, outputs
       2. assign_kick: the Assign Kick flowchart, run by the beam interrupt
-      3. status_mode: STATUS byte 0, which sheet the machine is on
+      3. assign_catch: the Assign Catch flowchart, run by the Break2 interrupt
+      4. status_mode: STATUS byte 0, which sheet the machine is on
     """
     def __init__(self, constants, now_ms):
         self.constants = constants
@@ -104,7 +110,8 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # to the kicker driver: none / fire PW / start PWM / set duty / renew PWM / stop PWM
         self.kicker_action = NO_KICKER_ACTION
 
-        # EV_KICK_FIRED / EV_DAMP_DONE / EV_ARM_EXPIRED for CAN Send, None otherwise
+        # EV_KICK_FIRED / EV_ARM_EXPIRED / EV_DAMP_DONE / EV_BALL_CAUGHT / EV_DAMP_TIMEOUT / EV_BREAK2_FAILURE
+        # for CAN Send, None otherwise
         self.event = None
 
         # The chart's variables, each keeps its value until a state or a flowchart sets it
@@ -153,7 +160,16 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         # HV in the pass the Initial Kick was asked for
         self.hv_before_damp = 0.0
 
-        # Code-only, not on the chart: start HV for the duty formula, start time for EV_DAMP_DONE's hold ms
+        # ---- Break2: the level at Initial Kick, plunger at rest (must read back)
+        self.plunger_back_start = 0
+
+        # Break2 read right at both checks this damp, so a catch may end it
+        self.break2_ok = 0
+
+        # Break2 saw the plunger back, latched until Start Damping PWM
+        self.plunger_returned = 0
+
+        # Code-only, not on the chart: start HV for the duty formula, start time for the events' hold ms
         self._pwm_start_HV_voltage = 0.0
         self._pwm_start_time_ms = now_ms
 
@@ -180,6 +196,12 @@ class ModeSM(StateMachine, ModeNextStateLogic, ModeOutputLogic):
         """Assign Kick: the ball in the beam while armed. Latched until a De-arm state."""
         if beam_on and self.armed == 1:
             self.kick_assigned = 1
+
+    def assign_catch(self, plunger_back):
+        """Assign Catch: the plunger came back. Latched, so a bounce before the next pass still counts."""
+        # no gate: Start Damping PWM clears it with the plunger out
+        if plunger_back:
+            self.plunger_returned = 1
 
     def status_mode(self):
         """STATUS byte 0: 0 Not Ready, 1 Idle, 2 Charge, 3 Kick sheet, 4 Damp sheet."""

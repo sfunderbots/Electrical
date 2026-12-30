@@ -2,7 +2,7 @@
 
 Where we left off, so the next session starts here.
 
-## 2026-12-30 (afternoon): Break2 checks moved to the damp, events renumbered, catch latch planned
+## 2026-12-30 (afternoon): Break2 checks moved to the damp, events renumbered, catch latch drawn and coded
 
 ### Done (charts, Henry, exported 14:50-16:04)
 
@@ -21,17 +21,33 @@ Where we left off, so the next session starts here.
   FL_HV_ABOVE_DAMP_MIN gone, FL_ARMED 0x20 (was 0x40), FL_PLUNGER_BACK 0x40 (new). Still 4 bytes.
 * **`supervisor.png`, `mode-sm.png`:** event lists in the new order, `plunger_back` → FL_PLUNGER_BACK, armed 0x20.
 * **`sensors.png`:** `BKBM2_pin`, `plunger_back`, "Plunger Back (BKBM2 interrupt on either edge, once per pass)",
-  the switch / pull-up note. The note no longer names the pin (the plan had GPIO13, header J5 pin 8): confirm
-  before coding.
+  the switch / pull-up note (GPIO13).
+
+### Coded (MicroPython, 2026-12-30 evening; `BREAK2-PLAN.md` deleted, git history)
+
+* `constants.py` `BKBM2_PIN = 13`; `board.py` `beam2` with a pull-up.
+* `protocol.py`: events renumbered, `EV_DAMP_TIMEOUT` / `EV_BREAK2_FAILURE` and their reasons, USB E lines for
+  BALL_CAUGHT / DAMP_TIMEOUT / BREAK2_FAILURE; `FL_ARMED` 0x20, `FL_PLUNGER_BACK` 0x40, `FL_HV_ABOVE_DAMP_MIN` gone.
+* `supervisor.py` `status_flags()` takes `plunger_back`, drops the damp-min flag.
+* `mode_sm/`: states Break2 Stuck, Damp Done (was Stop PWM), Ball Caught, Damp Timeout (was Damp Done);
+  `plunger_back_start`, `break2_ok`, `plunger_returned`, `assign_catch()`; Wait's (3) and (4) as drawn.
+* `loop.py`: BKBM2 interrupt (either edge) → Assign Catch, also once per pass; `plunger_back` into the mode inputs
+  and STATUS; telemetry `plunger=` `returned=`.
+* Bench: `fake_board.py` `beam2` + `set_plunger_back()`; `scenarios.py` renames (DampDone → DampTimeout with
+  `EV_DAMP_TIMEOUT`, StopPWM → DampDone), `start_damp()` sets Break2, 4 new scenarios (catch with a latched bounce,
+  stuck clear, stuck back, both wrong): 48 in all.
+* `CHANGES-v2.md` updated (damp ends, Break2, events, STATUS byte 1, the 100 ms blank gone).
+* **Checked:** every file parses, mpy-cross 1.29 passes, line endings CRLF. **Not yet run on the board.**
+* Not updated: `protocol.h` / the C port (paused), `sim/` (stale anyway), `to-test/damp-impact-capture/`.
+* As drawn: Damp Timeout's and Break2 Stuck's reasons are worked out one pass after Wait / Start Damping PWM, so
+  if the other cause turns up in that pass the reason reads 3 (both / both wrong).
 
 ### Next
 
-1. **Code it** (Python only, everything is drawn; `BREAK2-PLAN.md` deleted 2026-12-30, git history): every event
-   code from 2 on moves and STATUS byte 1 changes (FL_ARMED 0x20, FL_PLUNGER_BACK 0x40, FL_HV_ABOVE_DAMP_MIN gone),
-   so `protocol.py`, `protocol.h`, the bench scenarios and the Pi's decoder all follow. Then the BKBM2 interrupt,
-   Assign Catch, Initial Kick's `plunger_back_start`, `break2_ok`, Break2 Stuck, Ball Caught, Damp Timeout /
-   EV_DAMP_TIMEOUT, and the Damp Done rename.
-2. The earlier Next list below (board scenarios with C10, `CHANGES-v2.md` 163-176, `sim/tests/`) still stands.
+1. Run the 48 board scenarios (`python bench/upload.py --port COM7`, then run_all), with C10 (the
+   `scenario_autokick_from_idle` expectation) approved first.
+2. The Pi's decoder must follow the new event numbers and STATUS byte 1.
+3. `sim/tests/` are stale anyway (state names from before the mode merge). Henry's call.
 
 ### Catch latch (drawn 2026-12-30, 16:27-16:36)
 
@@ -71,7 +87,6 @@ At most one event per damp, none per kick. A robot without Break2 sends one (1) 
   real plunger. Henry's call.
 * The morning section's "Decided" bullets and the 12-29 hand-switch bullets still describe the fire-time check
   and the old event numbers (12, 13): superseded by this section, not yet rewritten.
-* `mode-sm.png` INPUTS: the `plunger_back` line ends `(from {sensors}) (from hardware sensors)`, one too many.
 * Not guarded, Henry's call 2026-12-30: noise on the beams (resilient; the plunger bounce is the only noise, the
   latch covers it), CAN receive overflow (left to the Rust merge with Steven's code).
 

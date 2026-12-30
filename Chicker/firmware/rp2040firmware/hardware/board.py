@@ -267,6 +267,9 @@ class Board:
         self.done = Pin(constants.DONE_PIN, Pin.IN)
         self.beam = Pin(constants.BREAKBEAM_PIN, Pin.IN)
 
+        # pull-up: unplugged reads "clear", or it would end every damp
+        self.beam2 = Pin(constants.BKBM2_PIN, Pin.IN, Pin.PULL_UP)
+
         # no pull, it would shift the reed voltage on the same net
         self.shell = Pin(constants.SHELL_OFF_PIN, Pin.IN, None)
 

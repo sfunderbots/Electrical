@@ -216,7 +216,7 @@ class Supervisor:
 
         self._events.append((event_code, value_a, value_b, value_c))
 
-    def status_flags(self, charging, discharging, HV_voltage, armed, ball_in_beam):
+    def status_flags(self, charging, discharging, HV_voltage, armed, plunger_back, ball_in_beam):
         """STATUS byte 1, grouped down the chain: link and shell, then the caps, then the kick."""
         constants = self.constants
         flags = 0
@@ -235,11 +235,11 @@ class Supervisor:
         if HV_voltage >= constants.KICK_MIN_HV:
             flags |= P.FL_HV_ABOVE_KICK_MIN
 
-        if HV_voltage >= constants.DAMP_MIN_HV:
-            flags |= P.FL_HV_ABOVE_DAMP_MIN
-
         if armed:
             flags |= P.FL_ARMED
+
+        if plunger_back:
+            flags |= P.FL_PLUNGER_BACK
 
         if ball_in_beam:
             flags |= P.FL_BALL_IN_BEAM

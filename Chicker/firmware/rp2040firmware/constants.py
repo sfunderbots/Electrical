@@ -19,6 +19,7 @@ CHARGE_PIN = 5          # LT3750 CHARGE (rising edge starts a cycle)
 CAN_LED_PIN = 6
 NOT_DISCHARGE_PIN = 8   # ~DISCHARGE: low = dump bank into the 1k resistors
 SHELL_OFF_PIN = 9       # [SCH] shell reed switch, not read: digital can't tell the three levels apart
+BKBM2_PIN = 13          # [Henry] Break2, plunger back: 2-pin JST switch to GND (header J5 pin 8), internal pull-up
 CAN_INT_PIN = 20
 BREAKBEAM_PIN = 23
 ADC_BATT_PIN = 26

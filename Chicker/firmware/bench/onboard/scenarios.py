@@ -851,11 +851,15 @@ def scenario_idle_ends_kick(bench):
     bench.check_state("charge", "Inhibited")
 
 
-def start_damp(bench):
-    """Charged, DAMP sent, run to Wait. Returns when Start Damping PWM ran."""
+def start_damp(bench, plunger_back_at_rest=False, plunger_back_when_out=False):
+    """Charged, DAMP sent, run to Wait. Returns when Start Damping PWM ran.
+    The Break2 levels default to "clear" both times, a robot without Break2."""
     constants = bench.constants
     bench.wait_until_ready()
     bench.charge_until_full()
+
+    # Initial Kick reads Break2 with the plunger at rest
+    bench.board.set_plunger_back(plunger_back_at_rest)
 
     # Damp sheet: De-arm Damp -> Damp Ready -> Wait for Spacing and HV -> Damp Charge Hold -> Initial Kick
     bench.send_damp()
@@ -863,6 +867,9 @@ def start_damp(bench):
     bench.wait_for_state("mode", "WaitForSpacingAndHV", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "DampChargeHold", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
     initial_kick_ms = bench.wait_for_state("mode", "InitialKick", SHORT_WAIT_MS)
+
+    # the Initial Kick pushed the plunger out, Start Damping PWM reads it
+    bench.board.set_plunger_back(plunger_back_when_out)
     bench.wait_for_state("mode", "WaitForSettle", SHORT_WAIT_MS)
 
     # 5 x PW from the Initial Kick's start
@@ -875,12 +882,12 @@ def start_damp(bench):
 
 
 def scenario_damp(bench):
-    """A damp to its timeout: duty adjusted every 25 ms, Damp Done, EV_DAMP_DONE, LED off."""
+    """A damp to its timeout: duty adjusted every 25 ms, Damp Timeout, EV_DAMP_TIMEOUT (timeout), LED off."""
     constants = bench.constants
     events_before = len(bench.events)
     pwm_start_ms = start_damp(bench)
-    damp_done_ms = bench.wait_for_state("mode", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
-    bench.check_gap("damp timeout from the PWM start", pwm_start_ms, damp_done_ms, constants.TEST_DAMP_TIMEOUT_MS)
+    damp_timeout_ms = bench.wait_for_state("mode", "DampTimeout", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
+    bench.check_gap("damp timeout from the PWM start", pwm_start_ms, damp_timeout_ms, constants.TEST_DAMP_TIMEOUT_MS)
 
     # every HV Duty Adjustment, to check their spacing
     adjustment_times = []
@@ -898,7 +905,7 @@ def scenario_damp(bench):
                 shortest_gap_ms is not None and shortest_gap_ms >= constants.DAMP_ADJUST_PERIOD_MS,
                 "%d adjustments, shortest gap %s ms" % (len(adjustment_times), shortest_gap_ms))
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_DAMP_DONE", P.EV_DAMP_DONE, "a", None, events_before)
+    bench.check_event("EV_DAMP_TIMEOUT, the timeout", P.EV_DAMP_TIMEOUT, "a", P.DAMP_TIMEOUT_TIMEOUT, events_before)
     bench.check_state("mode", "DampReady")
     bench.check("PWM stopped", not bench.board.kicker.pwm_running, "")
     bench.check_pin("kick LED", 0)
@@ -918,8 +925,8 @@ def scenario_damp_renew(bench):
     damp_sent_ms = utime.ticks_ms()
     bench.send_damp()
     bench.wait_for_state("mode", "RenewDamp", SHORT_WAIT_MS)
-    damp_done_ms = bench.wait_for_state("mode", "DampDone", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
-    bench.check_gap("timeout restarted by the renew", damp_sent_ms, damp_done_ms, constants.TEST_DAMP_TIMEOUT_MS)
+    damp_timeout_ms = bench.wait_for_state("mode", "DampTimeout", constants.TEST_DAMP_TIMEOUT_MS + WAIT_MARGIN_MS)
+    bench.check_gap("timeout restarted by the renew", damp_sent_ms, damp_timeout_ms, constants.TEST_DAMP_TIMEOUT_MS)
 
     # the longest hold, so the likeliest to run dry
     underruns = bench.board.kicker.underruns
@@ -934,8 +941,8 @@ def scenario_kick_during_damp(bench):
     kick_sent_ms = utime.ticks_ms()
     bench.send_kick()
 
-    # Stop PWM lasts one pass, so wait for it straight away
-    stop_ms = bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+    # Damp Done lasts one pass, so wait for it straight away
+    stop_ms = bench.wait_for_state("mode", "DampDone", SHORT_WAIT_MS)
     bench.check_gap("PWM stops on the next pass", kick_sent_ms, stop_ms, 0)
 
     # damp_active kept ANY STATE 2 off, so the damp's Wait took the AUTOKICK
@@ -943,7 +950,7 @@ def scenario_kick_during_damp(bench):
     bench.check("AUTOKICK taken by the damp", status_mode == 4, "status mode %d" % status_mode)
     bench.wait_for_state("mode", "CoilOffWait", SHORT_WAIT_MS)
 
-    # Stop PWM set mode to AUTOKICK, so a repeat is a renew
+    # Damp Done set mode to AUTOKICK, so a repeat is a renew
     bench.send_kick()
     armed_ms = bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
     bench.check_gap("Coil Off Wait before arming", stop_ms, armed_ms, constants.DAMP_COIL_OFF_WAIT_MS)
@@ -968,7 +975,7 @@ def scenario_damp_kick_low_hv(bench):
     bench.plant.HV_voltage = constants.KICK_MIN_HV - 10.0
 
     # the AUTOKICK stops the PWM itself, the ball comes in once Wait for Kick arms
-    bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+    bench.wait_for_state("mode", "DampDone", SHORT_WAIT_MS)
     bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
     bench.board.set_beam(True)
     recharge_timeout_ms = constants.CHARGE_SPACING_MS + constants.CHARGE_TIMEOUT_MS
@@ -980,16 +987,16 @@ def scenario_damp_kick_low_hv(bench):
 
 
 def scenario_damp_low_hv(bench):
-    """The bank falls to 30 V during the hold: Damp Done straight away."""
+    """The bank falls to 30 V during the hold: Damp Timeout straight away, EV_DAMP_TIMEOUT (HV floor)."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
 
     # the hold doesn't work this low, so the damp must end
     bench.plant.HV_voltage = constants.DAMP_MIN_HOLD_HV - 5.0
-    bench.wait_for_state("mode", "DampDone", SHORT_WAIT_MS)
+    bench.wait_for_state("mode", "DampTimeout", SHORT_WAIT_MS)
     bench.run_for(SHORT_WAIT_MS)
-    bench.check_event("EV_DAMP_DONE", P.EV_DAMP_DONE, "a", None, events_before)
+    bench.check_event("EV_DAMP_TIMEOUT, the HV floor", P.EV_DAMP_TIMEOUT, "a", P.DAMP_TIMEOUT_HV_FLOOR, events_before)
 
 
 # the two damp states no scenario reached
@@ -1030,7 +1037,7 @@ def scenario_damp_kick_no_ball(bench):
 
 
 def scenario_damp_kick_as_it_ends(bench):
-    """AUTOKICK in the pass the damp ends: Wait's (2) goes before (3), so the kick still fires."""
+    """AUTOKICK in the pass the damp ends: Wait's (2) goes before (4), so the kick still fires."""
     constants = bench.constants
     events_before = len(bench.events)
     start_damp(bench)
@@ -1040,8 +1047,8 @@ def scenario_damp_kick_as_it_ends(bench):
     bench.send_kick()
     bench.plant.HV_voltage = constants.DAMP_MIN_HOLD_HV - 5.0
 
-    # Stop PWM lasts one pass; Damp Done instead never reaches it
-    bench.wait_for_state("mode", "StopPWM", SHORT_WAIT_MS)
+    # Damp Done lasts one pass; Damp Timeout instead never reaches it
+    bench.wait_for_state("mode", "DampDone", SHORT_WAIT_MS)
     bench.plant.HV_voltage = hold_HV_voltage
     bench.wait_for_state("mode", "WaitForKick", constants.DAMP_COIL_OFF_WAIT_MS + WAIT_MARGIN_MS)
 
@@ -1051,6 +1058,76 @@ def scenario_damp_kick_as_it_ends(bench):
     bench.board.set_beam(False)
     bench.run_for(SHORT_WAIT_MS)
     bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
+
+
+def scenario_damp_catch(bench):
+    """Break2 working: the plunger bounces home and out between passes, the latch still catches it.
+    Then the caught ball is kicked: Damp Ready, ANY STATE 2, the Kick sheet."""
+    constants = bench.constants
+    events_before = len(bench.events)
+    start_damp(bench, True, False)
+    bench.check_no_event("Break2 read right at both checks", P.EV_BREAK2_FAILURE, events_before)
+
+    # the ball knocks the plunger home, it bounces out before the next pass
+    bench.board.set_plunger_back(True)
+    bench.board.set_plunger_back(False)
+    bench.wait_for_state("mode", "BallCaught", SHORT_WAIT_MS)
+    bench.wait_for_state("mode", "DampReady", SHORT_WAIT_MS)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_BALL_CAUGHT", P.EV_BALL_CAUGHT, "a", None, events_before)
+    bench.check_no_event("no timeout", P.EV_DAMP_TIMEOUT, events_before)
+    bench.check("PWM stopped", not bench.board.kicker.pwm_running, "")
+    bench.check_pin("kick LED", 0)
+
+    # the ball holds the plunger home and sits in Break1
+    bench.board.set_plunger_back(True)
+    bench.board.set_beam(True)
+
+    # Ball Caught cleared damp_active, so ANY STATE 2 takes the AUTOKICK
+    bench.send_kick()
+    bench.wait_for_state("mode", "DeArmKick", SHORT_WAIT_MS)
+
+    # Kick Ready's spacing, then the charger may top up after the catch
+    fire_timeout_ms = constants.KICK_MIN_INTERVAL_MS + constants.CHARGE_TIMEOUT_MS + WAIT_MARGIN_MS
+    bench.wait_for_state("mode", "KickWithPWAssigned", fire_timeout_ms)
+    bench.board.set_beam(False)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_event("EV_KICK_FIRED with the PW", P.EV_KICK_FIRED, "a", constants.TEST_KICK_PW_US, events_before)
+
+
+def scenario_break2_stuck_clear(bench):
+    """No Break2 (unplugged reads clear): EV_BREAK2_FAILURE stuck clear, and a later "back" is no catch."""
+    events_before = len(bench.events)
+    start_damp(bench)
+    bench.check_event("EV_BREAK2_FAILURE, stuck clear", P.EV_BREAK2_FAILURE, "a", P.BREAK2_STUCK_CLEAR,
+                      events_before)
+
+    # break2_ok = 0, so the latch can't end this damp
+    bench.board.set_plunger_back(True)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_no_event("no catch", P.EV_BALL_CAUGHT, events_before)
+    bench.check("PWM still running", bench.board.kicker.pwm_running, "")
+
+
+def scenario_break2_stuck_back(bench):
+    """Break2 frozen "back": EV_BREAK2_FAILURE stuck back, and the latch set every pass never ends the damp."""
+    events_before = len(bench.events)
+    start_damp(bench, True, True)
+    bench.check_event("EV_BREAK2_FAILURE, stuck back", P.EV_BREAK2_FAILURE, "a", P.BREAK2_STUCK_BACK,
+                      events_before)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_no_event("no catch", P.EV_BALL_CAUGHT, events_before)
+    bench.check("PWM still running", bench.board.kicker.pwm_running, "")
+
+
+def scenario_break2_both_wrong(bench):
+    """Break2 "clear" at rest and "back" out (wired inverted): EV_BREAK2_FAILURE both wrong, no catch."""
+    events_before = len(bench.events)
+    start_damp(bench, False, True)
+    bench.check_event("EV_BREAK2_FAILURE, both wrong", P.EV_BREAK2_FAILURE, "a", P.BREAK2_BOTH_WRONG,
+                      events_before)
+    bench.run_for(SHORT_WAIT_MS)
+    bench.check_no_event("no catch", P.EV_BALL_CAUGHT, events_before)
 
 
 def scenario_bad_frames(bench):
@@ -1476,7 +1553,8 @@ SCENARIOS = (scenario_no_battery, scenario_charge_cycle, scenario_charge_spacing
              scenario_shell_off, scenario_autokick, scenario_arm_timeout, scenario_kick_spacing,
              scenario_idle_ends_kick, scenario_damp, scenario_damp_renew, scenario_kick_during_damp,
              scenario_damp_kick_low_hv, scenario_damp_low_hv, scenario_idle_stops_damp,
-             scenario_damp_kick_no_ball, scenario_damp_kick_as_it_ends, scenario_bad_frames,
+             scenario_damp_kick_no_ball, scenario_damp_kick_as_it_ends, scenario_damp_catch,
+             scenario_break2_stuck_clear, scenario_break2_stuck_back, scenario_break2_both_wrong, scenario_bad_frames,
              scenario_charge_pin_readback, scenario_discharge_pin_readback, scenario_charge_and_discharge,
              scenario_fire_while_charging, scenario_driver_selftest, scenario_kick_stuck_at_rest,
              scenario_no_pulse_after_fire, scenario_stuck_high_after_fire, scenario_pulse_after_stop,

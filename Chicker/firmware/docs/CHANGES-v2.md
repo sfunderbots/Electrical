@@ -157,22 +157,34 @@ power stage below it enforces the dead time on its own.
 * **DAMP** → once the last pulse was ≥ 500 ms ago and HV ≥ **180 V**: hold the charge → wait for DONE low → Initial
   Kick (from the command, default 800 µs) → **5 × PW** from its start (4 ms at 800 µs, a placeholder to tune) → PWM
   hold with the RoboCup HV adjustment every **25 ms**.
-* **The damp ends** at its timeout (from the command, default 3 s, counted from the PWM start or the last DAMP) or
-  when HV falls to **30 V** (the plunger can't hold the ball below that, so the Pi is told it failed; to tune if it
-  causes false failures). Either way the Pi gets `EV_DAMP_DONE`, and charging comes back on.
+* **The damp ends three ways (2026-12-30), each with its own event:**
+  * **Damp Timeout:** its timeout (from the command, default 3 s, counted from the PWM start or the last DAMP) or HV
+    at **30 V** (the plunger can't hold the ball below that; to tune if it causes false failures) →
+    `EV_DAMP_TIMEOUT` (a = 1 timeout, 2 HV floor, 3 both; b = HV before the Initial Kick, c = HV now). Charging
+    comes back on.
+  * **Ball Caught:** the ball pushes the plunger home onto Break2 (below) → `EV_BALL_CAUGHT` (a = hold ms) → Damp
+    Ready, which holds the ball until the AI's AUTOKICK. Charging comes back on.
+  * **Damp Done:** an AUTOKICK (below) → `EV_DAMP_DONE` (a = hold ms).
+* **Break2, plunger back (2026-12-30):** a switch to GND on GPIO13 (`BKBM2_PIN`, header J5 pin 8, pull-up, so
+  unplugged reads "clear"). Initial Kick must read the plunger back (`plunger_back_start`), Start Damping PWM must
+  read it clear: both right → `break2_ok = 1`. Otherwise Break2 Stuck sends `EV_BREAK2_FAILURE` (a = 1 stuck clear,
+  2 stuck back, 3 both wrong; b = HV) and the damp runs on, but only the timeout or a kick can end it. The BKBM2
+  interrupt (either edge, and once per pass) runs Assign Catch, which latches `plunger_returned`, so a plunger that
+  touches home and bounces out before the next pass still counts; Start Damping PWM clears it. Kicks don't check
+  Break2 (a fire-time "stuck clear" could be false: the plunger may not be home yet).
 * **Renew:** a DAMP while damping restarts the timeout (its new timeout and duty are used; the running PWM keeps its
   frequency). No new Initial Kick.
-* **Kick during a damp:** an AUTOKICK from Initial Kick on means "the ball is caught, kick it". 100 ms after the
-  AUTOKICK (`DAMP_BEAM_BLANK_MS`, plunger bounce after the Initial Kick) the PWM stops (`EV_DAMP_DONE`) → wait
+* **Kick during a damp:** an AUTOKICK from Initial Kick on means "the ball is caught, kick it". Wait's next pass
+  stops the PWM in Damp Done (`EV_DAMP_DONE`; the 100 ms blank was removed 2026-12-30) → wait
   **50 ms** for the solenoid current to die down (pending tuning) → the Kick sheet's Wait for Kick arms, with the
   charger free to top up → the robot drives the ball into the beam → kick (`EV_KICK_FIRED`) with no coil wait in
   between. The beam can't see the ball while the plunger is held out (mode review DMP-5), so the hold stops before the
-  beam is used; nothing is armed during the hold, Stop PWM or Coil Off Wait. No ball within 2 s of the AUTOKICK →
-  Timeout (`EV_ARM_EXPIRED` c = 1). An AUTOKICK inside the 100 ms blank when the damp ends → Arm Expired
-  (`EV_ARM_EXPIRED` c = 0). An AUTOKICK before Initial Kick goes to Autokick Mode instead.
+  beam is used; nothing is armed during the hold, Damp Done or Coil Off Wait. No ball within 2 s of the AUTOKICK →
+  Timeout (`EV_ARM_EXPIRED`). Wait checks the AUTOKICK before the catch and the timeout, so a kick as the damp ends
+  is never dropped. An AUTOKICK before Initial Kick goes to Autokick Mode instead.
 * **A DAMP cancels a waiting kick (2026-12-20):** Renew Command's DAMP also clears `new_kick_request`, so the latest
   command wins. Before, a DAMP sent after an AUTOKICK while still on the Damp sheet only renewed the damp, and the kick
-  still fired once the 100 ms blank had passed. From Stop PWM on the machine is Autokick, so a DAMP there is a switch
+  still fired once the 100 ms blank had passed. From Damp Done on the machine is Autokick, so a DAMP there is a switch
   and De-arm Damp already cancelled it. A cancelled kick sends no `EV_ARM_EXPIRED`, the same as one cancelled by IDLE
   or CHARGE.
 * Settings are capped, not rejected: 1–40 kHz, 0.5–95 % duty, timeout up to 5 s, Initial Kick PW 100–1000 µs
@@ -204,7 +216,7 @@ power stage below it enforces the dead time on its own.
 * A damping hold is a stream of 25 ms segments: duty changes land on period boundaries, and if the main loop ever
   stalls the pin goes low by itself within 50 ms. A hold runs for its timeout + 50 ms and then stops by itself.
 * Abort forces the pin low within one PIO cycle. Boot self-test checks the PIO program before anything can fire.
-* No machine sends an abort action, so `ACT_ABORT` is removed. `abort()` stays: Stop PWM uses it.
+* No machine sends an abort action, so `ACT_ABORT` is removed. `abort()` stays: stop PWM uses it.
 * A renew PWM with no hold running does nothing. It can't happen as built: the hold runs for the timeout + 50 ms
   and `damp_timer` restarts in the same pass, so Wait always times out first.
 * **Last pulse time:** the driver remembers when the last pulse went out (a kick, or each pass of a damping hold).
@@ -248,6 +260,7 @@ power stage below it enforces the dead time on its own.
 * The pin interrupt assigns an armed kick itself, as at RoboCup, in Kick and in Damp (no debounce, so a flicker can
   fire an armed kick: check on the bench). "ON" = ball present; which pin level that is lives in `constants.py`
   (`BEAM_ACTIVE_LOW`), to be confirmed on the bench.
+* Break2 (the plunger, above) has its own interrupt, which only latches the catch; it never fires anything.
 
 ## CAN protocol (what the Pi side must know)
 
@@ -262,7 +275,7 @@ STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `flowcharts/supe
 | `0x2A3` SHELL_MONITOR | Pi → board | `[monitor_on]` 1 = monitor the shell switch, 0 = ignore it. Answered with EVENT SHELL_READING when it changes | — |
 | `0x2A4` HEARTBEAT | Pi → board | `[seq]` at **5 Hz** | — |
 | `0x2A8` STATUS | board → Pi | `[mode_state, flags, hv (1 V), fault]` every 50 ms, or within 5 ms of a change to bytes 0, 1 or 3. `mode_state`: 0 Not Ready, 1 Idle, 2 Charge, 3 Autokick, 4 Damp | — |
-| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: boot, kick fired, damp done, arm expired, fault (+ reason, HV), command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, heartbeat acquired, shell reading, safe charge test done, shell failure (reed disconnected) | — |
+| `0x2A9` EVENT | board → Pi | `[code, a u16, b u16, c u16]`: boot, fault (+ reason, HV), safe charge test done, command rejected (once per 1 s for the same CAN id and reason), heartbeat lost, heartbeat acquired, kick fired, arm expired, damp done, ball caught, damp timeout, Break2 failure, shell failure (reed disconnected), shell reading | — |
 | `0x2AA` LEGACY | Pi → board | the old `[mode, value, duty]` frame, still accepted | mapped onto the above |
 
 Changes for the Pi (mode review T-4):
@@ -287,6 +300,13 @@ Changes for the Pi (mode review T-4):
   (`KICK_HV_SETTLE_MS`), not in the fire pass. The Kick sheet's EVERY PASS box sends it, so a mode change in that
   time doesn't lose it. `EV_DAMP_DONE` b is now the HV before the Initial Kick (was at the PWM start), so the drop
   covers the whole damp.
+* **Events renumbered again (2026-12-30)**, grouped: 1 BOOT, 2 FAULT, 3 SAFE_CHG_DONE, 4 CMD_REJECTED,
+  5 HEARTBEAT_LOST, 6 HEARTBEAT_ACQUIRED, 7 KICK_FIRED, 8 ARM_EXPIRED, 9 DAMP_DONE, 10 BALL_CAUGHT (new),
+  11 DAMP_TIMEOUT (new), 12 BREAK2_FAILURE (new), 13 SHELL_FAILURE, 14 SHELL_READING. The numbers above for the
+  older changes are the numbers of that day. A timeout or the 30 V floor is now `EV_DAMP_TIMEOUT`, not
+  `EV_DAMP_DONE`, which only means "let go for a kick".
+* **STATUS byte 1 (2026-12-30):** `FL_HV_ABOVE_DAMP_MIN` removed (the damp checks it itself, and the Pi has the HV
+  in byte 2), `FL_ARMED` moved to 0x20 (was 0x40), new `FL_PLUNGER_BACK` at 0x40 (Break2 reads the plunger back).
 * `F_CRASH = 6` (2026-12-16): any exception that reaches `main.py` makes the pins safe, sends one best-effort
   `EV_FAULT` (a = 6, b = the last HV), then stays crashed until a power cycle: it feeds the watchdog so the board
   never restarts and charges again, and blinks the code on the CAN LED (1 s dark, long 1.5 s blink = tens, short = units,
@@ -369,7 +389,8 @@ pulse length, no kick while idle, ...).
   rewritten once the bench charge ceiling / `safe_chg` question is decided (charge review element 9).
 * Bench measurements: break-beam polarity, DONE pulse on a full bank (charge N-2), dump curve (~7 s for a full dump),
   damping duty and drain, full-charge time (tighten the 4500 ms check if a charge always takes < 3 s), kick spacing,
-  the settle after the Initial Kick, the 50 ms coil wait during a damp, the 30 V damp floor, the 100 ms beam blanking.
+  the settle after the Initial Kick, the 50 ms coil wait during a damp, the 30 V damp floor, Break2 (back at
+  Initial Kick, clear at Start Damping PWM, home on a catch).
 * Team items T-1 to T-4 and the Pi heartbeat (R-1); STATUS byte 0 (above).
 * Ball detection during a damp (mode review DMP-5): solved by stopping the hold on the AUTOKICK; bench-check that
   the beam is clear once Coil Off Wait ends.
