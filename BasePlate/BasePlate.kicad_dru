@@ -12,3 +12,16 @@
 	(constraint diff_pair_uncoupled (max 30mm))
 	(condition "A.hasNetclass('CAN_DIFF')")
 )
+(rule small_signal_clearance
+	(condition "A.NetName == '/BKBM_OUT' || A.NetName == '/BKBM2_OUT' || A.NetName == '/BKBM2' || A.memberOfFootprint('J20') || A.memberOfFootprint('U2') || A.memberOfFootprint('C5') || A.memberOfFootprint('C6')")
+	(constraint clearance (min 0.2mm)))
+(rule IMU_signal_clearance
+	(condition "A.NetName == '/IMU_3V3' || A.NetName == '/IMU_SDA' || A.NetName == '/IMU_SCL' || A.memberOfFootprint('U1')")
+	(constraint clearance (min 0.14mm)))
+(rule status_lights_clearance
+	(condition "A.enclosedByArea('LIGHTS')")
+	(constraint clearance (min 0.2mm)))
+
+(rule battery_monitor_clearance
+	(condition "A.memberOfFootprint('U4') || A.memberOfFootprint('C8') || A.memberOfFootprint('R20') || A.memberOfFootprint('R21') || A.memberOfFootprint('R22') || A.NetName == '/MON_BATT' || A.NetName == '/MON_FUSED' || A.NetName == '/MON_MID'")
+	(constraint clearance (min 0.2mm)))
