@@ -378,7 +378,7 @@
 		(uuid "8c77e70e-b0f4-4fc4-9ab2-075eb7dc0feb")
 	)
 	(embedded_fonts no)
-	(model "${KICAD8_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical_SMD_Pin1Left.wrl"
+	(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical_SMD_Pin1Left.step"
 		(offset
 			(xyz 0 0 0)
 		)

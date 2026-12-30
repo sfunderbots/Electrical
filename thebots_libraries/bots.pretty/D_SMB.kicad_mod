@@ -53,7 +53,7 @@
     (solder_mask_margin 0.1016) (tstamp 22fabff8-148d-4e3f-a3cf-31aa39c9a9cb))
   (pad "2" smd roundrect (at 2.15 0) (size 2.5 2.3) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.1086956522)
     (solder_mask_margin 0.1016) (tstamp 63ec6b5f-7cc0-4304-a230-937a8a6a950e))
-  (model "${KICAD6_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMB.wrl"
+  (model "${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMB.step"
     (offset (xyz 0 0 0))
     (scale (xyz 1 1 1))
     (rotate (xyz 0 0 0))

@@ -59,7 +59,7 @@
   (pad "1" thru_hole rect (at 0 0) (size 2 2) (drill 1.1) (layers "*.Cu" "*.Mask") (tstamp f38e5efa-5314-4faa-86e8-06b7ea4c114c))
   (pad "2" thru_hole oval (at 5.08 0) (size 2 2) (drill 1.1) (layers "*.Cu" "*.Mask") (tstamp 35cb306e-9b16-483f-8524-7c3b4a6fa314))
   (pad "3" smd roundrect (at 2.55 -16.6) (size 10 7) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.1) (tstamp 03fa56a9-de98-4e72-958f-dd4ceb95d565))
-  (model "${KICAD6_3DMODEL_DIR}/Package_TO_SOT_THT.3dshapes/TO-220-2_Horizontal_TabDown.wrl"
+  (model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_THT.3dshapes/TO-220-2_Horizontal_TabDown.step"
     (offset (xyz 0 0 0))
     (scale (xyz 1 1 1))
     (rotate (xyz 0 0 0))
