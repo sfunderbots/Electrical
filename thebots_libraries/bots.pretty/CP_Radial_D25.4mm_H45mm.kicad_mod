@@ -887,7 +887,7 @@
     (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab") (tstamp e820fd4e-8500-4f0b-b9d4-972d91af119e))
   (pad "1" thru_hole rect (at -4.79 -0.494) (size 4 4) (drill 2) (layers "*.Cu" "*.Mask") (tstamp e3568151-4935-40f1-b269-6e98223da619))
   (pad "2" thru_hole circle (at 5.71 -0.494) (size 4 4) (drill 2) (layers "*.Cu" "*.Mask") (tstamp adb1206c-f826-4156-9442-2afdcc86c7b5))
-  (model "${KICAD6_3DMODEL_DIR}/Capacitor_THT.3dshapes/CP_Radial_D25.0mm_P10.00mm_3pin_SnapIn.wrl"
+  (model "${KICAD10_3DMODEL_DIR}/Capacitor_THT.3dshapes/CP_Radial_D25.0mm_P10.00mm_3pin_SnapIn.step"
     (offset (xyz 0 0 0))
     (scale (xyz 1 1 1))
     (rotate (xyz 0 0 0))

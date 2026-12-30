@@ -118,7 +118,7 @@
   (pad "3" thru_hole circle (at 4.8 4.5) (size 0.7 0.7) (drill 0.35) (layers "*.Cu" "*.Mask") (tstamp a0cbf5f2-3ce5-4137-a700-fc3be4854e77))
   (pad "4" smd roundrect (at -8.4 1.7) (size 3 1.1) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.227273) (tstamp 8612756e-bc28-47eb-bb02-33318254d96f))
   (pad "5" smd roundrect (at -8.4 3.4) (size 3 1.1) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.227273) (tstamp b37d704e-1e9d-4fd8-9516-00cce1380ac3))
-  (model "${KICAD6_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/TO-263-5_TabPin3.wrl"
+  (model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/TO-263-5_TabPin3.step"
     (offset (xyz -0.15 0 0))
     (scale (xyz 1 1 1))
     (rotate (xyz 0 0 0))

@@ -2900,7 +2900,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "bots:XTAL-8MHZ-YXC"
+		(symbol "bots:XTAL-16MHZ-D2Y"
 			(pin_names
 				(offset 1.016)
 			)
@@ -2920,7 +2920,7 @@
 					(justify left bottom)
 				)
 			)
-			(property "Value" "ABM3-8.000MHZ-D2Y-T(alternate)"
+			(property "Value" "ABM3-16.000MHZ-D2Y-T"
 				(at -5.0944 -5.0944 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2954,7 +2954,7 @@
 					)
 				)
 			)
-			(property "Description" ""
+			(property "Description" "CRYSTAL 16.0000MHZ 18PF SMD"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2965,7 +2965,7 @@
 					)
 				)
 			)
-			(property "MPN" " X50328MSB2GI"
+			(property "MPN" "ABM3-16.000MHZ-D2Y-T "
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2977,7 +2977,7 @@
 					(justify bottom)
 				)
 			)
-			(property "Manufacturer" "YXC Crystal Oscillators"
+			(property "Manufacturer" "Abracon LLC"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3000,7 +3000,7 @@
 					)
 				)
 			)
-			(property "JLC" "SMD5032"
+			(property "JLC" "SMD5032-2P"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3011,7 +3011,7 @@
 					)
 				)
 			)
-			(property "LCSC" "C115962"
+			(property "LCSC" "C596861"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3033,7 +3033,7 @@
 					)
 				)
 			)
-			(symbol "XTAL-8MHZ-YXC_0_0"
+			(symbol "XTAL-16MHZ-D2Y_0_0"
 				(polyline
 					(pts
 						(xy -2.3368 2.54) (xy -2.3368 -2.54)
@@ -7325,7 +7325,7 @@
 		)
 	)
 	(symbol
-		(lib_id "bots:XTAL-8MHZ-YXC")
+		(lib_id "bots:XTAL-16MHZ-D2Y")
 		(at 210.82 146.05 90)
 		(unit 1)
 		(body_style 1)
@@ -7347,7 +7347,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "ABM3-8.000MHZ-D2Y-T(alternate)"
+		(property "Value" "ABM3-16.000MHZ-D2Y-T"
 			(at 214.63 147.3199 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7381,7 +7381,7 @@
 				)
 			)
 		)
-		(property "Description" ""
+		(property "Description" "CRYSTAL 16.0000MHZ 18PF SMD"
 			(at 210.82 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -7392,7 +7392,7 @@
 				)
 			)
 		)
-		(property "MPN" " X50328MSB2GI"
+		(property "MPN" "ABM3-16.000MHZ-D2Y-T "
 			(at 210.82 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -7404,7 +7404,7 @@
 				(justify bottom)
 			)
 		)
-		(property "Manufacturer" "YXC Crystal Oscillators"
+		(property "Manufacturer" "Abracon LLC"
 			(at 210.82 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -7427,7 +7427,7 @@
 				)
 			)
 		)
-		(property "JLC" "SMD5032"
+		(property "JLC" "SMD5032-2P"
 			(at 210.82 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -7438,7 +7438,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C115962"
+		(property "LCSC" "C596861"
 			(at 210.82 146.05 0)
 			(hide yes)
 			(show_name no)
