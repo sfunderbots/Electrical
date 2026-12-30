@@ -4,7 +4,7 @@
 //! charge cycle, the part switches until the resistor-programmed output
 //! target (~210 V) is reached, then stops on its own and flags DONE. The MCU
 //! only decides *when* cycles run, and provides software backstops on top
-//! (see `state.rs`): CHARGE is forced low at `CHARGE_DONE_MV`, a cycle
+//! (see `state.rs`): CHARGE is forced low at `CHARGE_BACKSTOP_MV`, a cycle
 //! running longer than `CHARGE_TIMEOUT` latches a fault, and `OVERVOLT_MV`
 //! latches a fault and dumps the bank.
 

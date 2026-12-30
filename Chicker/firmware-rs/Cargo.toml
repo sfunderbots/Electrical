@@ -4,6 +4,15 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 
+[features]
+# Defaults match the robots on Rustware master and the boards built so far:
+# 250 kbps bus, 8 MHz CAN crystal. See "CAN speed and crystal" in README.md.
+default = []
+# 500 kbps bus. Every node on the robot's bus must run the same speed.
+can-500k = []
+# Boards with a 16 MHz CAN crystal (Y2), as in the layout since 2026-12-29.
+can-xtal-16mhz = []
+
 [dependencies]
 embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread"] }
 embassy-time = "0.5.1"

@@ -1,6 +1,7 @@
 //! MCP2515 CAN link: interrupt-driven RX -> events, 10 Hz STATUS TX.
 //!
-//! The MCP2515 hangs off SPI0 with its own 8 MHz crystal (bus max 500 kbps).
+//! The MCP2515 hangs off SPI0 with its own crystal, 8 or 16 MHz depending on
+//! the board (see `config::CAN_BITRATE_CNF`).
 //! With the `mcp2515` crate feature, the Read-RX-Buffer SPI instruction
 //! auto-clears the RXnIF flag, so draining both buffers releases the INT
 //! line by itself.
@@ -29,6 +30,16 @@ type SpiDev = ExclusiveDevice<Spi<'static, SPI0, Blocking>, Output<'static>, Del
 /// controller diagnostic on its next tick.
 pub static DIAG_REQ: AtomicBool = AtomicBool::new(false);
 
+/// The CNF3/2/1 bytes the configured bitrate should read back as.
+fn want_cnf() -> [u8; 3] {
+    let cnf = config::CAN_BITRATE_CNF;
+    [
+        cnf.cnf3.into_bytes()[0],
+        cnf.cnf2.into_bytes()[0],
+        cnf.cnf1.into_bytes()[0],
+    ]
+}
+
 fn log_diag(mcp: &mut MCP25xx<SpiDev>, tx_drops: u32) {
     let mut cnf = [0u8; 3];
     let _ = mcp.read_registers(CNF3::ADDRESS, &mut cnf);
@@ -48,7 +59,7 @@ fn log_diag(mcp: &mut MCP25xx<SpiDev>, tx_drops: u32) {
     let s2 = mcp.read_register::<CNF2>().map(|r| r.into_bytes()[0]).unwrap_or(0xFF);
     let s1 = mcp.read_register::<CNF1>().map(|r| r.into_bytes()[0]).unwrap_or(0xFF);
     log::info!(
-        "canstat: uptime={}s CNF3/2/1 burst={:02x} {:02x} {:02x} single={:02x} {:02x} {:02x} (want 82 90 00) CANSTAT={:02x} TEC={} REC={} EFLG={:02x} tx_drops={}",
+        "canstat: uptime={}s CNF3/2/1 burst={:02x} {:02x} {:02x} single={:02x} {:02x} {:02x} (want {:02x?}) CANSTAT={:02x} TEC={} REC={} EFLG={:02x} tx_drops={}",
         Instant::now().as_secs(),
         cnf[0],
         cnf[1],
@@ -56,6 +67,7 @@ fn log_diag(mcp: &mut MCP25xx<SpiDev>, tx_drops: u32) {
         s3,
         s2,
         s1,
+        want_cnf(),
         canstat,
         tec,
         rec,
@@ -89,11 +101,7 @@ async fn init_mcp(mcp: &mut MCP25xx<SpiDev>) -> Result<(), ()> {
     // Normal mode with wrong timing corrupts every frame for everyone else.
     // On mismatch we stay in Configuration mode (silent, harmless) and the
     // caller retries loudly.
-    let want = [
-        cnf.cnf3.into_bytes()[0],
-        cnf.cnf2.into_bytes()[0],
-        cnf.cnf1.into_bytes()[0],
-    ];
+    let want = want_cnf();
     let mut got = [0u8; 3];
     mcp.read_registers(CNF3::ADDRESS, &mut got).map_err(|_| ())?;
     if got != want {
@@ -136,10 +144,13 @@ pub async fn can_task(spi_dev: SpiDev, mut int: Input<'static>, mut led: Output<
         .map(|r| r.into_bytes()[0])
         .unwrap_or(0xFF);
     log::info!(
-        "MCP2515 up, 500 kbps (8 MHz xtal): CNF3/2/1 = {:02x} {:02x} {:02x} (want 82 90 00), CANSTAT = {:02x} (top 3 bits 000 = normal mode)",
+        "MCP2515 up, {} kbps ({} MHz xtal): CNF3/2/1 = {:02x} {:02x} {:02x} (want {:02x?}), CANSTAT = {:02x} (top 3 bits 000 = normal mode)",
+        config::CAN_KBPS,
+        config::CAN_XTAL_MHZ,
         cnf[0],
         cnf[1],
         cnf[2],
+        want_cnf(),
         canstat,
     );
 

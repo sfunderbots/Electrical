@@ -34,8 +34,8 @@ pub const PULSE_MAX_US: u32 = 5000;
 /// fire the commanded width verbatim (pre-compensation behavior).
 pub const FIRE_VOLTAGE_COMPENSATION: bool = true;
 /// [BENCH] Reference bank voltage the commanded pulse width is calibrated at —
-/// the board's normal full charge (DONE stop ~215 V; design target ~210 V). At
-/// or above this the commanded width is used as-is; below it the pulse grows.
+/// the board's normal full charge (DONE stop ~215 V; design target ~210 V).
+/// Below this the pulse grows; slightly above it the pulse shrinks.
 /// Tune against measured kick consistency.
 pub const FIRE_REF_MV: u32 = 210_000;
 
@@ -150,17 +150,25 @@ pub const CAN_SILENCE_DISARM: Duration = Duration::from_secs(1);
 // This protocol v0 is the NEW canonical interface for the chicker (the old
 // firmware's message system is deliberately not carried over); the robot
 // side should be updated to match protocol.rs.
-// 500 kbps: the shared motor/power bus is being raised from 250k to 500k.
-// This is the ceiling for this board — the MCP2515's 8 MHz crystal tops out
-// at CNF_500K_BPS (the driver crate marks 1 Mbps invalid for an 8 MHz
-// clock), so anything faster needs a crystal swap. Every node moves in the
-// same cutover: the robot host (Rustware setup_bot.sh -> can0 @ 500000; its
-// MCP2515 is 16 MHz, so 500k is well within range) and the tinymovr motor
-// controllers all share this bus and must run the same rate.
-// NEVER flash this board with a bitrate that doesn't match the live bus:
-// a wrong-bitrate node emits error frames that disturb motor traffic.
+// The bitrate must match the live bus: the robot host (Rustware
+// setup_bot.sh) and the tinymovr motor controllers share it, and a node at
+// the wrong speed emits error frames that disturb motor traffic. The CNF
+// readback in canbus.rs cannot catch a wrong crystal choice, so check Y2 on
+// the board before flashing.
 
+/// Bus speed in kbps, for the logs.
+pub const CAN_KBPS: u32 = if cfg!(feature = "can-500k") { 500 } else { 250 };
+/// MCP2515 crystal (Y2) in MHz, for the logs.
+pub const CAN_XTAL_MHZ: u32 = if cfg!(feature = "can-xtal-16mhz") { 16 } else { 8 };
+
+#[cfg(all(not(feature = "can-xtal-16mhz"), not(feature = "can-500k")))]
+pub const CAN_BITRATE_CNF: CNF = mcp25xx::bitrates::clock_8mhz::CNF_250K_BPS;
+#[cfg(all(not(feature = "can-xtal-16mhz"), feature = "can-500k"))]
 pub const CAN_BITRATE_CNF: CNF = mcp25xx::bitrates::clock_8mhz::CNF_500K_BPS;
+#[cfg(all(feature = "can-xtal-16mhz", not(feature = "can-500k")))]
+pub const CAN_BITRATE_CNF: CNF = mcp25xx::bitrates::clock_16mhz::CNF_250K_BPS;
+#[cfg(all(feature = "can-xtal-16mhz", feature = "can-500k"))]
+pub const CAN_BITRATE_CNF: CNF = mcp25xx::bitrates::clock_16mhz::CNF_500K_BPS;
 
 /// SPI clock to the MCP2515 (its max is 10 MHz).
 pub const MCP2515_SPI_HZ: u32 = 8_000_000;
@@ -210,6 +218,10 @@ pub const BEAM_DEBOUNCE: Duration = Duration::from_millis(2);
 /// bring-up step 5.
 pub const DONE_ACTIVE_LOW: bool = true;
 
-/// SHELL_OFF has a 100k pull-up; a closed switch pulls it low.
-/// Reported in telemetry; not yet gating arm (decide after cross-reference).
-pub const SHELL_OFF_ACTIVE_LOW: bool = true;
+/// SHELL_OFF has a 100k pull-up ([SCH] R50) and the reed switch closes to
+/// GND while the shell is ON, so shell off reads HIGH. The levels were
+/// measured by the MicroPython v2 work (branch chicker-fw-v2-sim): 0 V = on,
+/// 1.65 V = off, 3.3 V = unplugged. The internal pull-up enabled in main.rs
+/// lifts the 1.65 V level; [BENCH] confirm the flag with a real shell.
+/// Reported in telemetry only: it does NOT stop arming.
+pub const SHELL_OFF_ACTIVE_LOW: bool = false;

@@ -38,6 +38,10 @@ speaks the PICOBOOT USB protocol straight to the ROM bootloader — unlike
 UF2 drag-and-drop (or `elf2uf2-rs -d`) it does not depend on the RPI-RP2
 drive getting auto-mounted, which desktop Linux often doesn't do.
 
+`setup.sh` and `flash.sh` are for Linux. On a Mac, install picotool with
+`brew install picotool`, put the board in the bootloader (hold BOOT, tap
+RESET) and run `cargo run --release` (not tried yet).
+
 One-time setup (installs the Rust target, builds picotool from source, and
 installs the udev rule from `udev/` — the only step that needs sudo):
 
@@ -72,13 +76,11 @@ bootloader                 (reboot into the UF2 bootloader for reflash)
 `benchmode on` disables the CAN-silence auto-disarm for probe-less bench
 work — it logs loudly and should never be on in a robot.
 
-## CAN protocol v0 (500 kbps, 11-bit IDs)
+## CAN protocol v0 (11-bit IDs)
 
 New canonical interface — the robot side should adopt this (the old
-firmware's message system is deliberately not carried over). 500 kbps
-matches the shared motor/power bus after the 250k->500k cutover; 500 kbps
-is the ceiling for the 8 MHz MCP2515 (1 Mbps would need a crystal swap).
-IDs in `src/config.rs`.
+firmware's message system is deliberately not carried over). IDs in
+`src/config.rs`.
 
 | ID    | Dir | Payload |
 |-------|-----|---------|
@@ -93,6 +95,20 @@ flags: bit0 charging, bit1 DONE(raw), bit2 beam, bit3 shell_off,
 bit4 hv_ready, bit5 benchmode. state: 0 Disarmed, 1 Armed/Manual,
 2 Armed/Auto, 3 Firing, 4 Cooldown, 5 Faulted. fault: 1 overvolt,
 2 charge-timeout, 3 pulse-busy, 4 adc-stale.
+
+### CAN speed and crystal
+
+Pick the build that matches the robot and the board. The wrong one emits
+error frames that disturb the motor controllers, and the startup check
+cannot detect a wrong crystal.
+
+| Bus speed | 8 MHz crystal (Y2, boards so far) | 16 MHz crystal (layout since 2026-12-29) |
+|---|---|---|
+| 250 kbps (Rustware `master`) | default | `--features can-xtal-16mhz` |
+| 500 kbps (Steven's robot branch) | `--features can-500k` | `--features can-500k,can-xtal-16mhz` |
+
+`./flash.sh` passes extra arguments to cargo, for example
+`./flash.sh --features can-500k`.
 
 ## Built-in self-test (no instruments needed)
 
@@ -116,10 +132,10 @@ check. `ceiling <V>` is available separately for manual bench work.
    verify widths, clamping (`kick 10` → 50 µs), cooldown lockout, and that
    kick+chip can't overlap.
 3. ADC vs multimeter; calibrate `HV_MV_NUM` / `BATT_MV_NUM` in `config.rs`.
-4. CAN against a 500 kbps dongle: STATUS at 10 Hz, ARM/KICK frames, stop
+4. CAN against a dongle at the build's speed: STATUS at 10 Hz, ARM/KICK frames, stop
    traffic while armed → auto-disarm.
-5. **First charge**: current-limited supply, temporarily lower
-   `CHARGE_DONE_MV`/`RECHARGE_ON_MV` (e.g. 50 V/40 V); watch the ramp stop,
+5. **First charge**: current-limited supply, `ceiling 50` on the console
+   to stop at 50 V; watch the ramp stop,
    note the DONE flag polarity in STATUS, disarm → bank bleeds.
 6. Full voltage: 500 µs test fire first (solenoid secured!), scope gate +
    cap sag, then break-beam auto-fire; measure recharge time → tune cooldown.
@@ -143,7 +159,7 @@ worst fails loud) if the fact is wrong:
   UVLO/thermal faults — the old firmware claimed faults drive it high,
   which is wrong). If the interpretation still fails on this board: cycles
   "completing" at low voltage log a loud warning, `MIN_CYCLE_INTERVAL`
-  prevents rapid flyback toggling, the 215 V ADC backstop and 15 s timeout
+  prevents rapid flyback toggling, the 220 V ADC backstop and 15 s timeout
   fault are DONE-independent.
 - **Break-beam active-LOW** is `[OLD-FW]` only. If wrong, arming auto mode
   fires once at nothing (still guarded by charge/cooldown) — so check the
@@ -160,13 +176,11 @@ worst fails loud) if the fact is wrong:
 - **The CHIP channel (GPIO2) was never fired by any firmware.** Treat the
   first chip kick as untested-hardware bring-up: scope it at low bank
   voltage first.
-- **Legacy CAN bus ran 250 kbps** (ID 0x2AA) per `[OLD-FW]`. The bus is
-  being raised to **500 kbps**: this firmware, the robot host
-  (`setup_bot.sh` -> `can0 @ 500000`) and every tinymovr must be moved in
-  the same cutover, since one wrong-bitrate node emits error frames that
-  corrupt all motor traffic. New message format on the new bitrate. With
-  the old robot firmware still in place the board simply never receives a
-  valid ARM frame and stays safely Disarmed (no charging, bank dumped).
+- **Bus speed**: Rustware `master` runs 250 kbps, the default here. Moving
+  to 500 kbps means changing this firmware, the robot host
+  (`setup_bot.sh`) and every tinymovr together. With robot software that
+  still sends the old 0x2AA message, the board never receives a valid ARM
+  frame and stays safely Disarmed (no charging, bank dumped).
 - **MCP2515 post-RESET dead window**: after the SPI RESET instruction the
   chip ignores SPI for ~128 OSC1 cycles (16 µs at 8 MHz). Writes issued in
   that window are silently lost — this firmware was fast enough to hit it,
@@ -181,9 +195,23 @@ worst fails loud) if the fact is wrong:
 ## Still to verify on the bench
 
 - `HV_MV_NUM` / `BATT_MV_NUM` calibration against a multimeter
-- SHELL_OFF polarity and whether it should gate arming (the old firmware
-  never used it; currently telemetry-only)
+- The shell_off flag with a real shell on and off, and whether it should
+  stop arming (currently telemetry-only)
+- Voltage-compensated kick width (`FIRE_VOLTAGE_COMPENSATION`): never
+  measured on a robot
 - Real recharge time between kicks → tune `cooldown`
+
+## Known gaps
+
+- **A ball already in the beam is not kicked.** Auto mode fires only when
+  the beam goes from clear to blocked while Armed. A ball that is there
+  before the board is armed, or that arrives during the cooldown, is
+  ignored until it leaves and comes back. The RoboCup 2026 firmware kicked
+  it straight away. Fixing this safely needs the plunger signal of base
+  board v1.3, since the kick head can block the beam too.
+- **Auto mode fires at any bank voltage above 15 V** (`FIRE_MIN_MV`), so a
+  ball that arrives while the bank is still charging gets a weak kick.
+- **No ball damping** (Rustware's `DampIncomingBall`), see below.
 
 ## Future work
 

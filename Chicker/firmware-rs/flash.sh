@@ -6,9 +6,10 @@
 # used to reboot into BOOTSEL first, so no buttons are ever pressed.
 # First flash of a blank/old board: hold BOOT, tap RESET, then run this.
 # Override the serial port with PORT=/dev/ttyACM1 ./flash.sh
+# Arguments go to cargo, e.g. ./flash.sh --features can-500k
 cd "$(dirname "$0")" || exit 1
 
-cargo build --release || exit 1
+cargo build --release "$@" || exit 1
 
 # Detect BOOTSEL by USB ID: `picotool info` (no args) segfaults on picotool
 # 2.3.0 when it tries to parse the binary info of a non-pico-sdk image, so

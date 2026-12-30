@@ -170,6 +170,8 @@ pub struct Machine {
     last_tick: Instant,
     last_done_raw: bool,
     last_fire: Instant,
+    /// No fire before this, however often the board is disarmed or re-armed.
+    lockout_until: Instant,
     last_cycle_start: Instant,
     /// DONE was seen HIGH during the current charge cycle, i.e. the flyback
     /// really started switching. Required before DONE-low counts as
@@ -212,6 +214,7 @@ impl Machine {
             last_tick: Instant::MIN,
             last_done_raw: false,
             last_fire: Instant::MIN,
+            lockout_until: Instant::MIN,
             last_cycle_start: Instant::MIN,
             cycle_saw_charging: false,
             done_rise_warned: false,
@@ -265,6 +268,9 @@ impl Machine {
                 self.tick();
             }
 
+            // Outputs first, so the dump is off before a charge cycle starts;
+            // again after, in case anything changed the state.
+            self.apply_outputs();
             self.tick_charge().await;
             self.apply_outputs();
             STATUS.sender().send(self.snapshot());
@@ -286,7 +292,13 @@ impl Machine {
                             Some(c) => log::info!("armed, mode {:?} (charge ceiling {} mV)", mode, c),
                             None => log::info!("armed, mode {:?}", mode),
                         }
-                        self.state = State::Armed { mode };
+                        // The robot re-sends ARM whenever the kick speed
+                        // changes, so an ARM must not cut a cooldown short.
+                        self.state = if Instant::now() < self.lockout_until {
+                            State::Cooldown { mode, until: self.lockout_until }
+                        } else {
+                            State::Armed { mode }
+                        };
                         // Don't let the comms watchdog trip on the very next tick.
                         self.last_can = Instant::now();
                     }
@@ -434,9 +446,10 @@ impl Machine {
         Timer::after(Duration::from_micros(width_us as u64) + config::POST_FIRE_SETTLE).await;
 
         self.last_fire = Instant::now();
+        self.lockout_until = self.last_fire + self.cooldown;
         self.state = State::Cooldown {
             mode,
-            until: Instant::now() + self.cooldown,
+            until: self.lockout_until,
         };
         log::info!(
             "fired {:?} {} us (cmd {} us, hv {} mV before)",
