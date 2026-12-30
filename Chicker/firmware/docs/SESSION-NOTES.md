@@ -2,6 +2,79 @@
 
 Where we left off, so the next session starts here.
 
+## 2026-12-30 (afternoon): Break2 checks moved to the damp, events renumbered, catch latch planned
+
+### Done (charts, Henry, exported 14:50-16:04)
+
+* **Break2 check moved off the kick** (a fire-time "stuck clear" could be false: the plunger may not be home yet).
+  Both checks are in the damp: Initial Kick records `plunger_back_start` (must read back), Start Damping PWM sets
+  `break2_ok = plunger_back_start && !plunger_back` (must read clear). `!break2_ok` → one state, Break2 Stuck →
+  `EV_BREAK2_FAILURE(reason, HV)`, reason 1 = stuck clear, 2 = stuck back, 3 = else (both wrong). The kick sheet
+  doesn't change. This replaces the fire-time check in the morning section below.
+* **Damp states renamed:** Stop PWM → Damp Done (kick request, EV_DAMP_DONE as before); Damp Done → Damp Timeout
+  (timeout or HV floor) with the new `EV_DAMP_TIMEOUT(reason, hv_before_damp, hv_after_damp)`, reason 1 = timeout,
+  2 = HV floor, 3 = both. No hold ms: the Pi knows when it sent the DAMP. EV_BALL_CAUGHT keeps hold ms (how far the
+  HV drained in a real catch).
+* **`supervisor_tables` (edited in the .drawio, Henry exported):** events renumbered and grouped: 1 BOOT, 2 FAULT,
+  3 SAFE_CHG_DONE, 4 CMD_REJECTED, 5 HEARTBEAT_LOST, 6 HEARTBEAT_ACQUIRED, 7 KICK_FIRED, 8 ARM_EXPIRED, 9 DAMP_DONE,
+  10 BALL_CAUGHT, 11 DAMP_TIMEOUT, 12 BREAK2_FAILURE, 13 SHELL_FAILURE, 14 SHELL_READING. STATUS byte 1:
+  FL_HV_ABOVE_DAMP_MIN gone, FL_ARMED 0x20 (was 0x40), FL_PLUNGER_BACK 0x40 (new). Still 4 bytes.
+* **`supervisor.png`, `mode-sm.png`:** event lists in the new order, `plunger_back` → FL_PLUNGER_BACK, armed 0x20.
+* **`sensors.png`:** `BKBM2_pin`, `plunger_back`, "Plunger Back (BKBM2 interrupt on either edge, once per pass)",
+  the switch / pull-up note. The note no longer names the pin (the plan had GPIO13, header J5 pin 8): confirm
+  before coding.
+
+### Next
+
+1. **Code it** (Python only, everything is drawn; `BREAK2-PLAN.md` deleted 2026-12-30, git history): every event
+   code from 2 on moves and STATUS byte 1 changes (FL_ARMED 0x20, FL_PLUNGER_BACK 0x40, FL_HV_ABOVE_DAMP_MIN gone),
+   so `protocol.py`, `protocol.h`, the bench scenarios and the Pi's decoder all follow. Then the BKBM2 interrupt,
+   Assign Catch, Initial Kick's `plunger_back_start`, `break2_ok`, Break2 Stuck, Ball Caught, Damp Timeout /
+   EV_DAMP_TIMEOUT, and the Damp Done rename.
+2. The earlier Next list below (board scenarios with C10, `CHANGES-v2.md` 163-176, `sim/tests/`) still stands.
+
+### Catch latch (drawn 2026-12-30, 16:27-16:36)
+
+Henry: "I think it's necessary." Assign Catch on mode-sm beside Assign Kick, run by the BKBM2 interrupt
+(`plunger_back? → plunger_returned = 1`, latched); Start Damping PWM clears it; Wait (3) = `break2_ok &&
+plunger_returned`. Break1 is latched the same way (`kick_assigned`). Without it a plunger that touches home and
+bounces back out before the next pass is a missed catch. No gate like `armed`: every way into Wait passes Start
+Damping PWM, which clears the latch with the plunger out. Checked the other charts (2026-12-30): DONE and the
+KICK / CHIP pins are already latched, the rest are steady or filtered levels; only the beams needed it.
+
+### How often Break2 reports
+
+| Break2 | Initial Kick (must read back) | Start Damping PWM (must read clear) | Event |
+|---|---|---|---|
+| Working | back | clear | none |
+| Frozen "clear", unplugged, not fitted | clear | clear | EV_BREAK2_FAILURE (1) |
+| Frozen "back" | back | back | EV_BREAK2_FAILURE (2) |
+| Flickering, wired inverted | clear | back | EV_BREAK2_FAILURE (3) |
+
+At most one event per damp, none per kick. A robot without Break2 sends one (1) with every damp.
+
+### Break2 bench checks (before any number is final)
+
+- At Initial Kick (at least 500 ms after the last pulse), the plunger must read "back", or a working beam sends
+  EV_BREAK2_FAILURE (1).
+- 4 ms after the Initial Kick (Start Damping PWM), the plunger must have cleared Break2, or a working beam sends
+  EV_BREAK2_FAILURE (2) (no catches).
+- Damp with no ball: `plunger_back` stays 0 for the whole hold (the PWM holds the plunger out). With the latch,
+  one blip is a false catch.
+- Ball rolled into a damp: the plunger must reach Break2 (if the PWM stops it short of the beam, a catch is never
+  seen). It doesn't have to stay there: the latch keeps a bounce.
+
+### Open
+
+* **The hand-switch catch test no longer works:** a catch needs the switch closed at Initial Kick and open within
+  4 ms (else `break2_ok = 0`). Stuck clear / stuck back / no Break2 can still be tested by hand; a catch needs the
+  real plunger. Henry's call.
+* The morning section's "Decided" bullets and the 12-29 hand-switch bullets still describe the fire-time check
+  and the old event numbers (12, 13): superseded by this section, not yet rewritten.
+* `mode-sm.png` INPUTS: the `plunger_back` line ends `(from {sensors}) (from hardware sensors)`, one too many.
+* Not guarded, Henry's call 2026-12-30: noise on the beams (resilient; the plunger bounce is the only noise, the
+  latch covers it), CAN receive overflow (left to the Rust merge with Steven's code).
+
 ## 2026-12-30: dropped-AUTOKICK fix drawn and coded, a catch event proposed
 
 ### Done

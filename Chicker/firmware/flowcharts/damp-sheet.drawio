@@ -150,7 +150,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="KGeeK5DZmDeyPzE97DgA-5" connectable="0" parent="KGeeK5DZmDeyPzE97DgA-4" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="(3) break2_ok &amp;amp;&amp;amp; plunger_back" vertex="1">
+        <mxCell id="KGeeK5DZmDeyPzE97DgA-5" connectable="0" parent="KGeeK5DZmDeyPzE97DgA-4" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="(3) break2_ok &amp;amp;&amp;amp; plunger_returned" vertex="1">
           <mxGeometry relative="1" x="0.39" y="3" as="geometry">
             <mxPoint x="-6" y="7" as="offset" />
           </mxGeometry>
@@ -361,8 +361,8 @@
         <mxCell id="bCuR9wGmhKMRtSNuR9Xp-71" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="** outputs are 0/none unless otherwise specified **&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="30" width="310" x="505.31" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="A3htsW44rAr4JhN800JS-110" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=14;" value="(restart damp_timer,&lt;div&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;break2_ok = plunger_back_start &amp;amp;&amp;amp; !plunger_back)&lt;/span&gt;&lt;/div&gt;" vertex="1">
-          <mxGeometry height="50" width="214.5" x="950" y="340" as="geometry" />
+        <mxCell id="A3htsW44rAr4JhN800JS-110" parent="A3htsW44rAr4JhN800JS-61" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;shapeInside=1;fixedSize=1;fillColor=#dae8fc;strokeColor=#6c8ebf;size=14;" value="(restart damp_timer,&lt;div style=&quot;text-decoration-line: inherit;&quot;&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;break2_ok = plunger_back_start &amp;amp;&amp;amp; !plunger_back,&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;&quot;&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;plunger_returned = 0&lt;/span&gt;&lt;span style=&quot;text-decoration-line: inherit; background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;)&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="214.5" x="950" y="330" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
