@@ -43,6 +43,8 @@ Where we left off, so the next session starts here.
 * **A DAMP re-sent after a catch:** Damp Ready would start a new damp whose Initial Kick pushes the caught ball away.
   Does the Pi keep sending DAMP after the ball is caught? Suggested: Damp Ready → Wait for Spacing and HV only on
   `new_damp_request && breakbeam_on == 0`.
+* **Damp settings:** go back to the settings tuned from the RIO 2025 robot. Not yet: a newer robot is coming, so
+  don't change them until Henry says.
 
 ### A catch gets its own event (EV_BALL_CAUGHT)
 
