@@ -5,6 +5,121 @@
 	(uuid "bbc21205-8f0b-4bb2-8208-e4469bfb9468")
 	(paper "A3")
 	(lib_symbols
+		(symbol "power:PWR_FLAG"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#FLG"
+				(at 0 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "PWR_FLAG"
+				(at 0 3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Special symbol for telling ERC where power comes from"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "flag power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_0"
+				(pin power_out line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_1"
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 1.27) (xy -1.016 1.905) (xy 0 2.54) (xy 1.016 1.905) (xy 0 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Power_Management:INA3221"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -13516,7 +13631,7 @@
 	(symbol (lib_id "Transistor_FET:AON6411") (at 74.93 30.48 90)  (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "93539bc3-3f72-571c-bcf6-f4efa3aa90dc")(property "Reference" "Q1" (at 72.4 21.6 90) (effects (font (size 1.016 1.016)) (justify left)))(property "Value" "AON6403" (at 72.4 23.2 90) (effects (font (size 1.016 1.016)) (justify left)))(property "Footprint" "Package_DFN_QFN:AO_DFN-8-1EP_5.55x5.2mm_P1.27mm_EP4.12x4.6mm" (at 74.93 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 74.93 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "" (at 74.93 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C2760089" (at 74.93 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "AON6403" (at 74.93 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "30ca60f9-6c60-5bb6-a7ff-078d80dc64d3")) (pin "2" (uuid "c66729ab-c31e-5e38-b4b8-0220a7bd8cfb")) (pin "3" (uuid "17158d9a-de11-58c1-8ebf-62d93ad82ca2")) (pin "4" (uuid "1ceec626-e55b-5ff2-a148-b6e4f1fff718")) (pin "5" (uuid "b1faf249-8e6b-5ded-92da-c57f640d59bc")) (instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "Q1") (unit 1)))))
 	(symbol (lib_id "Transistor_FET:AON6411") (at 87.63 30.48 90) (mirror y) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "56ac98a2-1829-5375-aa6a-bf0e03364c81")(property "Reference" "Q2" (at 85.1 21.6 90) (effects (font (size 1.016 1.016)) (justify left)))(property "Value" "AON6403" (at 85.1 23.2 90) (effects (font (size 1.016 1.016)) (justify left)))(property "Footprint" "Package_DFN_QFN:AO_DFN-8-1EP_5.55x5.2mm_P1.27mm_EP4.12x4.6mm" (at 87.63 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 87.63 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "" (at 87.63 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C2760089" (at 87.63 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "AON6403" (at 87.63 30.48 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "0b20cce2-04dc-569c-ab81-cbe14e3de5a6")) (pin "2" (uuid "eee80f5b-0377-5373-9035-d4e41538d809")) (pin "3" (uuid "6043124d-c1d8-5c5f-a995-44553d15984b")) (pin "4" (uuid "964406df-715f-505b-9963-f65cc6a51205")) (pin "5" (uuid "c2fa921d-9fd1-517a-a805-22b2e51f58df")) (instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "Q2") (unit 1)))))
 	(wire (pts (xy 59.69 27.94) (xy 57.15 27.94)) (stroke (width 0) (type default)) (uuid "49ab8bd8-d63e-59d5-84b3-b8804b321850"))
-	(label "BATT+" (at 55.88 27.94 0) (effects (font (size 1.016 1.016)) (justify left bottom)) (uuid "1a4ce436-d1e6-5b64-881b-f8c6586813f5"))
+	(label "BATT_LOAD" (at 55.88 27.94 0) (effects (font (size 1.016 1.016)) (justify left bottom)) (uuid "1a4ce436-d1e6-5b64-881b-f8c6586813f5"))
 	(wire (pts (xy 57.15 27.94) (xy 55.88 27.94)) (stroke (width 0) (type default)) (uuid "078cb28b-d945-5f0d-8ce7-58a302265b80"))
 	(wire (pts (xy 67.31 27.94) (xy 69.85 27.94)) (stroke (width 0) (type default)) (uuid "4d681368-c49d-53f1-8deb-7e55ac4b4f40"))
 	(wire (pts (xy 80.01 27.94) (xy 82.55 27.94)) (stroke (width 0) (type default)) (uuid "38f53d67-a08c-5eca-95e7-2832affb4f36"))
@@ -13737,17 +13852,17 @@
 	(label "VCC" (at 116.84 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "891b9166-5e06-5c46-ba50-be2ebf7e5f60"))
 	(label "GND" (at 116.84 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "9b7d8160-a932-5a10-abbe-b2f986d97d68"))
 	(symbol (lib_id "Device:R") (at 129.54 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5ad0d496-d355-5085-9dbf-1e10c2e5d84e")(property "Reference" "R20" (at 132.14 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "10" (at 132.14 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 129.54 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 129.54 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Limits current in the thin battery sense wire" (at 129.54 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C25077" (at 129.54 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "f3a2525d-1816-562c-8c3b-ef6fe17f7097"))(pin "2" (uuid "a9962ab9-8760-5fbd-a633-fd7f8dbffed5"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "R20") (unit 1)))))
-	(label "BATT+" (at 129.54 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "52296459-a572-58bd-b545-d4342968a18b"))
+	(label "SENSE_BATT" (at 129.54 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "52296459-a572-58bd-b545-d4342968a18b"))
 	(label "MON_BATT" (at 129.54 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0c3b0faf-7e4e-5ac2-887d-ddeeb81b0ffa"))
 	(symbol (lib_id "Device:R") (at 142.24 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5c96ea4e-a378-58de-8a0d-62a48274ba81")(property "Reference" "R21" (at 144.84 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "10" (at 144.84 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 142.24 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 142.24 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Limits current in the thin fused sense wire" (at 142.24 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C25077" (at 142.24 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "7814de41-954b-5e66-b562-842c31157715"))(pin "2" (uuid "144c074d-5b7a-5bfa-9179-4cf9c0d21bf1"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "R21") (unit 1)))))
-	(label "FUSED" (at 142.24 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "6dac2e59-8285-5e33-b02f-c662ebbc25af"))
-	(label "MON_FUSED" (at 142.24 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d7841380-6ee7-5c7a-b4e7-ff50fb81078c"))
+	(label "SENSE_LOAD" (at 142.24 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "6dac2e59-8285-5e33-b02f-c662ebbc25af"))
+	(label "MON_LOAD" (at 142.24 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d7841380-6ee7-5c7a-b4e7-ff50fb81078c"))
 	(symbol (lib_id "Device:R") (at 154.94 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "1ce95338-bb02-50a0-b240-a1457f6b2643")(property "Reference" "R22" (at 157.54 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "10" (at 157.54 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 154.94 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 154.94 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Limits current in the thin pack joint sense wire" (at 154.94 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C25077" (at 154.94 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "18d15da0-63e5-553d-a200-1dba9bcf9926"))(pin "2" (uuid "2c857937-95cb-55ff-9150-a6dc07b72cd0"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "R22") (unit 1)))))
-	(label "PACK_MID" (at 154.94 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "fd2fe829-ef32-5351-8fca-5e5044ac741b"))
+	(label "SENSE_MID" (at 154.94 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "fd2fe829-ef32-5351-8fca-5e5044ac741b"))
 	(label "MON_MID" (at 154.94 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8b030e21-8099-5238-a72a-cc97327c98c0"))
 	(symbol (lib_id "Power_Management:INA3221") (at 195.58 191.77 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "c4a6a436-a534-593d-8c28-de74893c4d39")(property "Reference" "U4" (at 204.58 175.27 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "INA3221" (at 204.58 177.47 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Package_DFN_QFN:Texas_RGV0016A_VQFN-16-1EP_4x4mm_P0.65mm_EP2.1x2.1mm" (at 195.58 191.77 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "http://www.ti.com/lit/ds/symlink/ina3221.pdf" (at 195.58 191.77 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Battery monitor, I2C address 0x40" (at 195.58 191.77 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C181255" (at 195.58 191.77 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "INA3221AIRGVR" (at 195.58 191.77 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "bc80cbc6-7dca-5c76-afa6-9e82aeef492a"))(pin "2" (uuid "502904c1-5292-57d6-94f8-4c280c1da0b7"))(pin "3" (uuid "393919fb-d85c-5c3f-9c2d-53e1688034c9"))(pin "4" (uuid "c7fd6e25-bdf6-5b9f-a5c5-f7da9817fc21"))(pin "5" (uuid "3c38e927-56cd-5bac-9e89-f710d79edff9"))(pin "6" (uuid "ae4de97a-0d79-5b89-a159-067a050a4702"))(pin "7" (uuid "1145f83e-0b79-5d9e-81a5-db30b3d934ff"))(pin "8" (uuid "88ceb219-6a40-56e1-8339-208c42c6c9b4"))(pin "9" (uuid "a9036f38-510b-59cc-941f-106dd20024e0"))(pin "10" (uuid "1591b5f0-8785-5d19-8e54-4d44ef2d3f0b"))(pin "11" (uuid "e48588b2-c3dd-5cb1-82c4-f60fb7e65d8c"))(pin "12" (uuid "0a7e98a3-e05e-553e-a18e-7da680fa7af0"))(pin "13" (uuid "2a89fbdb-a583-5a06-a094-831b9e34eaac"))(pin "14" (uuid "3881d8dd-98c2-5fdd-bad2-6c5761383525"))(pin "15" (uuid "9295ef77-5592-598e-bc7e-7c4d850836c6"))(pin "16" (uuid "1937c0cf-d325-5e86-a08b-48d8e56be07c"))(pin "17" (uuid "6257ad23-d01a-50bb-a29e-0a4a1370444c"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "U4") (unit 1)))))
 	(label "MON_BATT" (at 182.88 181.61 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "035b2f11-9421-570c-83dc-f377463ee169"))
-	(label "MON_FUSED" (at 182.88 184.15 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "3d45c5d4-c021-5d1b-b55d-4d47dc30f938"))
+	(label "MON_LOAD" (at 182.88 184.15 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "3d45c5d4-c021-5d1b-b55d-4d47dc30f938"))
 	(label "MON_MID" (at 182.88 189.23 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "6463ad64-cf08-5263-af44-5d6444836a45"))
 	(label "MON_MID" (at 182.88 191.77 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "09afc2da-ba14-5753-a459-ca0cd4d99687"))
 	(label "GND" (at 182.88 196.85 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "31532a73-7bd2-5b93-bec3-178735ffa08d"))
@@ -13766,8 +13881,33 @@
 	(symbol (lib_id "Device:C") (at 215.9 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "1891cf3f-6937-5e7d-b9ba-6ea2c7a530ba")(property "Reference" "C8" (at 218.5 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "100n" (at 218.5 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Capacitor_SMD:C_0402_1005Metric" (at 215.9 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 215.9 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Steadies the battery monitor supply" (at 215.9 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C1525" (at 215.9 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "70dc1f1b-fd10-588a-af12-f35fd1e3f924"))(pin "2" (uuid "4ab85aa5-dbc3-54a0-96b4-a364bc55dbcb"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "C8") (unit 1)))))
 	(label "IMU_3V3" (at 215.9 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2ddaf9a7-2e17-5a75-a75a-bbb7d426fbbc"))
 	(label "GND" (at 215.9 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "976dff51-bde6-52d4-831d-269bbaea8e9c"))
-	(text "D9 is meant to clamp voltage spikes, for example\nwhen a pack is plugged in or a motor brakes.\nU4 is at I2C address 0x40 (IMU here 0x6B, other IMU 0x6A).\nChannel 1 bus: total battery voltage after the fuse.\nChannel 1 shunt: drop across fuse F1, a rough current reading.\nChannel 2 bus: pack A. Pack B = total minus pack A.\nChannel 3: not used." (exclude_from_sim no) (at 111.76 191.77 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "acc812f8-b857-5020-b21b-ddb57abaac87"))
+	(text "D9 is meant to clamp voltage spikes, for example\nwhen a pack is plugged in or a motor brakes.\nU4 is at I2C address 0x40 (IMU here 0x6B, other IMU 0x6A).\nChannel 1 bus: total battery voltage.\nChannel 1 shunt: battery current through R24, 1 mV per amp.\nChannel 2 bus: pack A. Pack B = total minus pack A.\nChannel 3: not used." (exclude_from_sim no) (at 111.76 191.77 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "acc812f8-b857-5020-b21b-ddb57abaac87"))
 	(label "FUSED" (at 67.31 27.94 0) (effects (font (size 1.016 1.016)) (justify left bottom)) (uuid "389cc00d-987f-51c1-a436-4617780aa1ce"))
+	(text "Sense wire fuses, ball sensor pull-up, power flags" (exclude_from_sim no) (at 231.14 168.4 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "ad60e9b8-c701-591d-8483-19a5f5f424e1"))
+	(symbol (lib_id "Device:Fuse") (at 231.14 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "2a1dbee1-a49b-5a14-82cd-51b85c7e47f0")(property "Reference" "F2" (at 233.73999999999998 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "250mA" (at 233.73999999999998 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Fuse:Fuse_0603_1608Metric" (at 231.14 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 231.14 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Fuse for the thin battery sense wire, before the main fuse" (at 231.14 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C151137" (at 231.14 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "0467.250NRHF" (at 231.14 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "2b07859d-0694-5a09-8249-f8da7d189c7b"))(pin "2" (uuid "c519f1ae-5148-5cf4-97c5-3fd6ceaf7547"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "F2") (unit 1)))))
+	(label "BATT+" (at 231.14 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d15e8a51-d1ba-55a8-a278-91ea662bba05"))
+	(label "SENSE_BATT" (at 231.14 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ecb454d6-f7b7-5f1a-a2c2-5dd4904913c9"))
+	(symbol (lib_id "Device:Fuse") (at 248.92 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "c8fc5fbd-8bc0-54a6-ad43-e365382272a4")(property "Reference" "F3" (at 251.51999999999998 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "250mA" (at 251.51999999999998 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Fuse:Fuse_0603_1608Metric" (at 248.92 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 248.92 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Fuse for the thin pack joint sense wire" (at 248.92 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C151137" (at 248.92 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "0467.250NRHF" (at 248.92 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "e185c85e-3221-59cd-80f2-cb2ef26e3d97"))(pin "2" (uuid "c1929574-fde8-52ac-a31d-e7843d1b9d0f"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "F3") (unit 1)))))
+	(label "PACK_MID" (at 248.92 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "892266e8-ecf7-53d6-832e-f94de98d8ad7"))
+	(label "SENSE_MID" (at 248.92 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "18de9077-a1b3-5224-a89b-c969deb10dcd"))
+	(symbol (lib_id "Device:R") (at 266.7 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "31145f24-d8a0-51da-87b2-3720de2d4014")(property "Reference" "R23" (at 269.3 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "4.7k" (at 269.3 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 266.7 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 266.7 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Holds the ball sensor signal high (no ball) if the sensor is unplugged" (at 266.7 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C25900" (at 266.7 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "7c809df8-2371-5cf6-b907-6880251a54ad"))(pin "2" (uuid "8a8afdb1-7972-5347-a08a-c915d2af27d4"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "R23") (unit 1)))))
+	(label "+5V" (at 266.7 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "61e85e93-d54e-5afc-8b34-74af72b55c40"))
+	(global_label "BKBM" (shape input) (at 266.7 184.15 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "8e7b2b73-3a77-5fbc-ad15-a8a4e2256bdd"))
+	(symbol (lib_id "power:PWR_FLAG") (at 281.94 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7281f4b9-2384-5b45-a738-274e3624d950")(property "Reference" "#FLG01" (at 281.94 178.44 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Value" "PWR_FLAG" (at 281.94 176.54 0) (effects (font (size 1.27 1.27))))(property "Footprint" "" (at 281.94 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Datasheet" "" (at 281.94 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(pin "1" (uuid "93073fc8-afc5-5cbe-8118-817ca2df37ff"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "#FLG01") (unit 1)))))
+	(label "VCC" (at 281.94 180.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5d33da71-8497-54ea-b49a-1f5bec4de822"))
+	(symbol (lib_id "power:PWR_FLAG") (at 294.64 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e2eb41db-a7e2-5a3d-b412-79fbe75626ea")(property "Reference" "#FLG02" (at 294.64 178.44 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Value" "PWR_FLAG" (at 294.64 176.54 0) (effects (font (size 1.27 1.27))))(property "Footprint" "" (at 294.64 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Datasheet" "" (at 294.64 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(pin "1" (uuid "3d518704-5cf5-53ef-999c-4ff04c09248e"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "#FLG02") (unit 1)))))
+	(label "+5V" (at 294.64 180.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8a4399f1-c0bd-5bca-8b30-b20d4630dafe"))
+	(symbol (lib_id "power:PWR_FLAG") (at 307.34 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b640c522-5959-5cab-8a68-9f2dc5e3bf15")(property "Reference" "#FLG03" (at 307.34 178.44 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Value" "PWR_FLAG" (at 307.34 176.54 0) (effects (font (size 1.27 1.27))))(property "Footprint" "" (at 307.34 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(property "Datasheet" "" (at 307.34 180.34 0) (effects (font (size 1.27 1.27)) (hide yes)))(pin "1" (uuid "9e3d7d55-3e81-5be9-b88a-4edb390b355c"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "#FLG03") (unit 1)))))
+	(label "GND" (at 307.34 180.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "086aced1-f0fa-599b-a991-d6276b390a11"))
+	(text "F2, F3 and F4 are meant to open if a thin sense wire or U4 shorts.\nThe main fuse F1 does not protect those three wires.\nLOW on BKBM means the beam is blocked. R23 is meant to make an\nunplugged J15 read as clear, so it cannot start an automatic kick.\nA dead emitter still reads as blocked: firmware has to catch that." (exclude_from_sim no) (at 231.14 191.77 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "0e8f4696-c76c-516a-aa26-654f01f7e091"))
+	(text "Battery current shunt" (exclude_from_sim no) (at 320.04 168.4 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "68a58117-da1f-5666-bbc9-f85f8461f46e"))
+	(symbol (lib_id "Device:R") (at 320.04 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "bbe5ba59-bd85-5402-8183-af202bb71598")(property "Reference" "R24" (at 322.64000000000004 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "1mR" (at 322.64000000000004 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "thebots_baseplate:R_Shunt_2512_1mOhm" (at 320.04 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 320.04 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Battery current shunt, 1 mOhm 1% 3 W, all battery current flows through it" (at 320.04 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C500734" (at 320.04 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "LR2512D-3W-1mR-1%" (at 320.04 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "9feff087-2e23-5e5b-90d4-56a4f4a37b10"))(pin "2" (uuid "9c81b178-b3c1-5f36-9add-c52074ff9994"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "R24") (unit 1)))))
+	(label "BATT+" (at 320.04 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "9320f33e-f11e-5d95-b4fc-327e77706c70"))
+	(label "BATT_LOAD" (at 320.04 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2765c953-72dd-5163-ace0-262813a35719"))
+	(symbol (lib_id "Device:Fuse") (at 340.36 180.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "756cd29c-4f57-5b93-bb51-bee8e5dd2ae3")(property "Reference" "F4" (at 342.96000000000004 179.34 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Value" "250mA" (at 342.96000000000004 181.54 0) (effects (font (size 1.27 1.27)) (justify left)))(property "Footprint" "Fuse:Fuse_0603_1608Metric" (at 340.36 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Datasheet" "" (at 340.36 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "Description" "Fuse for the thin sense wire on the load side of the shunt" (at 340.36 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "LCSC" "C151137" (at 340.36 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(property "MPN" "0467.250NRHF" (at 340.36 180.34 0) (effects (font (size 1.27 1.27)) (justify left) (hide yes)))(pin "1" (uuid "906acc69-2114-5b71-8bae-97edca79a6e3"))(pin "2" (uuid "46143a9b-4e77-54f7-b2ed-c62c5f1a7937"))(instances (project "BasePlate" (path "/bbc21205-8f0b-4bb2-8208-e4469bfb9468" (reference "F4") (unit 1)))))
+	(label "BATT_LOAD" (at 340.36 176.53 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "11339478-4349-52b4-8ef8-8d0e5760a6e6"))
+	(label "SENSE_LOAD" (at 340.36 184.15 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "b6fba5c5-989e-5f2d-88cc-9f7acc28f0f4"))
+	(text "R24 sits between the packs and main fuse F1.\n15 A drops 15 mV and makes 0.23 W of heat.\nThe two sense wires start at the inner edges of its pads." (exclude_from_sim no) (at 320.04 191.77 0) (effects (font (size 1.27 1.27)) (justify left top)) (uuid "473c10f2-f4a6-5d94-86bf-9de12a3e9d6e"))
 	(sheet_instances
 		(path "/"
 			(page "1")

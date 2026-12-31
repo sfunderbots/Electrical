@@ -17,11 +17,11 @@
 	(constraint clearance (min 0.2mm)))
 (rule IMU_signal_clearance
 	(condition "A.NetName == '/IMU_3V3' || A.NetName == '/IMU_SDA' || A.NetName == '/IMU_SCL' || A.memberOfFootprint('U1')")
-	(constraint clearance (min 0.14mm)))
+	(constraint clearance (min 0.2mm)))
 (rule status_lights_clearance
 	(condition "A.enclosedByArea('LIGHTS')")
 	(constraint clearance (min 0.2mm)))
 
 (rule battery_monitor_clearance
-	(condition "A.memberOfFootprint('U4') || A.memberOfFootprint('C8') || A.memberOfFootprint('R20') || A.memberOfFootprint('R21') || A.memberOfFootprint('R22') || A.NetName == '/MON_BATT' || A.NetName == '/MON_FUSED' || A.NetName == '/MON_MID'")
+	(condition "A.memberOfFootprint('U4') || A.memberOfFootprint('C8') || A.memberOfFootprint('R20') || A.memberOfFootprint('R21') || A.memberOfFootprint('R22') || A.memberOfFootprint('F2') || A.memberOfFootprint('F3') || A.memberOfFootprint('F4') || A.NetName == '/SENSE_BATT' || A.NetName == '/SENSE_MID' || A.NetName == '/SENSE_LOAD' || A.NetName == '/MON_BATT' || A.NetName == '/MON_LOAD' || A.NetName == '/MON_MID'")
 	(constraint clearance (min 0.2mm)))

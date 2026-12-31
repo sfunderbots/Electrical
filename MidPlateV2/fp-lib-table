@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "thebots_midplate")(type "KiCad")(uri "${KIPRJMOD}/thebots_midplate.pretty")(options "")(descr ""))
+)
