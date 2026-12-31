@@ -1,4 +1,4 @@
-// Mode machine (flowcharts/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio).
+// Mode machine (flowcharts/fw-flowcharts/drawio/mode-sm.drawio, kick-sheet.drawio, damp-sheet.drawio).
 // The same machine as rp2040firmware/state_machines/mode_sm/, state for state.
 #ifndef MODE_SM_H
 #define MODE_SM_H

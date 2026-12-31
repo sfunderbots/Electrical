@@ -4,7 +4,7 @@
 
 | If you want to… | Read |
 |---|---|
-| know what the firmware does | the charts in `../flowcharts/` (the source) |
+| know what the firmware does | the charts in `../flowcharts/fw-flowcharts/pngs/` (the source) |
 | know what the v2 firmware does and why it changed | `CHANGES-v2.md` |
 | test the firmware on the real board | `plans/BOARD-TEST-PLAN.md` |
 | trace a line of code back to the decision behind it ("element 17", "note KCK-2") | `reviews/` |

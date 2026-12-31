@@ -43,6 +43,7 @@ import loop, constants
 from comms import protocol
 os.chdir('/onboard')
 import scenarios
+import walkthrough
 print('UPLOAD OK:', len(protocol.FAULT_NAMES), 'fault names, long blink', constants.FAULT_BLINK_LONG_MS, 'ms')
 """
 

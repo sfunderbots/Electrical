@@ -12,7 +12,7 @@ Updated 2026-12-12.
   The state machines were rewritten on 2026-12-04 (one state per chart box) and the shell reed check was added.
 * Simulator: the last full run (2026-10-26, before that rewrite) passed 90 tests, 3 skipped (bench rehearsal):
   `sim/results/test-run-2026-10-26.txt`. Not re-run since.
-* Design: the charts in `flowcharts/` are the source.
+* Design: the charts in `flowcharts/fw-flowcharts/pngs/` are the source.
 * Summary for the team: `docs/CHANGES-v2.md`.
 * **Never run on the real board yet.** The simulator runs the firmware under normal desktop Python, not MicroPython
   on an RP2040, so everything below is about closing that gap safely.
@@ -239,6 +239,11 @@ lit for 1–2 frames at about 1.9, 9.7, 26.0, 31.5 and 114.3 s. Each scenario op
 7. Step 7: the real firmware prints telemetry every 100 ms (`USB_TELEMETRY_PERIOD_MS`), 27 fields with floats. Likely
    its slowest pass, measure it there.
 <!-- END -->
+
+## Board tests on USB (2026-12-31)
+
+* Semi-automated, first: `GUIDED-TEST-PLAN.md`.
+* Manual walkthrough, its own plan: `WALKTHROUGH-PLAN.md`.
 
 ## Session 2: Suite 2, real hardware with the battery (Henry runs it)
 

@@ -2,6 +2,31 @@
 
 Where we left off, so the next session starts here.
 
+## 2026-12-31: hand walkthrough on the board
+
+* **Built, not yet run on the board:** `bench/onboard/walkthrough.py` and its checklist,
+  `docs/plans/WALKTHROUGH-PLAN.md` (its own plan; the semi-automated suite comes first). The real MainLoop with BKBM1 (GPIO23) and Break2 (GPIO13)
+  on their real pins; battery, HV, DONE and 5 V faked (no power pillar); the heartbeat sent for you.
+  Walk speed by default (60 ms kick, 0.5 s Initial Kick so a 2.5 s settle, 3 s spacing, 5 s arm timeout, 1 s
+  Coil Off Wait, 2 Hz PWM, 4 s fake charge). Prints every state change with its time. `upload.py` imports it in
+  its check.
+* **Pauses (C7-C9, same day):** it pauses in every mode state that waits on something (8: Wait for Spacing, Wait
+  for Kick, Kick Charge Hold, Wait for Spacing and HV, Damp Charge Hold, Wait for Settle, Wait on its first entry,
+  Coil Off Wait), each listing its triggers: sensors, commands, renews, then the ANY STATE ones. A pause during a
+  pulse or hold waits for the kick pin to be low and halts the kicker's PIO, so the damp pauses too and goes on
+  where it stopped. The shell reed is real (flywired to GPIO28).
+* **Semi-automated suite first (decided):** `docs/plans/GUIDED-TEST-PLAN.md`. Henry draws the runner chart
+  (`flowcharts/tests-flowcharts/pngs/guided-test.png`) from it; then `bench/onboard/guided.py` and
+  `bench/run_board_tests.py` are built from the chart. Agreed too: a prompt not done within 30 s is a FAIL, any FAIL ends that test (the next starts on a
+  fresh board), the log goes to `bench/results/`.
+* **Before the first run:** meter GPIO23 with BKBM1 on 5 V (must read 3.3 V or less); checklist B2 confirms
+  `BEAM_ACTIVE_LOW`.
+* **Kick stays at 60 ms at walk speed:** the KICK frame and EV_KICK_FIRED / EV_ARM_EXPIRED carry the width in
+  2 bytes (65 ms at most). The Initial Kick comes from a constant and is in no event, so it can be 0.5 s.
+* **Found:** the slow-motion scenarios never raise `DAMP_INITIAL_KICK_MAX_US` (`fake_board.py`), so their 60 ms
+  Initial Kick is capped to 1 ms and their settle is ~5 ms, not the 300 ms the plan's 2026-12-14 results describe.
+  Not changed.
+
 ## 2026-12-30 (afternoon): Break2 checks moved to the damp, events renumbered, catch latch drawn and coded
 
 ### Done (charts, Henry, exported 14:50-16:04)

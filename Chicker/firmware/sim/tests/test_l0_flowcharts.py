@@ -14,7 +14,8 @@ make_constants()
 from state_machines import charge_sm   # noqa: E402
 from state_machines.mode_sm import mode_states     # noqa: E402
 
-FLOW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "flowcharts")
+FLOW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "flowcharts",
+                        "fw-flowcharts", "drawio")
 
 # Code state -> the box text on the chart, where they differ (the chart reuses a box name on several paths).
 MODE_BOX = {

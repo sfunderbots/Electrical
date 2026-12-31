@@ -1,4 +1,4 @@
-// Power stage: the safety driver for CHARGE, ~DISCHARGE, KICK and CHIP (flowcharts/power-stage.png).
+// Power stage: the safety driver for CHARGE, ~DISCHARGE, KICK and CHIP (flowcharts/fw-flowcharts/pngs/power-stage.png).
 // The same logic as rp2040firmware/hardware/power_stage.py, one function per chart.
 #ifndef POWER_STAGE_H
 #define POWER_STAGE_H

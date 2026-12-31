@@ -1,4 +1,4 @@
-// Charge machine, chart page 5 (flowcharts/charge-sm.drawio).
+// Charge machine, chart page 5 (flowcharts/fw-flowcharts/drawio/charge-sm.drawio).
 // The same machine as rp2040firmware/state_machines/charge_sm/, state for state.
 #ifndef CHARGE_SM_H
 #define CHARGE_SM_H

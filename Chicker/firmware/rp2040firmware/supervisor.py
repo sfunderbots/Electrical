@@ -6,9 +6,9 @@
 #   send_reject_event   Send Reject Event: at most once per REJECT_EVENT_GAP_MS for the same CAN id and reason
 #   can_send            CAN Send: every queued event, then STATUS if it is due
 #
-# Chart: flowcharts/supervisor.drawio, tables in supervisor_tables.drawio. The inputs come from the sensors, the charge
-# machine and the power stage, through loop.py. The outputs go to the mode machine (ready, commands) and to the Pi (EVENT and STATUS
-# frames). It never touches a pin.
+# Chart: flowcharts/fw-flowcharts/drawio/supervisor.drawio, tables in supervisor_tables.drawio. The inputs come
+# from the sensors, the charge machine and the power stage, through loop.py. The outputs go to the mode machine
+# (ready, commands) and to the Pi (EVENT and STATUS frames). It never touches a pin.
 
 import utime
 from comms import protocol as P

@@ -17,7 +17,7 @@ MicroPython.
 
 | Document | What it is |
 |---|---|
-| `flowcharts/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine. Also `power-stage` (the safety driver for the four power pins) and `supervisor_tables` (STATUS, events, fault codes) |
+| `flowcharts/fw-flowcharts/drawio/supervisor.drawio`, `mode-sm`, `kick-sheet`, `damp-sheet`, `charge-sm` (`.drawio` / `.png`) | Henry's charts, chart pages 1–5; mode, kick and damp are the three sheets of the one mode machine. Also `power-stage` (the safety driver for the four power pins) and `supervisor_tables` (STATUS, events, fault codes) |
 | `docs/plans/BOARD-TEST-PLAN.md` | the board and bench test plan |
 | `docs/reviews/` | the October element-by-element reviews of the first two charts: the background to most decisions ("element 17", "note KCK-2") |
 
@@ -232,8 +232,8 @@ power stage below it enforces the dead time on its own.
 
 ### Power stage (`power_stage.py`, review X-5)
 
-* Built from `flowcharts/power-stage.png` (2026-12-16): Kick/Chip Action for the kicker then the chipper, Pins after
-  the charge machine. Every rule is on the chart.
+* Built from `flowcharts/fw-flowcharts/pngs/power-stage.png` (2026-12-16): Kick/Chip Action for the kicker then the
+  chipper, Pins after the charge machine. Every rule is on the chart.
 * **The dump must be off for > 50 ms before CHARGE may go high**, and CHARGE must be low for > 50 ms before the dump
   turns on. If the charge machine asks too early, the pin simply waits. The 50 ms is measured from the real pin edges.
 * **CHARGE also waits while the kicker or chipper is busy**, and a fire or PWM start while CHARGE is high is a fault
@@ -265,7 +265,7 @@ power stage below it enforces the dead time on its own.
 ## CAN protocol (what the Pi side must know)
 
 Block `0x2A0`–`0x2AF` (to confirm with the team that nothing else uses it, T-1). Little-endian. Every table (events,
-STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `flowcharts/supervisor_tables.png`.
+STATUS bytes, flags, fault codes) is in `comms/protocol.py` and `flowcharts/fw-flowcharts/pngs/supervisor_tables.png`.
 
 | ID | Direction | Payload | Chart mode |
 |---|---|---|---|

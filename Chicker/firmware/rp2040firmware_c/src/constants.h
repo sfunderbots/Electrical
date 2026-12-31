@@ -61,7 +61,7 @@ typedef struct {
     float DAMP_R_EFF_OHM;
     float DAMP_MAX_HOLD_POWER_W;
 
-    // ---- power stage (flowcharts/power-stage.png)
+    // ---- power stage (flowcharts/fw-flowcharts/pngs/power-stage.png)
     uint32_t CHG_DISCHARGE_DEADTIME_MS;
     uint32_t PULSE_CHECK_MS;
 } Constants;

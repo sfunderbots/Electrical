@@ -1,4 +1,4 @@
-# Power stage: the safety driver for CHARGE, ~DISCHARGE, KICK and CHIP (flowcharts/power-stage.png).
+# Power stage: the safety driver for CHARGE, ~DISCHARGE, KICK and CHIP (flowcharts/fw-flowcharts/pngs/power-stage.png).
 # The only code that writes CHARGE / ~DISCHARGE or asks {kicker-driver} / {chipper-driver} for a pulse.
 #
 # Functions, one per chart:
