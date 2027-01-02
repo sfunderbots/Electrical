@@ -41,10 +41,17 @@ import os, sys
 sys.path.append('/')
 import loop, constants
 from comms import protocol
-os.chdir('/onboard')
-import scenarios
-import walkthrough
 print('UPLOAD OK:', len(protocol.FAULT_NAMES), 'fault names, long blink', constants.FAULT_BLINK_LONG_MS, 'ms')
+"""
+
+# each alone after a soft reset: all three at once run out of RAM
+BENCH_MODULES_TO_CHECK = ("scenarios", "walkthrough", "guided")
+CHECK_BENCH_MODULE_ON_BOARD = """
+import os, sys
+sys.path.append('/')
+os.chdir('/onboard')
+import %s
+print('imports OK: %s')
 """
 
 
@@ -85,6 +92,8 @@ def build_mpremote_command(port, file_pairs):
 
     # soft reset drops any module MicroPython already imported, so the check reads the new files
     command += ["+", "soft-reset", "+", "exec", CHECK_ON_BOARD]
+    for module_name in BENCH_MODULES_TO_CHECK:
+        command += ["+", "soft-reset", "+", "exec", CHECK_BENCH_MODULE_ON_BOARD % (module_name, module_name)]
     return command
 
 

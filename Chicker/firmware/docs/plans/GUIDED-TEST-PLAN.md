@@ -1,8 +1,9 @@
 # Guided board test (semi-automated) — plan
 
 Decided 2026-12-31. Built before the manual walkthrough is used (`WALKTHROUGH-PLAN.md`, kept as its own plan).
-Henry draws the runner chart (`flowcharts/tests-flowcharts/pngs/guided-test.png`) from this page; the code follows
-the chart. The test steps stay as the tables below, not charts: each test is a straight line.
+No runner chart (decided 2026-12-31): the runner is a straight line and a loop over the steps, so
+`bench/onboard/guided.py` and `bench/run_board_tests.py` are built from this page. The test steps stay as the
+tables below: each test is a straight line.
 
 ## What it is
 
@@ -20,14 +21,15 @@ firmware's charts.
   heartbeat. The kicker drives the CAN LED; the real KICK pin is held low.
 * **Before the first run:** meter GPIO23 with BKBM1 powered (3.3 V or less); `python bench/upload.py --port COM7`.
 
-## The runner (to draw)
+## The runner
 
 Two parts: `bench/onboard/guided.py` on the board, `bench/run_board_tests.py` on the PC.
 
 ### PC: `python bench/run_board_tests.py --port COM7`
 
-1. Runs `scenarios.run_all(False)` (the 48 automatic scenarios), then `guided.run_all()`, over mpremote. The
-   prompts show in this terminal. No typing: the suite waits on the sensors themselves.
+1. Runs `scenarios.run_all(False)` (the 48 automatic scenarios), then `guided.run_all()`, one mpremote run each
+   (`--guided-only` skips the scenarios). The prompts show in this terminal. No typing: the suite waits on the
+   sensors themselves.
 2. Saves everything the board printed to a log file.
 3. **Chart check:**
    * Reads the arrows from `mode-sm.png`, `kick-sheet.png`, `damp-sheet.png` and `charge-sm.png` in
@@ -35,7 +37,10 @@ Two parts: `bench/onboard/guided.py` on the board, `bench/run_board_tests.py` on
    * A box name becomes a state name by dropping spaces and hyphens (`De-arm Damp` → `DeArmDamp`). Boxes that are
      actions (`chg_hold_mode_ctrl = 1 ...`) aren't states and are skipped.
    * Hand-written in the script, the only part that is: the connectors (Kick Mode Connector → De-arm Kick, Damp
-     Mode Connector → De-arm Damp, Kick during Damp Connector → Wait for Kick) and the ANY STATE boxes.
+     Mode Connector → De-arm Damp, Kick during Damp Connector → Wait for Kick), the ANY STATE boxes, and the four
+     charge faults whose box names differ from the code's (`overvoltage fault` = `FaultOvervoltage`,
+     `UVLO/thermal fault` = `FaultUVLOThermal`, `Too slow to charge fault` = `FaultTooSlow`,
+     `Charge not granted fault` = `FaultNotGranted`).
    * Every state change the board logged must be an arrow on a chart, or FAIL naming it.
    * Every chart arrow no test took is listed as not covered.
    * It checks which arrows are taken, not their conditions: the conditions are what the tests' own checks and

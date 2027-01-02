@@ -158,6 +158,36 @@ def set_firmware_clock(clock):
         sys.modules[module_name].utime = clock
 
 
+def halt_kicker_when_low(kicker):
+    """A pulse or hold under way: stop the PIO while the pin is low, so the pause is a low gap.
+    Returns (halted, halted_high). Shared with guided.py."""
+    halted = False
+    halted_low = False
+    if not kicker.idle():
+        pio_sm = kicker._sm
+        wait_start_ms = utime.ticks_ms()
+        waited_too_long = False
+        while not halted_low and not waited_too_long:
+            if kicker.pin_level() == 0:
+                pio_sm.active(0)
+
+                # the pin may have risen between the read and the halt
+                halted_low = kicker.pin_level() == 0
+                if not halted_low:
+                    pio_sm.active(1)
+
+            waited_too_long = utime.ticks_diff(utime.ticks_ms(), wait_start_ms) >= KICKER_LOW_WAIT_MS
+
+        # never low within the wait: halt anyway, the caller decides what that means
+        if not halted_low:
+            pio_sm.active(0)
+
+        halted = True
+
+    halted_high = halted and not halted_low
+    return halted, halted_high
+
+
 class WalkBoard(FakeBoard):
     """The stand-in board, with both break-beams and the shell reed back on their real pins."""
     def __init__(self, constants):
@@ -166,6 +196,9 @@ class WalkBoard(FakeBoard):
         # the same pins as board.py: BKBM1 drives its pin, BKBM2 is a switch to GND, the reed is flywired to GPIO28
         self.beam = Pin(constants.BREAKBEAM_PIN, Pin.IN)
         self.beam2 = Pin(constants.BKBM2_PIN, Pin.IN, Pin.PULL_UP)
+
+        # as board.py: GPIO9's reset pull-down would drag the reed's voltage down
+        self.shell = Pin(constants.SHELL_OFF_PIN, Pin.IN, None)
         self.adc_shell = ADC(Pin(constants.ADC_SHELL_PIN))
 
 
@@ -358,28 +391,13 @@ class Walkthrough:
 
     def _halt_kicker_when_low(self):
         """A pulse or hold under way: stop the PIO while the pin is low, so the pause is a low gap."""
-        kicker = self.board.kicker
-        if not kicker.idle():
-            pio_sm = kicker._sm
-            wait_start_ms = utime.ticks_ms()
-            halted_low = False
-            waited_too_long = False
-            while not halted_low and not waited_too_long:
-                if kicker.pin_level() == 0:
-                    pio_sm.active(0)
+        halted, halted_high = halt_kicker_when_low(self.board.kicker)
 
-                    # the pin may have risen between the read and the halt
-                    halted_low = kicker.pin_level() == 0
-                    if not halted_low:
-                        pio_sm.active(1)
+        # the walkthrough's kicker is the LED, so a high halt is only reported
+        if halted_high:
+            self._say("kick pin never went low: halted high")
 
-                waited_too_long = utime.ticks_diff(utime.ticks_ms(), wait_start_ms) >= KICKER_LOW_WAIT_MS
-
-            # never low within the wait: halt anyway, the walkthrough's kicker is the LED
-            if not halted_low:
-                pio_sm.active(0)
-                self._say("kick pin never went low: halted high")
-
+        if halted:
             self._kicker_halted = True
 
     def _read_typing(self):

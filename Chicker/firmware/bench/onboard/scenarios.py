@@ -73,11 +73,16 @@ class Bench:
       4. check_*: PASS / FAIL lines
       5. finish: every pin safe
     """
-    def __init__(self, test_constants, results):
+    def __init__(self, test_constants, results, board=None):
         gc.collect()
         self.constants = test_constants
         self.results = results
-        self.board = FakeBoard(test_constants)
+
+        # guided.py brings a board with the real sensor pins
+        if board is None:
+            board = FakeBoard(test_constants)
+
+        self.board = board
         self.app = MainLoop(self.board, test_constants)
         now_ms = utime.ticks_ms()
         self.plant = FakePlant(self.board, now_ms)
@@ -1423,7 +1428,9 @@ def scenario_autokick_from_idle(bench):
     """AUTOKICK straight from Idle, bank dumped: the charger tops up, the ball fires once HV >= 100 V."""
     constants = bench.constants
     bench.wait_until_ready()
-    bench.check_state("charge", "Inhibited")
+
+    # never charged since boot, so Idle leaves it in Wait for Bat (dumping)
+    bench.check_state("charge", "WaitForBat")
     events_before = len(bench.events)
     bench.send_kick()
     bench.wait_for_state("mode", "WaitForKick", constants.KICK_MIN_INTERVAL_MS + WAIT_MARGIN_MS)
@@ -1684,6 +1691,10 @@ def run_all(slow_motion):
         finally:
             # pins safe even after a crash
             bench.finish()
+
+        # every state change, for run_board_tests.py's chart check
+        for state_change in bench.state_changes:
+            print("S %8d  %-6s %s" % state_change)
 
     # the summary at the end
     failures = 0

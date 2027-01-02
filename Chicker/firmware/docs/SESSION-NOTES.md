@@ -2,6 +2,31 @@
 
 Where we left off, so the next session starts here.
 
+## 2027-01-01: first full guided run (`bench/results/board-tests-2027-01-01-2328.log`)
+
+* **75 checks, 4 failed** (`--guided-only`). G1-G4, G7, G8, G11 pass. BKBM1 reads blocked / clear the right way
+  round (`BEAM_ACTIVE_LOW` confirmed), the new Break2 switch reads back / out the right way round.
+* **G5, G6, G9, G10 failed, one cause, a firmware bug:** `F_NO_PULSE_AFTER_FIRE` from the Initial Kick, in the
+  tests that move Break2 during Wait for Settle (G7, G8 don't, and pass). MicroPython's GPIO interrupt handler
+  clears the raw edge bits (INTR) of every pin, not just the pin with the interrupt, and `PinEdges` keeps
+  `pulse_rise_seen` / `pulse_fall_seen` in those bits. Proven on the board (2027-01-01): a rise on GPIO6, then one
+  GPIO13 interrupt, and GPIO6's rise and fall bits read 0 (without the interrupt they stay 1).
+* **On the robot:** any BKBM1, BKBM2 or DONE interrupt within 10 ms of a fire wipes the latches. The ball leaves
+  BKBM1 within a few ms of every kick, the plunger leaves Break2 within 4 ms of every Initial Kick, so each would
+  latch `power_disabled` until a reboot. After a stop, a wiped latch hides a pulse (`F_PULSE_AFTER_STOP` missed).
+  The scenarios never saw it: the stand-in board's beams raise no real interrupt in that window.
+* **Proposed fix (not drawn yet, `docs/plans/EDGE-LATCH-PLAN.md`): no pin interrupts anywhere.** All three (BKBM1, BKBM2, DONE) only latch for
+  the next pass, and the RP2040's own edge latch does that straight from the pad. Both checks passed on the board
+  (2027-01-01):
+  * no pin interrupt enabled (all four INTE registers 0): a latch set on GPIO13 survived 9.9 s of the real loop
+    (a full damp at real speed, the real PIO on the LED, GC), and the power stage saw no fault;
+  * BKBM1's latch with no interrupt and the pin not read: clear 5 s = no edges; a finger waved through = went low
+    1, went high 1, pin back at 1 (a once-a-pass read of the level would miss it); held = low 1, pin 0; cleared =
+    high 1, pin 1.
+* **Bench, not firmware:** the runner's summary counts each guided FAIL twice and names the repeats after the last
+  test (G11); `expect_ready_again()` looks for Not Ready only after the prompt, so its info line says False though
+  the log shows Not Ready on the way (unplug and plug the reed); `check()` prints "never went low: halted high" on
+  a PASS. 5 V still reads 3.08 V. Slowest pass 23-26 ms (the PWM queue is 25 ms).
 ## 2026-12-31: hand walkthrough on the board
 
 * **Built, not yet run on the board:** `bench/onboard/walkthrough.py` and its checklist,
@@ -15,9 +40,9 @@ Where we left off, so the next session starts here.
   Coil Off Wait), each listing its triggers: sensors, commands, renews, then the ANY STATE ones. A pause during a
   pulse or hold waits for the kick pin to be low and halts the kicker's PIO, so the damp pauses too and goes on
   where it stopped. The shell reed is real (flywired to GPIO28).
-* **Semi-automated suite first (decided):** `docs/plans/GUIDED-TEST-PLAN.md`. Henry draws the runner chart
-  (`flowcharts/tests-flowcharts/pngs/guided-test.png`) from it; then `bench/onboard/guided.py` and
-  `bench/run_board_tests.py` are built from the chart. Agreed too: a prompt not done within 30 s is a FAIL, any FAIL ends that test (the next starts on a
+* **Semi-automated suite first (decided):** `docs/plans/GUIDED-TEST-PLAN.md`. No runner chart (decided later the
+  same day): `bench/onboard/guided.py` and `bench/run_board_tests.py` are built from the plan, not yet run on the
+  board. It is for a board with no battery: no flyback, every peripheral and every state change checked. Agreed too: a prompt not done within 30 s is a FAIL, any FAIL ends that test (the next starts on a
   fresh board), the log goes to `bench/results/`.
 * **Before the first run:** meter GPIO23 with BKBM1 on 5 V (must read 3.3 V or less); checklist B2 confirms
   `BEAM_ACTIVE_LOW`.
@@ -26,6 +51,32 @@ Where we left off, so the next session starts here.
 * **Found:** the slow-motion scenarios never raise `DAMP_INITIAL_KICK_MAX_US` (`fake_board.py`), so their 60 ms
   Initial Kick is capped to 1 ms and their settle is ~5 ms, not the 300 ms the plan's 2026-12-14 results describe.
   Not changed.
+
+### First guided run on the board (2026-12-31 evening)
+
+* **Uploaded and checked:** all 37 files byte-identical on the board (SHA-256), also after a hard reset. `upload.py`
+  now imports each bench module after its own soft reset (C11, C12): all three at once run out of RAM.
+* **Scenarios:** stopped after 16 of 48 (51 PASS, 0 FAIL). C10 applied and uploaded, not yet rerun.
+* **G1 stopped at its first check:** BKBM1 read "blocked" with nothing in it. GPIO23 floats: it follows any pull set
+  on it, with the beam clear or blocked, even with the pillars tightened (BKBM, 5 V, GND). On the PCB the BKBM net is
+  only U1 pin 35, D25 (BZT52C3V3 Zener to GND) and pillar H9: no pull-up. **Cause found:** the test-jig harness to
+  the break-beam board had power and signal swapped (receiver's VCC on the BKBM net, its output on 5 V), so the
+  receiver was never powered. No sign of 5 V on the net (GPIO23 read 0 with pull-down and no pull). Its output type
+  (open-collector?) and `BEAM_ACTIVE_LOW` still to check.
+* **BKBM1 works (2027-01-01):** with the harness pins swapped back, the midplate cable's signal line was faulty.
+  Soldered straight on for testing, the beam works, so the receiver survived the swapped harness. The cable still
+  needs replacing.
+* **Break2 (GPIO13):** the internal pull-up works, the pin follows the switch. The bench switch conducts to GND in
+  its "off" position (wired NC or on the other leg), so it reads inverted. Not a firmware issue.
+* **Break2 switch broken (2027-01-01):** the wires are still on GPIO13 / GND, but the contact can't be held, so the
+  pin chatters high / low. Fixed the same day.
+* **Shell reed:** GPIO9 shares the reed's net; without `Pin(9, IN, None)` its reset pull-down holds an open reed at
+  0.51 V (ON). `board.py` already does this; `WalkBoard` didn't: fixed (C13).
+* **5 V telemetry reads 3.07 V** with 5 V connected: either the rail doesn't reach the sense point or `V5_DIVIDER`
+  is wrong (already marked disputed).
+* **Open:** a firmware pull-up on GPIO23 (a lost H9 contact floats the pin and can read "blocked"), Henry's call
+  once BKBM1's output type is known; the runner counts each guided FAIL twice in its summary (GUIDED END repeats
+  them).
 
 ## 2026-12-30 (afternoon): Break2 checks moved to the damp, events renumbered, catch latch drawn and coded
 
@@ -70,7 +121,7 @@ Where we left off, so the next session starts here.
 ### Next
 
 1. Run the 48 board scenarios (`python bench/upload.py --port COM7`, then run_all), with C10 (the
-   `scenario_autokick_from_idle` expectation) approved first.
+   `scenario_autokick_from_idle` expectation) approved first (applied 2026-12-31).
 2. The Pi's decoder must follow the new event numbers and STATUS byte 1.
 3. `sim/tests/` are stale anyway (state names from before the mode merge). Henry's call.
 
@@ -347,9 +398,10 @@ Not covered, on purpose:
 * The real KICK and CHIP pins: the scope (BOARD-TEST-PLAN step 6).
 * The ANY STATE arrows from every state: tested from a few states each.
 
-### Waiting for Henry's yes
+### C10 (applied 2026-12-31)
 
-**C10, `scenario_autokick_from_idle`** (the one failure). Straight after boot, Idle leaves the charge machine in Wait
+**C10, `scenario_autokick_from_idle`** (the one failure; Henry: the first boot only does something battery related
+once it charges). Straight after boot, Idle leaves the charge machine in Wait
 for Bat, not Inhibited (it only reaches Inhibited after charging once). Dumping either way, the rest of the scenario
 passed. Change:
 
